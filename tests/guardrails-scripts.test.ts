@@ -116,7 +116,7 @@ describe('proof-section', () => {
     sha: head, ran: '2026-11-28T10:00:00Z', environment: 'Chromium, local build',
     commands: ['bun run dev', 'bunx playwright test e2e/checkout.spec.ts'],
     claims: [{ claim: 'Checkout shows the saved card', result: 'pass', evidence: ['after.png', 'trace.zip'] }],
-    timings: 'timings.json', notShown: ['mobile layout'],
+    timings: 'timings.json', notShown: ['mobile layout'], archivesChecked: true,
   }
   test('good proof on the head validates and renders claims, images, timings and the reproduce block', () => {
     expect(validate(good, { dir, head, dirty: false })).toEqual([])
@@ -145,6 +145,17 @@ describe('proof-section', () => {
     const errs = validate({ ...good, claims: [{ claim: 'API', result: 'pass', evidence: ['api.log'] }] }, { dir, head, dirty: false })
     expect(errs).toEqual(['api.log contains what looks like a bearer token: redact it before attaching'])
     expect(errs.join('')).not.toContain('abcdefghijklmnop')
+  })
+  test('a token in the manifest itself is refused (it is published in the PR body)', () => {
+    const errs = validate({ ...good, commands: ['curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123" http://localhost'] }, { dir, head, dirty: false })
+    expect(errs.join('\n')).toContain('the manifest itself')
+    expect(errs.join('')).not.toContain('abcdefghijklmnop')
+  })
+  test('archive evidence needs an explicit check', () => {
+    const exists = () => true
+    const m = { ...good, claims: [{ claim: 'flow', result: 'pass', evidence: ['trace.zip'] }], archivesChecked: false }
+    expect(validate(m, { dir, head, dirty: false, exists }).join('\n')).toContain('trace.zip can hold request headers')
+    expect(validate({ ...m, archivesChecked: true }, { dir, head, dirty: false, exists })).toEqual([])
   })
   test('secret patterns', () => {
     expect(secretsIn('"password": "hunter22"')).toEqual(['password field'])
