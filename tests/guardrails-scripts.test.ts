@@ -116,7 +116,7 @@ describe('proof-section', () => {
     sha: head, ran: '2026-11-28T10:00:00Z', environment: 'Chromium, local build',
     commands: ['bun run dev', 'bunx playwright test e2e/checkout.spec.ts'],
     claims: [{ claim: 'Checkout shows the saved card', result: 'pass', evidence: ['after.png', 'trace.zip'] }],
-    timings: 'timings.json', notShown: ['mobile layout'], archivesChecked: true,
+    timings: 'timings.json', notShown: ['mobile layout'], unscannedChecked: true,
   }
   test('good proof on the head validates and renders claims, images, timings and the reproduce block', () => {
     expect(validate(good, { dir, head, dirty: false })).toEqual([])
@@ -153,9 +153,17 @@ describe('proof-section', () => {
   })
   test('archive evidence needs an explicit check', () => {
     const exists = () => true
-    const m = { ...good, claims: [{ claim: 'flow', result: 'pass', evidence: ['trace.zip'] }], archivesChecked: false }
-    expect(validate(m, { dir, head, dirty: false, exists }).join('\n')).toContain('trace.zip can hold request headers')
-    expect(validate({ ...m, archivesChecked: true }, { dir, head, dirty: false, exists })).toEqual([])
+    const m = { ...good, claims: [{ claim: 'flow', result: 'pass', evidence: ['trace.zip'] }], unscannedChecked: false }
+    expect(validate(m, { dir, head, dirty: false, exists }).join('\n')).toContain("trace.zip can't be scanned")
+    expect(validate({ ...m, unscannedChecked: true }, { dir, head, dirty: false, exists })).toEqual([])
+  })
+  test('unknown evidence types fail closed; pictures, videos and text do not need the check', () => {
+    const exists = () => true
+    const m = { ...good, unscannedChecked: false, claims: [{ claim: 'flow', result: 'pass', evidence: ['run.tar.xz', 'dump.bin', 'shot.png', 'clip.webm'] }] }
+    const errs = validate(m, { dir, head, dirty: false, exists, read: () => '' }).join('\n')
+    expect(errs).toContain('run.tar.xz, dump.bin')
+    expect(errs).not.toContain('shot.png')
+    expect(errs).not.toContain('clip.webm')
   })
   test('secret patterns', () => {
     expect(secretsIn('"password": "hunter22"')).toEqual(['password field'])

@@ -61,9 +61,10 @@ Rules for capture:
 - **At least 5 runs per timing**, before and after, on the same machine. The section reports median and p95.
 - **Redact before saving.** Tokens, cookies, keys and personal data never go into proof files. The
   script scans text files and the manifest itself (commands, environment, claims go into the PR body) for
-  common key and token shapes and refuses them, but it can't catch everything. Archives such as a
-  Playwright `trace.zip` hold request headers and cookies and can't be scanned: open one, confirm it's
-  clean, then set `"archivesChecked": true`, or the script refuses the proof.
+  common key and token shapes and refuses them, but it can't catch everything. Anything that isn't a
+  picture, video or text file (a Playwright `trace.zip`, other archives, binaries) can't be scanned and may
+  hold request headers and cookies: open it, confirm it's clean, then set `"unscannedChecked": true`, or the
+  script refuses the proof.
 - **Failing claim? Fix the code, not the claim.** Proof shows `pass` for every claim or the PR isn't ready.
 
 ## 3. Write the manifest and build the section
@@ -82,7 +83,7 @@ Put everything in `proof/` (or another folder; pass `--dir`), with `proof/manife
   ],
   "timings": "timings.json",
   "notShown": ["Safari", "mobile layout"],
-  "archivesChecked": true
+  "unscannedChecked": true
 }
 ```
 

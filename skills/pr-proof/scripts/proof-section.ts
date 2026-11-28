@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Claim = { claim: string; result: string; evidence: string[] }
-export type Manifest = { sha: string; ran?: string; environment?: string; commands?: string[]; claims: Claim[]; timings?: string; notShown?: string[]; archivesChecked?: boolean }
+export type Manifest = { sha: string; ran?: string; environment?: string; commands?: string[]; claims: Claim[]; timings?: string; notShown?: string[]; unscannedChecked?: boolean; archivesChecked?: boolean }
 type Series = { unit?: string; before?: number[]; after?: number[] }
 
 const SECRET_PATTERNS: [string, RegExp][] = [
@@ -38,8 +38,10 @@ const SECRET_PATTERNS: [string, RegExp][] = [
 ]
 const TEXT = /\.(json|txt|log|har|md|csv|ya?ml|html|xml)$/i
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i
-// Archives (Playwright traces, zipped HARs) can carry request headers and cookies but can't be scanned here.
-const ARCHIVE = /\.(zip|trace|tar|tgz|gz|7z)$/i
+// Fail closed: anything that is not a picture/video (seen by the reviewer) or a scanned text file can't be checked
+// here (traces, archives, binaries can carry request headers and cookies), so it needs an explicit confirmation.
+const VIDEO = /\.(webm|mp4|mov)$/i
+const scannable = (e: string) => IMAGE.test(e) || VIDEO.test(e) || TEXT.test(e)
 
 export function secretsIn(text: string): string[] {
   return SECRET_PATTERNS.filter(([, re]) => re.test(text)).map(([k]) => k)
@@ -72,8 +74,8 @@ export function validate(m: Manifest, o: { dir: string; head: string; dirty: boo
   }
   const manifestKinds = secretsIn(JSON.stringify(m))
   if (manifestKinds.length) errs.push(`the manifest itself (commands, environment, claims or notShown) contains what looks like a ${manifestKinds.join(', ')}: it is published in the PR body, so redact it`)
-  const archives = [...new Set((m.claims ?? []).flatMap(c => c.evidence ?? []).filter(e => ARCHIVE.test(e)))]
-  if (archives.length && m.archivesChecked !== true) errs.push(`${archives.join(', ')} can hold request headers and cookies and can't be scanned: open it, confirm no token or cookie is inside, then set "archivesChecked": true`)
+  const unscanned = [...new Set((m.claims ?? []).flatMap(c => c.evidence ?? []).filter(e => !scannable(e)))]
+  if (unscanned.length && m.unscannedChecked !== true && m.archivesChecked !== true) errs.push(`${unscanned.join(', ')} can't be scanned for secrets (traces and archives can hold request headers and cookies): open it, confirm no token or cookie is inside, then set "unscannedChecked": true`)
   const textFiles = new Set([...(m.claims ?? []).flatMap(c => c.evidence ?? []), ...(m.timings ? [m.timings] : [])].filter(e => TEXT.test(e)))
   for (const e of textFiles) {
     const p = join(o.dir, e)
