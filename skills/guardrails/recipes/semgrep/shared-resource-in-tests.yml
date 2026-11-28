@@ -1,0 +1,51 @@
+rules:
+  - id: fixed-resource-in-test-go
+    message: >-
+      A fixed port, path or container name is shared by every test run on the machine, so parallel or
+      leftover runs collide. Use port 0, a per-test temp dir, or a name with a random suffix, and make
+      cleanup tolerate "already gone". Bug class: flaky shared-resource tests.
+    severity: WARNING
+    languages: [go]
+    paths:
+      include: ["*_test.go"]
+    pattern-either:
+      - patterns:
+          - pattern: net.Listen($NET, "$ADDR")
+          - metavariable-regex:
+              metavariable: $ADDR
+              regex: ^.*:[1-9][0-9]*$
+      - pattern-regex: '["''`]/tmp/'
+      - patterns:
+          - pattern: exec.Command("docker", ..., "--name", "$N", ...)
+  - id: fixed-resource-in-test-py
+    message: >-
+      A fixed port, path or container name is shared by every test run on the machine, so parallel or
+      leftover runs collide. Use port 0, a per-test temp dir, or a name with a random suffix, and make
+      cleanup tolerate "already gone". Bug class: flaky shared-resource tests.
+    severity: WARNING
+    languages: [python]
+    paths:
+      include: ["test_*.py", "*_test.py"]
+    pattern-either:
+      - patterns:
+          - pattern: $S.bind(("...", $PORT))
+          - metavariable-regex:
+              metavariable: $PORT
+              regex: ^[1-9][0-9]*$
+      - pattern-regex: '["''`]/tmp/'
+  - id: fixed-resource-in-test-ts
+    message: >-
+      A fixed port, path or container name is shared by every test run on the machine, so parallel or
+      leftover runs collide. Use port 0, a per-test temp dir, or a name with a random suffix, and make
+      cleanup tolerate "already gone". Bug class: flaky shared-resource tests.
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths:
+      include: ["*.test.ts", "*.test.js", "*.spec.ts", "*.spec.js"]
+    pattern-either:
+      - patterns:
+          - pattern: $S.listen($PORT, ...)
+          - metavariable-regex:
+              metavariable: $PORT
+              regex: ^[1-9][0-9]*$
+      - pattern-regex: '["''`]/tmp/'

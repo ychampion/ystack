@@ -1,0 +1,62 @@
+# golangci-lint v2 guardrails. Copy into the repo root (or merge into your .golangci.yml).
+# Each rule bans a pattern that produced a real bug class and names the one reviewed place it is allowed.
+# Adjust the paths in "files" and "exclusions" to your layout; keep the bug class in each message so whoever
+# hits the rule knows why it exists.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - forbidigo
+    - gosec
+
+  settings:
+    depguard:
+      rules:
+        # Bug class: untrusted input executed. Commands run in one package that takes a fixed program name.
+        exec-only-in-runner:
+          files:
+            - "$all"
+            - "!**/internal/run/**"
+          deny:
+            - pkg: os/exec
+              desc: "run programs through internal/run (fixed program, argv not a shell string); bug class: untrusted input executed"
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # Bug class: unsafe file writes (symlinks followed, check-then-write races, world-readable modes).
+        - pkg: ^os$
+          pattern: ^(os\.)?(WriteFile|Create)$
+          msg: "write files through internal/safefile (0600, temp file + rename); bug class: unsafe file writes"
+        # Bug class: secrets in output. Debug printing ends up in logs and crash reports.
+        - pattern: ^(fmt\.Print(f|ln)?|print|println)$
+          msg: "use the structured logger, which redacts secret fields; bug class: secrets in output"
+
+    gosec:
+      includes:
+        - G101 # hard-coded credentials
+        - G107 # URL built from a variable in an HTTP request
+        - G204 # subprocess launched with a variable
+        - G304 # file path from a variable
+        - G305 # zip slip
+        - G306 # WriteFile with a mode wider than 0600
+        - G402 # TLS InsecureSkipVerify
+        - G404 # math/rand for security values
+
+  exclusions:
+    rules:
+      # The two reviewed choke points: the only places allowed to do what the rules above ban.
+      - path: internal/run/
+        linters: [gosec]
+        text: G204
+      - path: internal/safefile/
+        linters: [forbidigo, gosec]
+      # Commands and tests may print.
+      - path: (^|/)cmd/
+        linters: [forbidigo]
+        text: structured logger
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: structured logger

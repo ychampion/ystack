@@ -1,0 +1,33 @@
+rules:
+  - id: plaintext-url
+    message: >-
+      Plain http:// to a non-local host sends credentials and data readable on the wire. Use https://.
+      Bug class: plaintext secrets in transit.
+    severity: ERROR
+    languages: [go, python, typescript, javascript]
+    patterns:
+      - pattern: '"$URL"'
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^http://(?!localhost([:/]|$)|127\.0\.0\.1([:/]|$)|\[::1\]([:/]|$)|0\.0\.0\.0([:/]|$))
+  - id: tls-verification-off-go
+    message: >-
+      TLS verification is off, so anyone on the path can read or change the traffic. Fix the trust store
+      instead. Bug class: plaintext secrets in transit.
+    severity: ERROR
+    languages: [go]
+    pattern: "tls.Config{..., InsecureSkipVerify: true, ...}"
+  - id: tls-verification-off-py
+    message: >-
+      TLS verification is off, so anyone on the path can read or change the traffic. Fix the trust store
+      instead. Bug class: plaintext secrets in transit.
+    severity: ERROR
+    languages: [python]
+    pattern: $F(..., verify=False, ...)
+  - id: tls-verification-off-ts
+    message: >-
+      TLS verification is off, so anyone on the path can read or change the traffic. Fix the trust store
+      instead. Bug class: plaintext secrets in transit.
+    severity: ERROR
+    languages: [typescript, javascript]
+    pattern: "{..., rejectUnauthorized: false, ...}"

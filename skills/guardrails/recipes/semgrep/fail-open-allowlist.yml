@@ -1,0 +1,54 @@
+rules:
+  - id: fail-open-allowlist-go
+    message: >-
+      An empty allowlist allows everything. Deny when the list is empty, and treat "no config" as a
+      configuration error. Bug class: allowlists that fail open.
+    severity: ERROR
+    languages: [go]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if len($L) == 0 { return true }
+          - pattern: |
+              if len($L) == 0 { return true, ... }
+      - metavariable-regex:
+          metavariable: $L
+          regex: (?i).*(allow|permit|trust|white|safe|origin|host|domain|scope|grant).*
+  - id: fail-open-allowlist-py
+    message: >-
+      An empty allowlist allows everything. Deny when the list is empty, and treat "no config" as a
+      configuration error. Bug class: allowlists that fail open.
+    severity: ERROR
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if not $L:
+                  return True
+          - pattern: |
+              if len($L) == 0:
+                  return True
+      - metavariable-regex:
+          metavariable: $L
+          regex: (?i).*(allow|permit|trust|white|safe|origin|host|domain|scope|grant).*
+  - id: fail-open-allowlist-ts
+    message: >-
+      An empty allowlist allows everything. Deny when the list is empty, and treat "no config" as a
+      configuration error. Bug class: allowlists that fail open.
+    severity: ERROR
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if ($L.length === 0) { return true; }
+          - pattern: |
+              if ($L.length == 0) { return true; }
+          - pattern: |
+              if (!$L.length) { return true; }
+          - pattern: |
+              if ($L.length === 0) return true;
+          - pattern: |
+              if (!$L.length) return true;
+      - metavariable-regex:
+          metavariable: $L
+          regex: (?i).*(allow|permit|trust|white|safe|origin|host|domain|scope|grant).*

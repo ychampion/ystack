@@ -1,0 +1,40 @@
+# Lints every workflow on each change to .github/: actionlint (syntax, expressions, shellcheck) and zizmor
+# (template injection, pull_request_target misuse, unpinned actions, credentials left in the checkout,
+# over-broad permissions). Copy to .github/workflows/workflow-lint.yml and make the job a required check.
+#
+# Bug classes: untrusted input executed (${{ }} of PR titles/branches in run:), fail-open defaults
+# (write-all tokens), secrets in output (persisted credentials).
+#
+# Uses a GitHub-hosted runner; change runs-on to your self-hosted label if you use one.
+name: workflow-lint
+
+on:
+  pull_request:
+    paths: [".github/**"]
+  push:
+    branches: [main]
+    paths: [".github/**"]
+
+permissions: {}
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: actionlint
+        run: uvx --from actionlint-py==1.7.12.24 actionlint -color
+      - name: zizmor
+        run: uvx zizmor==1.33.1 --offline --format=github .github/workflows

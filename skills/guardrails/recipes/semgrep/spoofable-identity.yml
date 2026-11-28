@@ -1,0 +1,54 @@
+rules:
+  - id: spoofable-identity-header-go
+    message: >-
+      Any client can set this header. Take identity from the authenticated session or a verified token; read
+      forwarding headers only in the one place that checks the request came from your proxy. Bug class:
+      identity from a spoofable field.
+    severity: ERROR
+    languages: [go]
+    patterns:
+      - pattern-either:
+          - pattern: $R.Header.Get("$H")
+          - pattern: $R.Header.Values("$H")
+      - metavariable-regex:
+          metavariable: $H
+          regex: (?i)^(x-forwarded-for|x-real-ip|x-forwarded-user|x-forwarded-email|x-remote-user|x-user|x-user-id|x-client-ip|forwarded)$
+  - id: spoofable-identity-header-py
+    message: >-
+      Any client can set this header. Take identity from the authenticated session or a verified token; read
+      forwarding headers only in the one place that checks the request came from your proxy. Bug class:
+      identity from a spoofable field.
+    severity: ERROR
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: $R.headers.get("$H", ...)
+          - pattern: $R.headers["$H"]
+          - pattern: $R.META["$H"]
+      - metavariable-regex:
+          metavariable: $H
+          regex: (?i)^(x-forwarded-for|x-real-ip|x-forwarded-user|x-forwarded-email|x-remote-user|x-user|x-user-id|x-client-ip|forwarded|http_x_forwarded_for|http_x_real_ip|http_x_forwarded_user|remote_user)$
+  - id: spoofable-identity-header-ts
+    message: >-
+      Any client can set this header. Take identity from the authenticated session or a verified token; read
+      forwarding headers only in the one place that checks the request came from your proxy. Bug class:
+      identity from a spoofable field.
+    severity: ERROR
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-either:
+          - pattern: $R.headers["$H"]
+          - pattern: $R.headers.get("$H")
+          - pattern: $R.get("$H")
+          - pattern: $R.header("$H")
+      - metavariable-regex:
+          metavariable: $H
+          regex: (?i)^(x-forwarded-for|x-real-ip|x-forwarded-user|x-forwarded-email|x-remote-user|x-user|x-user-id|x-client-ip|forwarded)$
+  - id: spoofable-git-identity
+    message: >-
+      Git author and committer names and emails are whatever the committer typed. For access, CLA or
+      ownership decisions use the verified account (the PR opener's account id from the API). Bug class:
+      identity from a spoofable field.
+    severity: WARNING
+    languages: [go, python, typescript, javascript]
+    pattern-regex: '%(an|ae|cn|ce|aN|aE|cN|cE)\b'
