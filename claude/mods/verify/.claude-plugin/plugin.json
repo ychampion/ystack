@@ -1,7 +1,7 @@
 {
   "name": "verify",
-  "version": "0.2.0",
-  "description": "Verify gate for the main loop and every subagent: no success claim without a real check. Optional live runner of only the tests related to each edit (opt-in: it runs the project's own test scripts).",
+  "version": "0.3.0",
+  "description": "Verify gate for the main loop and every subagent: failing or missing tests block a success claim, and a \"ready, try it\" handoff is sent back unless the person's own path ran end to end (definition of done in every prompt). Plus a live runner of the tests related to each edit.",
   "author": {
     "name": "ychampion"
   },

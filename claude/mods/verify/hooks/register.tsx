@@ -16,6 +16,7 @@ import {
   resolved,
   suggestCheck,
 } from './detect.ts'
+import { HANDOFF, LESSON, handoffBlock, judgePrompt, parseVerdict } from './handoff.ts'
 
 const PANE = 'live-tests'
 const DEBOUNCE_MS = 5000
@@ -45,6 +46,22 @@ const tracked = new Map<string, { at: number; files: string[] }>()
 // Running a project's tests executes its own scripts with no permission prompt, so it is opt-in:
 // the liveTests setting, or /live-tests on for this session. Only projects inside the session's folder.
 let isLiveOn = false
+
+// Handoff gate: at most one block per request from the person (the main thread only: $.model.fork reads its transcript).
+let handoffBlocks = 0
+const handoffLog: { at: number; missing: string }[] = []
+
+async function handoffReason($: EngineInterface, lastText: string): Promise<string | undefined> {
+  if (handoffBlocks >= 1 || !HANDOFF.test(lastText)) return undefined
+  const r = await $.model.fork({ prompt: judgePrompt(lastText), effort: 'medium' }).catch(() => undefined)
+  if (!r || !r.isAnswered) return undefined
+  const v = parseVerdict(r.text)
+  if (v.kind !== 'unverified') return undefined
+  handoffBlocks += 1
+  handoffLog.push({ at: await $.clock.now(), missing: v.missing })
+  $.ui.toast('verify: sent back to run your path before saying it works', { timeoutMs: 5000 })
+  return handoffBlock(v.missing)
+}
 
 const say = (loop: string, text: string) => notes.set(loop, [...(notes.get(loop) ?? []), text])
 
@@ -180,6 +197,12 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The lesson rides every request's system prompt, after the cache boundary.
+  on('prompt.compose', async ($, e, next) => {
+    const r = await next(e)
+    return { sections: [...r.sections, { id: 'verify:definition-of-done', text: LESSON, scope: 'session' as const }] }
+  })
+
   on('command.run', { command: 'live-tests' }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
     if (arg === 'off' || arg === 'on') {
@@ -195,6 +218,7 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') {
       loops.delete('main')
+      handoffBlocks = 0
       await update($, gate, () => ({ edits: 0, checks: 0, files: [] }))
     }
     return next(e)
@@ -224,7 +248,8 @@ export const register: Register = (on, options) => {
 
   on('classic.Stop', async ($, e, next) => {
     if (e.stop_hook_active) return next(e)
-    const reason = gateReason('main', e.last_assistant_message ?? '', await hintFor($, 'main'))
+    const last = e.last_assistant_message ?? ''
+    const reason = gateReason('main', last, await hintFor($, 'main')) ?? (await handoffReason($, last))
     return reason ? { block: reason } : next(e)
   }).catch(($, e, next) => next(e))
 
