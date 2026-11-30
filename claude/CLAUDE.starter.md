@@ -73,6 +73,21 @@ headroom, not a target.
   "Assumptions I made" section) to every subagent brief.
 - `ystack-stats` shows what these rules would have saved on your own logs.
 
+## Orchestrating subagents
+
+What makes an orchestrator expensive is usually not how many agents it starts but how long they live. In one
+user's logs, two orchestrator sessions made 83% of a week's usage: their agents ran 21 to 48 hours at about
+200k context and kept receiving new work by message.
+- Run at most about 4 subagents at once; queue the rest and start the next when one reports.
+- One agent, one slice, with a DONE line, sized to finish before its first compaction. Give the next slice to
+  a fresh agent with a short handoff (state, files, what's verified) instead of messaging the old one.
+- Message only an agent that is still running or finished within the last few minutes. A finished
+  subagent's prompt cache lapses after 5 minutes, so messaging it later rewrites its whole context, while a
+  fresh agent starts small.
+- A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, report
+  to the user instead of inventing new work.
+- Inside an agent, wait on slow jobs in slices under 4 minutes (the agent files say so).
+
 ## Delegate by effort, not by size
 
 Effort doesn't change what a model can do. It changes how much it verifies and how many edge cases it
