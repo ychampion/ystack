@@ -12,7 +12,7 @@ The figures come from one heavy user's own logs: 14 days of Claude Code on Opus,
 
 With a 1M window, Claude Code otherwise lets a conversation grow toward the limit before compacting it. Every call re-reads the whole context, so the stretch near the limit is where a session spends the most per call. In the logs, compaction fired at a median of 365k, and the six sessions that made 91% of all usage sat there for days. 400k keeps the full window as headroom for a big file or log, without making a habit of it.
 
-When a new model ships, add the same key under its id. The setting is per model.
+When a new model ships, add the same key under its id. The setting is per model, so set it for **every model you run as the main loop**, including one you only switch to with `/model` for orchestration. In the logs, an orchestrator on a second model without the key grew to 968k; two-thirds of that session's usage came from calls above 400k, most of them wakeups from finished subagents re-reading the whole context.
 
 ## 2. Subagents that compact at 250k
 

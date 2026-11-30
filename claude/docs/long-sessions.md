@@ -89,6 +89,7 @@ Use them like this:
 - **Stepping away for more than an hour:** reset before the cache lapses. `context-meter` does it for you at 50 minutes idle; see the next section for which reset it picks.
 - **A new, unrelated task:** `/clear`. Nothing needs to carry over.
 - **Subagents:** compaction only. Lowering their window (for example `autoCompactWindow: 250000` in an agent's file) is the lever that measured −26%.
+- **Subagents waiting on slow jobs:** wait in slices under 4 minutes. Subagents use the 5-minute cache, so an agent that blocks on one long `sleep`, `until` loop or 10-minute timeout rewrites its whole context (often ~200k) at 1.25× on the next call, about 12× the cost of a cached re-read. In one week of logs that was 6% of all usage. Switching subagents to the 1-hour cache does not help: every write then costs 2× instead of 1.25×, and replaying the same week came out 2% worse. The agent files in `claude/agents` carry the instruction.
 
 ## The one-hour cliff
 
