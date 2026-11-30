@@ -65,6 +65,10 @@ Haiku is for pointer work: finding files, triaging logs, reshaping data. Its lon
 
 A background subagent sends one notification, when it finishes. A teammate wakes the lead every time its turn ends, and each wake re-reads the lead's whole context. In one 9-day session, **360 idle pings cost 32% of the session's usage, with no new work in them.** Subagents can still message each other by name when they need to coordinate. Turn teams on only when agents must argue with each other, such as in an adversarial review.
 
-## 6. The companion mods
+## 6. Turn off plugins you don't use
+
+Every enabled plugin's agents are listed in every call, in the main session and in each subagent, used or not. Check your transcripts for which plugins' skills and agents you actually called, and disable the rest (`enabledPlugins`: `false`, reversible). In the logs, ten plugins with no use in 45 days took the agent listing from 5.2k to 3.8k tokens per call. The skill listing didn't shrink: Claude Code caps it at a fixed budget, so removing skills only frees room for others.
+
+## 7. The companion mods
 
 `context-meter` does the handoffs. `ystack-stats` shows what they and the settings saved. `/ystack-setup` lists their install commands and doesn't run them.
