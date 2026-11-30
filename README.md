@@ -6,21 +6,29 @@ On one heavy user's logs, it cut usage about 78% per hour of work and 39% per AP
 
 > **Early version (0.1).** It works and is used daily, but expect frequent changes: broader host support, more mods and new skill packs are on the way. Issues and requests are welcome. [Changelog](CHANGELOG.md).
 
-## Install for Claude Code: everything, one line
+## Install for Claude Code: start with the core
 
 At the prompt of a Claude Code terminal session:
 
 ```text
-/plugin install ystack --marketplace ychampion/ystack
+/plugin install ystack-core --marketplace ychampion/ystack
 ```
 
 Or from a shell:
 
 ```bash
-claude plugin install ystack --marketplace ychampion/ystack
+claude plugin install ystack-core --marketplace ychampion/ystack
 ```
 
-This adds the `ystack` marketplace and installs all 37 mods plus the `self-learning` plugin. Restart Claude Code (or run `/reload-plugins`) to load them. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
+`ystack-core` is the 10 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router` and `output-diet` (usage), `brief-linter` and `loop-breaker` (delegation), and `verify`, `push-guard` and `package-bouncer` (guards). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
+
+### Everything, one line
+
+```text
+/plugin install ystack --marketplace ychampion/ystack
+```
+
+This installs all 37 mods plus the `self-learning` plugin. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 
@@ -84,6 +92,8 @@ Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `packag
 git clone https://github.com/ychampion/ystack.git ~/ystack && ~/ystack/setup
 ```
 
+Ten to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd` and `taste`.
+
 Setup installs every skill in `skills/` for each agent you have (Claude Code, Codex, OpenCode, Antigravity, Devin). For Antigravity it also installs the `ystack-guards` plugin into `~/.gemini/config/plugins`; quit the Antigravity app before updating or removing it, because the app keeps the folder open. For Devin (Devin Desktop and the `devin` CLI) it installs the same guards as a Devin plugin and registers it with `devin plugins install --local`, which needs the CLI logged in once (`devin auth login`); Desktop picks it up in its next session. Run it again to update them. Machine-specific values, including your git identity, thresholds, and paths, are settings you fill in at install.
 
 On macOS and Linux, skills are symlinks into the checkout, so `git pull` updates them. On Windows (Git Bash), they are copies: re-run `./setup` after each pull, or use `/ystack-upgrade`.
@@ -133,6 +143,8 @@ Subagents accounted for 73% of usage, and six sessions running for days near the
 Replaying those 14 days with handoffs at 252k and subagents compacting at 250k reduced usage from 1.90B to 1.61B input-token equivalents, a saving of about 15%. `context-meter` does this by itself between turns, without `/clear`: it hands off at the end of a phase, and when you step away it compacts if work is half done or hands off if it isn't.
 
 Agent-team idle pings accounted for 32% of one 9-day session. High-effort subagents accounted for 59% of one day, mostly on work medium effort handles. `/ystack-setup` offers fixes for both settings; `model-router` enforces them per task.
+
+In a later week (about 42,000 API calls), two orchestrator sessions made 83% of usage. The cause was how long their subagents lived, not how many there were: agents ran 21 to 48 hours near 200k context and kept receiving new work by message. The starter `CLAUDE.md` now caps concurrent agents and gives each slice a fresh agent, and the `opus-medium` and `opus-high` agent files drop the skill and agent listings (`disallowedTools: Skill, Agent`), which cut a subagent's starting context from 40.1k to 21.3k tokens on every call.
 
 On one mod, an independent review found three bugs that 12 passing tests missed. Any of the three could lose a conversation. The review loop is documented, and the mods enforce parts of it.
 

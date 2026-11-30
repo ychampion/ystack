@@ -2,6 +2,8 @@
 
 Mods are Claude Code plugins built from function hooks: they sit on tool calls, prompts, subagent turns and the UI, so a rule is enforced, not just written in CLAUDE.md and hoped for. Each mod is independent; install only the ones you want.
 
+The 10 to start with are the `ystack-core` bundle (`/plugin install ystack-core --marketplace ychampion/ystack`); the top-level [README](../README.md#install-for-claude-code-start-with-the-core) lists them.
+
 All of them, in one line:
 
 ```

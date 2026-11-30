@@ -1,0 +1,20 @@
+{
+  "name": "ystack-core",
+  "version": "0.1.0",
+  "description": "The 10 ystack mods to start with: usage savings (ystack-stats, ystack-setup, context-meter, model-router, output-diet), better delegation (brief-linter, loop-breaker) and guards (verify, push-guard, package-bouncer). Add any other ystack mod on its own later.",
+  "author": {
+    "name": "ychampion"
+  },
+  "dependencies": [
+    "ystack-stats",
+    "ystack-setup",
+    "context-meter",
+    "model-router",
+    "output-diet",
+    "brief-linter",
+    "loop-breaker",
+    "verify",
+    "push-guard",
+    "package-bouncer"
+  ]
+}
