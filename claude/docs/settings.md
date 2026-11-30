@@ -39,6 +39,8 @@ The main session stays at 400k, where you can hand off by hand (see [long-sessio
 
 The window setting only ever lowers the point where compaction starts. It never raises the model's limit.
 
+**Leave out what subagents never use.** `disallowedTools: Skill, Agent` in the agent file drops the skill listing and the agent listing from the subagent's context, not just the two tools. Add the MCP servers your subagents never call the same way (`mcp__<server>` blocks every tool of that server, and their names leave the deferred-tool list too). Measured on one setup, a subagent's starting context went from 40.1k to 21.3k tokens, and it's re-read on every call the subagent makes. In two weeks of logs, about 500 subagents loaded a skill 14 times and started agents a few dozen times; that work goes to `general-purpose`, which keeps everything.
+
 ## 3. Effort comes from the agent file, not from hope
 
 A subagent takes `effort:` from its agent file's frontmatter. If the file has none, it inherits the main session's level. That's why the two files above exist: dispatching `opus-medium` or `opus-high` is how you choose effort per task. The Agent tool's own `effort` input, when a call sets it, wins over the file (checked by logging a call: an `opus-high` dispatch with `effort: medium` ran at medium).
