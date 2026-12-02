@@ -33,7 +33,7 @@
     "idleAction": {
       "type": "string",
       "title": "When idle",
-      "description": "What runs after 50 minutes idle on 200k+, before the prompt cache lapses. auto: compact when work is half done (files edited since the last commit or push, or the last turn was cut short), hand off otherwise; also compact when handoffs have stopped for the session. compact: always Claude Code's own compaction (keeps the last messages word for word, leaves ~100k). handoff: always a handoff (leaves ~35k).",
+      "description": "What runs when an idle session on 200k+ nears the end of its 1-hour prompt cache (10 minutes before it lapses). auto: compact when work is half done (files edited since the last commit or push, or the last turn was cut short), hand off otherwise; also compact when handoffs have stopped for the session. compact: always Claude Code's own compaction (keeps the last messages word for word, leaves ~100k). handoff: always a handoff (leaves ~35k).",
       "default": "auto"
     }
   }

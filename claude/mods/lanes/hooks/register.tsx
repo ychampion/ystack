@@ -12,11 +12,13 @@ import {
   decideGit,
   dirOf,
   isLive,
+  laneId,
   liveClaims,
   normPath,
   relPath,
   repoHash,
   sessionLabel,
+  sessionOf,
   whoHas,
 } from './lanes.ts'
 
@@ -79,16 +81,18 @@ async function records($: EngineInterface, repoId: string, isFresh = false): Pro
   return out
 }
 
-async function myRecord($: EngineInterface, info: RepoInfo): Promise<SessionRecord> {
+/** My lane's record for a repo: the main loop's, or a subagent's own (agent), which may sit in another worktree. */
+async function myRecord($: EngineInterface, info: RepoInfo, agent?: string): Promise<SessionRecord> {
   const now = await $.clock.now()
-  const have = mine.get(info.repoId)
+  const id = laneId(await myId($), agent)
+  const have = mine.get(`${id}|${info.repoId}`)
   const rec: SessionRecord = have
     ? { ...have, label, worktree: info.worktree, branch: info.branch }
-    : { sessionId: await myId($), label, repoId: info.repoId, worktree: info.worktree, branch: info.branch, lastActive: now, files: {} }
+    : { sessionId: id, label, repoId: info.repoId, worktree: info.worktree, branch: info.branch, lastActive: now, files: {}, ...(agent ? { agent } : {}) }
   return rec
 }
 async function save($: EngineInterface, rec: SessionRecord) {
-  mine.set(rec.repoId, rec)
+  mine.set(`${rec.sessionId}|${rec.repoId}`, rec)
   await $.fs.write(`${await lanesDir($)}/${rec.repoId}/${rec.sessionId}.json`, JSON.stringify(rec)).catch(() => undefined)
 }
 
@@ -119,7 +123,7 @@ async function takeNotices($: EngineInterface): Promise<string[]> {
   const me = await myId($)
   const out: string[] = []
   let newest = seenNoticeAt
-  for (const repoId of mine.keys()) {
+  for (const repoId of new Set([...mine.values()].map(r => r.repoId))) {
     const dir = `${await lanesDir($)}/${repoId}`
     for (const f of await $.fs.list(dir).catch(() => [])) {
       if (!f.name.startsWith(`notice-${me}-`)) continue
@@ -145,7 +149,7 @@ async function refreshView($: EngineInterface) {
   const me = await myId($)
   const rows: LaneRow[] = (await records($, rootRepo.repoId, true))
     .filter(r => isLive(r, now))
-    .map(r => ({ label: r.label, branch: r.branch, worktree: r.worktree, files: liveClaims(r, now), isMe: r.sessionId === me }))
+    .map(r => ({ label: r.label, branch: r.branch, worktree: r.worktree, files: liveClaims(r, now), isMe: sessionOf(r.sessionId) === me }))
   await update($, view, () => ({ repo: rootRepo ? baseName(rootRepo.worktree) : '', sessions: rows }))
 }
 
@@ -199,20 +203,24 @@ export const register: Register = (on, options) => {
       const info = await repoOf($, dirOf(e.file_path))
       const rel = info ? relPath(e.file_path, info.worktree) : undefined
       if (!info || !rel) return withNotices($, await next(e), notes)
-      const me = await myId($)
-      const hit = whoHas(await records($, info.repoId), { sessionId: me, worktree: info.worktree }, rel, now)
+      const me = laneId(await myId($), e.agentId)
+      // This session's own lanes (its subagents) are in memory and always current; the disk copy may be 15 s old.
+      const own = [...mine.values()].filter(r => r.repoId === info.repoId)
+      const all = [...(await records($, info.repoId)).filter(r => !own.some(o => o.sessionId === r.sessionId)), ...own]
+      const hit = whoHas(all, { sessionId: me, worktree: info.worktree }, rel, now)
       if (hit.sameTree && isBlocking) return { deny: `${claimNote(hit.sameTree, rel, now)} (Edits to it are blocked while the other session holds it.)` }
       const ran = await next(e)
       if (ran.deny !== undefined || ran.isError === true) return ran
-      await save($, claim(await myRecord($, info), rel, now))
+      await save($, claim(await myRecord($, info, e.agentId), rel, now))
       if (hit.sameTree) notes.push(claimNote(hit.sameTree, rel, now))
       for (const o of hit.otherTrees) {
         const key = `${o.sessionId}|${rel}`
         if (warnedConflict.has(key)) continue
         warnedConflict.add(key)
         notes.push(conflictNote(o, rel))
-        const myRec = mine.get(info.repoId)
-        if (myRec) await sendNotice($, info.repoId, o.sessionId, conflictNote(myRec, rel))
+        // Notices are read by a session's main loop: send one to another session, not to this one's own lanes.
+        const myRec = mine.get(`${me}|${info.repoId}`)
+        if (myRec && sessionOf(o.sessionId) !== sessionOf(me)) await sendNotice($, info.repoId, sessionOf(o.sessionId), conflictNote(myRec, rel))
       }
       return withNotices($, ran, notes)
     }
@@ -224,7 +232,7 @@ export const register: Register = (on, options) => {
         const info = await repoOf($, root)
         if (info) {
           const me = await myId($)
-          const others = (await records($, info.repoId, true)).filter(r => r.sessionId !== me)
+          const others = (await records($, info.repoId, true)).filter(r => sessionOf(r.sessionId) !== me)
           const d = decideGit(e.command, risks, others, normPath(root), warnedGit, now)
           if (d.deny) return { deny: d.deny }
         }

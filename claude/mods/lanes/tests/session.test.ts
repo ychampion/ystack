@@ -14,8 +14,9 @@ function fakeHost(on: Parameters<TestBody>[1], files: Map<string, string>, clock
   on('session.root', () => ({ value: 'c:/work/app' }))
   on('clock.now', () => ({ value: clock() }))
   on('process.run', (_, e) => {
-    const { cwd } = e as unknown as { cwd?: string }
-    const top = (cwd ?? '').replace(/\\/g, '/').startsWith('c:/work/app-feature') ? 'c:/work/app-feature' : 'c:/work/app'
+    const { init, cwd: bare } = e as unknown as { init?: { cwd?: string }; cwd?: string }
+    const cwd = init?.cwd ?? bare // process.run carries the folder in its init
+    const top = (cwd ?? '').replace(/\\/g, '/').toLowerCase().startsWith('c:/work/app-feature') ? 'c:/work/app-feature' : 'c:/work/app'
     return { value: { exitCode: 0, stdout: `c:/work/app/.git\n${top}\nmain\n`, stderr: '' } as never }
   })
   on('fs.list', (_, e) => {
@@ -69,6 +70,25 @@ test('two worktrees changing one file: both are told now', async ($, on) => {
   expect((r.context ?? []).join('\n')).toContain('likely conflict on this file when merged')
   const notice = files.get(`${DIR}/notice-c-me.json`) ?? ''
   expect(notice).toContain('src/a.ts')
+})
+
+test('two subagents of one session changing one file in two worktrees: the second is told now', async ($, on) => {
+  const files = new Map<string, string>()
+  fakeHost(on, files)
+  await $.tool.call({ tool: 'Edit', file_path: 'c:/work/app-feature/src/a.ts', old_string: 'a', new_string: 'b', agentId: 'agent-one' } as never)
+  const r = await $.tool.call({ tool: 'Edit', file_path: 'c:/work/app/src/a.ts', old_string: 'a', new_string: 'b', agentId: 'agent-two' } as never)
+  const said = (r.context ?? []).join('\n')
+  expect(said).toContain('another Claude agent')
+  expect(said).toContain('likely conflict on this file when merged')
+  expect(JSON.parse(files.get(`${DIR}/me~agent-one.json`) ?? '{}').worktree).toBe('c:/work/app-feature')
+  expect([...files.keys()].some(k => k.includes('notice-'))).toBe(false) // its own lanes are told in the tool result, not by notice
+})
+
+test('one subagent editing the same file twice in its own worktree is not warned about itself', async ($, on) => {
+  fakeHost(on, new Map<string, string>())
+  await $.tool.call({ tool: 'Edit', file_path: 'c:/work/app-feature/src/a.ts', old_string: 'a', new_string: 'b', agentId: 'agent-one' } as never)
+  const r = await $.tool.call({ tool: 'Edit', file_path: 'c:/work/app-feature/src/a.ts', old_string: 'b', new_string: 'c', agentId: 'agent-one' } as never)
+  expect((r.context ?? []).join('\n')).not.toContain('lanes:')
 })
 
 test('git stash is refused while another session is live in the repo, allowed when alone', async ($, on) => {

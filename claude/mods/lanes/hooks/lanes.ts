@@ -14,8 +14,15 @@ export type SessionRecord = {
   lastActive: number
   files: Record<string, FileClaim>
   isEnded?: boolean
+  /** Set on a subagent's own lane: its agent id. */
+  agent?: string
 }
 export type Me = { sessionId: string; worktree: string }
+
+/** A lane: a session's main loop, or one of its subagents, which may work in a worktree of its own. */
+export const laneId = (sessionId: string, agentId?: string) => (agentId ? `${sessionId}~${agentId.replace(/[^\w-]/g, '')}` : sessionId)
+export const sessionOf = (lane: string) => lane.split('~')[0] ?? lane
+const who = (r: SessionRecord) => (r.agent ? `another Claude agent ("${r.label}", subagent ${r.agent.slice(0, 8)})` : `another Claude session ("${r.label}")`)
 
 /** One spelling per path: forward slashes, no trailing slash, a Windows drive path lower-cased. */
 export function normPath(p: string): string {
@@ -92,11 +99,11 @@ const ago = (ms: number) => {
 
 export function claimNote(owner: SessionRecord, rel: string, now: number): string {
   const since = owner.files[rel]?.since ?? owner.lastActive
-  return `lanes: another Claude session ("${owner.label}") has been editing ${rel} since ${ago(now - since)}, in the same folder (${owner.worktree}, branch ${owner.branch}). You may be overwriting each other's changes: check with the owner, or work on a different file.`
+  return `lanes: ${who(owner)} has been editing ${rel} since ${ago(now - since)}, in the same folder (${owner.worktree}, branch ${owner.branch}). You may be overwriting each other's changes: check with the owner, or work on a different file.`
 }
 
 export function conflictNote(other: SessionRecord, rel: string): string {
-  return `lanes: heads-up, another Claude session ("${other.label}") is also changing ${rel}, on branch ${other.branch} in worktree ${other.worktree}. The two branches will likely conflict on this file when merged. Settle who owns it now, not at merge time.`
+  return `lanes: heads-up, ${who(other)} is also changing ${rel}, on branch ${other.branch} in worktree ${other.worktree}. The two branches will likely conflict on this file when merged. Settle who owns it now, not at merge time.`
 }
 
 export type GitRisk =

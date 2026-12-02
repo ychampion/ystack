@@ -1,6 +1,6 @@
 {
   "name": "lanes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Keeps several Claude sessions in one repo from tripping over each other: tells a session when another holds the file it just edited, warns both sides early when two worktrees change the same file, and holds back git commands that hit state every worktree shares (stash, reset --hard, clean, gc, removing a worktree in use). /lanes lists who is where.",
   "author": {
     "name": "ychampion"
