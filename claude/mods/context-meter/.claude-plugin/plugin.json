@@ -1,7 +1,7 @@
 {
   "name": "context-meter",
-  "version": "0.4.1",
-  "description": "Keeps long sessions cheap. /handoff writes a handoff in one turn and swaps the conversation in place for it (no /clear; background agents keep reporting). Between turns it acts by itself: hands off after a push or merge on a big context or when a session is running on its own, and before the prompt cache lapses on an idle one it compacts if work is half done or hands off if not. Speaks once at the handoff mark and near usage limits; /ctx shows size, limits and cost.",
+  "version": "0.5.0",
+  "description": "Keeps long sessions cheap. /handoff writes a handoff in one turn and swaps the conversation in place for it (no /clear; background agents keep reporting). Between turns it acts by itself: hands off after a push or merge on a big context or when a session is running on its own, and before the prompt cache lapses on an idle one it compacts if work is half done or hands off if not. Speaks once at the handoff mark and near usage limits; /ctx shows size, limits, cost and the prompt cache.",
   "author": {
     "name": "ychampion"
   },
@@ -27,7 +27,7 @@
     "autoHandoff": {
       "type": "boolean",
       "title": "Automatic handoffs",
-      "description": "Act by itself between turns: hand off after a push or merge past the handoff mark, and when a turn started by an agent report, another session or a schedule ends past the mark while you haven't typed for 15 minutes; after 50 minutes idle on 200k+, do what 'When idle' says. Off: only /handoff.",
+      "description": "Act by itself between turns: hand off after a push or merge past the handoff mark, and when a turn started by an agent report, another session or a schedule ends past the mark while you haven't typed for 15 minutes; when an idle session on 200k+ nears the end of its 1-hour prompt cache, do what 'When idle' says. Off: only /handoff.",
       "default": true
     },
     "idleAction": {

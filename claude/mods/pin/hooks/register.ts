@@ -5,7 +5,6 @@ import { type Pin, compactInstructions, detectRules, listText, missingPins, pars
 
 // Session pins live in $.state (this session only); project pins in $.store, keyed by folder.
 const pins = atom({ plugin: 'pin', key: 'pins' } as const, [] as string[], { shape: 'pins-1' })
-
 let isProjectOn = true // false after a /clear, which is a deliberate reset
 let isInjectPending = false // project pins go to the model with the session's first prompt
 let lastSuggested = ''
@@ -49,7 +48,7 @@ export const register: Register = on => {
       isProjectOn = true
       return { text: `Pinned for this project (every session in this folder): ${a.text}` }
     }
-    await update($, pins, ps => (ps.includes(a.text) ? ps : [...ps, a.text]))
+    await update($, pins, ps => (ps.includes(a.text) ? ps : [...ps, a.text]), { lasts: 'transcript' }) // kept with the conversation: back on /resume, a fork or /branch; follows /rewind
     return { text: `Pinned for this session: ${a.text}` }
   })
 
@@ -58,7 +57,7 @@ export const register: Register = on => {
     const n = Number.parseInt(e.args.trim(), 10)
     const hit = Number.isInteger(n) ? all[n - 1] : undefined
     if (!hit) return { text: `No pin number "${e.args.trim()}". ${all.length ? `Pick 1 to ${all.length}:\n${listText(all)}` : listText(all)}` }
-    if (hit.scope === 'session') await update($, pins, ps => ps.filter(p => p !== hit.text))
+    if (hit.scope === 'session') await update($, pins, ps => ps.filter(p => p !== hit.text), { lasts: 'transcript' }) // kept with the conversation: back on /resume, a fork or /branch; follows /rewind
     else await $.store.set(projectKey(await $.session.root()), (await projectPins($)).filter(p => p !== hit.text))
     return { text: `Removed: ${hit.text}` }
   })

@@ -232,16 +232,19 @@ async function momentAt($: EngineInterface, now: number, theme?: LivingTheme): P
   if (theme?.gauges !== true) return ctx
   // Gauges show even when calm: they are the session's numbers, not its activity.
   let context = 0
+  let warmUntil = cacheWarmUntil
   try {
-    const usage = (await $.session.usage()).context
-    context = contextPercent(usage.percent, usage.tokens, usage.window)
+    const usage = await $.session.usage()
+    context = contextPercent(usage.context.percent, usage.context.tokens, usage.context.window)
+    // Claude Code 2.1.333+ reports the cache's real expiry; older versions leave it to the cacheMinutes estimate.
+    if (usage.promptCache !== undefined) warmUntil = usage.promptCache.isWarm ? usage.promptCache.expiresAt : undefined
   } catch {
     // No reading: an empty gauge.
   }
-  return { ...ctx, gauges: { context, cacheMin: cacheMinutesLeft(cacheWarmUntil, now) } }
+  return { ...ctx, gauges: { context, cacheMin: cacheMinutesLeft(warmUntil, now) } }
 }
 
-/** A model call just ran in the main loop: the cache holds for another full lifetime from now. */
+/** A model call just ran in the main loop: the estimate, used only when Claude Code reports no cache figures, starts a full lifetime from now. */
 async function warm($: EngineInterface): Promise<void> {
   cacheWarmUntil = (await $.clock.now()) + settings.cacheMs
 }

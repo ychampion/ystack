@@ -1,20 +1,23 @@
 import { type TestBody, expect, mock, test } from 'claude-code/testing'
 
-import { handoffIn, idleChoice, swapIn } from '../hooks/register.ts'
+import { cacheText, handoffIn, idleChoice, idleDelay, swapIn } from '../hooks/register.ts'
 
 type $T = Parameters<TestBody>[0]
 type OnT = Parameters<TestBody>[1]
 
 const DOC = '# work handoff\n## Goal\nShip it.\n## Running now\nagent a2 (ag-2): reports the deploy.\n## Waiting on the user\nNothing.\n## Next steps\n1. Deploy.'
 
-async function setup($: $T, on: OnT, { ctx = 300_000, failEdits = false, isInteractive = true } = {}) {
+type Cache = { isWarm: boolean; ttl: '5m' | '1h'; expiresAt?: number; lastMissCauses?: string[] }
+
+async function setup($: $T, on: OnT, { ctx = 300_000, failEdits = false, isInteractive = true, cache = undefined as Cache | undefined } = {}) {
   const clock = mock.clock(on, { now: 1_000 })
+  const live = { cache }
   const seen = { writes: [] as { path: string; text: string }[], core: 0, notes: [] as string[], toasts: [] as string[], prompts: [] as string[] }
   on('command.register', () => ({ value: undefined }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/home/me/work' }) as never)
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/me' : undefined }) as never)
-  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: ctx, window: 1_000_000 }, rateLimits: [] } }) as never)
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: ctx, window: 1_000_000 }, rateLimits: [], promptCache: live.cache } }) as never)
   on('fs.write', (_, e) => {
     seen.writes.push({ path: e.path, text: e.text })
     return { value: undefined } as never
@@ -49,7 +52,7 @@ async function setup($: $T, on: OnT, { ctx = 300_000, failEdits = false, isInter
     (failEdits && e.tool === 'Edit' ? { result: { error: 'old_string not found' }, text: 'old_string not found', isError: true } : { result: { stdout: 'ok' }, text: 'ok' }) as never,
   )
   await $.session.start({ cwd: '/home/me/work', surface: 'terminal', isInteractive })
-  return { clock, seen }
+  return { clock, seen, live }
 }
 
 const asked = (seen: { prompts: string[] }) => seen.prompts.filter(p => p.startsWith('[context-meter, not the user] Handoff checkpoint')).length
@@ -147,6 +150,55 @@ test('idle 50 minutes at a big context: hands off while the cache is warm', asyn
   expect(said(seen)).toContain('Handed off (300k')
   await clock.advance(3 * 60 * 60_000) // away for hours afterwards: nothing more is asked
   expect(asked(seen)).toBe(1)
+})
+
+test('a 1-hour cache: acts 10 minutes before the expiry Claude Code reports, not at a fixed 50', async ($, on) => {
+  const { clock, seen } = await setup($, on, { cache: { isWarm: true, ttl: '1h', expiresAt: 1_000 + 40 * 60_000 } })
+  await $.turn.complete(done('Waiting on agents.', 't1'))
+  await clock.advance(29 * 60_000)
+  expect(asked(seen)).toBe(0)
+  await clock.advance(60_000)
+  expect(asked(seen)).toBe(1)
+  await $.turn.complete(done(DOC))
+  expect(said(seen)).toContain('Idle 30 min at 300k: handed off before the cache lapsed')
+})
+
+test('a 5-minute cache is left alone: no reset after a short pause, none hours later', async ($, on) => {
+  const { clock, seen } = await setup($, on, { cache: { isWarm: true, ttl: '5m', expiresAt: 1_000 + 5 * 60_000 } })
+  await $.turn.complete(done('x', 't1'))
+  await clock.advance(3 * 60 * 60_000)
+  expect(asked(seen)).toBe(0)
+  expect(seen.core).toBe(0)
+})
+
+test('a background request that moved the expiry: waits for the new one', async ($, on) => {
+  const { clock, seen, live } = await setup($, on, { cache: { isWarm: true, ttl: '1h', expiresAt: 1_000 + 60 * 60_000 } })
+  await $.turn.complete(done('x', 't1'))
+  live.cache = { isWarm: true, ttl: '1h', expiresAt: 1_000 + 80 * 60_000 } // read again at minute 20
+  await clock.advance(50 * 60_000)
+  expect(asked(seen)).toBe(0)
+  await clock.advance(20 * 60_000)
+  expect(asked(seen)).toBe(1)
+})
+
+test('a cache that went cold before the timer fired: nothing to save, nothing runs', async ($, on) => {
+  const { clock, seen, live } = await setup($, on, { cache: { isWarm: true, ttl: '1h', expiresAt: 1_000 + 60 * 60_000 } })
+  await $.turn.complete(done('x', 't1'))
+  live.cache = { isWarm: false, ttl: '1h' }
+  await clock.advance(2 * 60 * 60_000)
+  expect(asked(seen)).toBe(0)
+  expect(seen.core).toBe(0)
+})
+
+test('idleDelay and cacheText read the cache figures', () => {
+  expect(idleDelay(undefined, 0)).toBe(50 * 60_000)
+  expect(idleDelay({ isWarm: true, ttl: '1h', expiresAt: 60 * 60_000 }, 0)).toBe(50 * 60_000)
+  expect(idleDelay({ isWarm: true, ttl: '1h', expiresAt: 5 * 60_000 }, 0)).toBe(0) // warm but inside the margin: act now
+  expect(idleDelay({ isWarm: true, ttl: '1h', expiresAt: 5 * 60_000 }, 6 * 60_000)).toBe(undefined)
+  expect(idleDelay({ isWarm: true, ttl: '5m', expiresAt: 5 * 60_000 }, 0)).toBe(undefined)
+  expect(cacheText(undefined, 0)).toBe(undefined)
+  expect(cacheText({ isWarm: true, ttl: '1h', expiresAt: 23 * 60_000 - 1 }, 0)).toBe('cache 1h, 23 min left')
+  expect(cacheText({ isWarm: false, ttl: '5m', lastMissCauses: ['ttl_expired_5m'] } as never, 0)).toBe('cache 5m, cold, last miss: ttl_expired_5m')
 })
 
 test('a new prompt or agent report before then holds it off', async ($, on) => {

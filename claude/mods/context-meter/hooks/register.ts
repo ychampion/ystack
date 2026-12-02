@@ -16,7 +16,8 @@ const OFF_IN_SETTINGS = 'turned off in settings'
 // chat as a message nobody asked for, and the swap can't run there ($.session.compact rejects headless).
 const HEADLESS = 'headless (claude -p or an SDK host)'
 const IDLE_AT = 200_000 // below this, re-caching after a break costs little
-const IDLE_MS = 50 * 60_000 // the prompt cache lapses after 1h idle: reset while it is still warm
+const IDLE_MS = 50 * 60_000 // no cache figures (Claude Code before 2.1.333): assume the 1-hour cache and act at 50 min
+const IDLE_MARGIN_MS = 10 * 60_000 // act this long before the prompt cache lapses
 const AWAY_MS = 15 * 60_000 // the user hasn't typed for this long: the session is running on its own
 // Prompt origins that are machines, not the user. Anything else (typed, Slack ping, unknown) counts as the user.
 const AUTO = new Set(['task-notification', 'scheduled-trigger', 'peer', 'peer-send-message', 'projects-relay', 'coordinator', 'observer', 'observer-activity'])
@@ -33,6 +34,7 @@ const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `$
 type Handoff = { path: string; doc: string; last: string; before: number }
 
 let idleTimer: Timer | undefined
+let idleSince = 0 // when the main loop's last turn ended
 let phaseEnded = false // a push or merge ran in this turn with a big context
 let userAt = 0 // when the user last sent a prompt or interrupted a turn
 let turnByUser = true // the running turn began with the user's prompt (or a mod's), not an agent report
@@ -50,6 +52,14 @@ const saidLimit = new Set<string>()
 let asking: { last: string; before: number; why: string; waited: number; arrived: boolean } | undefined
 // Set only while this mod's own compaction runs: the session.compact hook answers with it.
 let swap: Handoff | undefined
+
+/** The prompt cache in a few words for /ctx: its lifetime, the minutes left, and why it last missed. */
+export const cacheText = (c: SessionUsage['promptCache'], now: number): string | undefined => {
+  if (c === undefined) return undefined
+  const left = c.isWarm && c.expiresAt !== undefined ? Math.ceil((c.expiresAt - now) / 60_000) : 0
+  const miss = c.lastMissCauses?.length ? `, last miss: ${c.lastMissCauses.join(', ')}` : ''
+  return `${left > 0 ? `cache ${c.ttl}, ${left} min left` : `cache ${c.ttl}, cold`}${miss}`
+}
 
 function line(u: Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>): string {
   const t = u.context.tokens ?? 0
@@ -170,16 +180,39 @@ export const idleChoice = (s: { action: IdleAction; midTask: boolean; handoffsOn
   return s.midTask || !s.handoffsOn ? 'compact' : 'handoff' // a compaction still works when handoffs have stopped
 }
 
-/** 50 minutes idle: compact or hand off while the cache is warm, so coming back doesn't rewrite the whole context at 2x. */
+/**
+ * How long to wait, from the end of a turn, before acting on an idle session: until shortly before the prompt
+ * cache lapses. A 5-minute cache is left alone: resetting a session someone paused for four minutes costs more
+ * than it saves. Without cache figures (an older Claude Code), the 1-hour cache is assumed.
+ */
+export const idleDelay = (c: SessionUsage['promptCache'], now: number): number | undefined => {
+  if (c === undefined) return IDLE_MS
+  if (c.ttl !== '1h' || !c.isWarm || c.expiresAt === undefined || c.expiresAt <= now) return undefined
+  return Math.max(0, c.expiresAt - IDLE_MARGIN_MS - now)
+}
+
+/** Idle until shortly before the cache lapses: compact or hand off while it is warm, so coming back doesn't rewrite the whole context at 2x. */
 async function idle($: EngineInterface): Promise<void> {
   if (autoOff === OFF_IN_SETTINGS || autoOff === HEADLESS || asking !== undefined) return
-  const tokens = (await $.session.usage()).context.tokens ?? 0
+  const usage = await $.session.usage()
+  const now = await $.clock.now()
+  // Every request moves the expiry, background ones too: read it again, wait longer if it moved, stop if it went cold.
+  if (usage.promptCache !== undefined) {
+    const wait = idleDelay(usage.promptCache, now)
+    if (wait === undefined) return
+    if (wait > 60_000) {
+      idleTimer = $.clock.after(wait, () => void idle($))
+      return
+    }
+  }
+  const tokens = usage.context.tokens ?? 0
   if (tokens < IDLE_AT) return
+  const idleFor = `Idle ${Math.round((now - idleSince) / 60_000)} min`
   const midTask = edited || cutShort
   const how = idleChoice({ action: IDLE_ACTION, midTask, handoffsOn: !autoOff })
   if (how === undefined) return
   if (how === 'handoff') {
-    await checkpoint($, `Idle 50 min at ${k(tokens)}: handed off before the cache lapsed.`)
+    await checkpoint($, `${idleFor} at ${k(tokens)}: handed off before the cache lapsed.`)
     return
   }
   const why = IDLE_ACTION === 'compact' ? '' : midTask ? ', mid-task' : `, handoffs off (${autoOff})`
@@ -188,10 +221,10 @@ async function idle($: EngineInterface): Promise<void> {
     const c = await $.session.compact({ instructions: IDLE_COMPACT })
     text =
       c.skip !== undefined
-        ? `Idle 50 min at ${k(tokens)}: the compaction was skipped (${c.skip}).`
-        : `Idle 50 min at ${k(tokens)}${why}: compacted before the cache lapsed (${k(tokens)} → ${c.tokensAfter ? k(c.tokensAfter) : 'smaller'}), keeping the last messages word for word. /handoff for a smaller reset.`
+        ? `${idleFor} at ${k(tokens)}: the compaction was skipped (${c.skip}).`
+        : `${idleFor} at ${k(tokens)}${why}: compacted before the cache lapsed (${k(tokens)} → ${c.tokensAfter ? k(c.tokensAfter) : 'smaller'}), keeping the last messages word for word. /handoff for a smaller reset.`
   } catch (err) {
-    text = `Idle 50 min at ${k(tokens)}: the compaction didn't run (${err instanceof Error ? err.message : String(err)}).`
+    text = `${idleFor} at ${k(tokens)}: the compaction didn't run (${err instanceof Error ? err.message : String(err)}).`
   }
   await $.ui.notify(text, { title: 'context-meter' })
 }
@@ -240,7 +273,11 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'ctx' }, async $ => ({ text: line(await $.session.usage()) }))
+  on('command.run', { command: 'ctx' }, async $ => {
+    const u = await $.session.usage()
+    const cache = cacheText(u.promptCache, await $.clock.now())
+    return { text: cache === undefined ? line(u) : `${line(u)} · ${cache}` }
+  })
 
   on('command.run', { command: 'handoff' }, async $ => {
     if (autoOff === HEADLESS) return { text: 'handoff: needs an interactive session; this one is headless (claude -p or an SDK host), where the conversation cannot be swapped.' }
@@ -310,7 +347,8 @@ export const register: Register = (on, options) => {
       await checkpoint($, 'Handoff requested from the session board.')
       return done
     }
-    const tokens = (await $.session.usage()).context.tokens ?? 0
+    const usage = await $.session.usage()
+    const tokens = usage.context.tokens ?? 0
     if (phaseEnded) {
       phaseEnded = false
       if (!autoOff && tokens >= HANDOFF_AT) {
@@ -324,7 +362,9 @@ export const register: Register = (on, options) => {
       return done
     }
     // Before the cache lapses on a big context, shrink it: either way it is read once more at the cached price.
-    idleTimer = $.clock.after(IDLE_MS, () => void idle($))
+    const wait = idleDelay(usage.promptCache, now)
+    idleSince = now
+    if (wait !== undefined && wait > 0) idleTimer = $.clock.after(wait, () => void idle($))
     return done
   })
 }
