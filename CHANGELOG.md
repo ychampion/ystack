@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `prompt-diet` 0.1.1, now in `ystack-core` (14 mods, bundle 0.2.1): shortening the skill listing (`compactSkills`) and loading unused plugin and MCP tools on demand (`autoDefer`) are on by default. Measured with `claude -p` on one setup with a long skill list, three runs each way: every call started at 48,663 tokens instead of 59,247, the same each run (the skill listing gave 7.7k of it, deferred tools 2.9k). Asked which skill fits four tasks, Claude named the same skill with the options on as off, twice after one `find_skill` call. Turn either off in `/config`; `/diet restore` undoes them for a session.
+- [long-sessions.md](claude/docs/long-sessions.md): Claude Code 2.1.290 and later compact a 200k+ session left idle about 54 minutes by themselves, before the 1-hour cache lapses; the guide said only `context-meter` did. `context-meter`'s idle reset is the fallback for when that doesn't run, and the two never both run: checked live, Claude Code's compaction moved the cache expiry and `context-meter` stood down.
 
 ## 0.2.0 (2026-12-02)
 

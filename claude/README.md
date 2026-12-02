@@ -28,7 +28,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 
 | Mod | What you'll notice | Turn it off |
 | --- | --- | --- |
-| `context-meter` | Once a conversation passes about 250k tokens, it swaps the conversation, between turns, for a short handoff note plus Claude's last reply. That happens after a push or merge, when a session is running on its own, or after 50 idle minutes. If you didn't expect it, it looks like your chat was replaced. The note is saved in `~/.claude/plans/`. | `autoHandoff` off (keeps `/handoff` and `/ctx`), or raise `handoffAt` |
+| `context-meter` | Once a conversation passes about 250k tokens, it swaps the conversation, between turns, for a short handoff note plus Claude's last reply. That happens after a push or merge, when a session is running on its own, or after 50 idle minutes if Claude Code's own idle compaction hasn't already shrunk it. If you didn't expect it, it looks like your chat was replaced. The note is saved in `~/.claude/plans/`. | `autoHandoff` off (keeps `/handoff` and `/ctx`), or raise `handoffAt` |
 | `keep-going` | When Claude ends a turn by offering safe, in-scope work ("want me to continue?"), it sends Claude back to do it. At most twice per request, with a toast each time. | `enabled` off |
 | `spec-sharpener` | On a large, open-ended build request, Claude asks 3-4 questions before it starts. | `/sharpen off` |
 | `verify` | Holds Claude, and every subagent, when it says "done" after editing without running a check, and sends it back to run one. | disable the mod |
