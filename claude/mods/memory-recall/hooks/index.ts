@@ -1,6 +1,9 @@
 // A tiny inverted index over memory notes and skill descriptions, matched against error text.
 
-export type Entry = { name: string; description: string; path: string; tokens: string[]; strong: string[]; weak: string[] }
+export type Entry = { name: string; description: string; path: string; tokens: string[]; strong: string[]; weak: string[]; project?: string }
+
+/** Claude Code's folder name for a project's memory: every character but letters and digits becomes '-'. */
+export const projectDir = (folder: string) => folder.replace(/[\\/]+$/, '').replace(/[^A-Za-z0-9]/g, '-')
 
 const STOP = new Set(
   'about above after again against also because been before being below between both cannot could does doing down during each from further have having here into itself more most once only other ought ours over same should some such than that their them then there these they this those through under until very were what when where which while whom with would your yours user users claude using used uses file files path paths error errors fails fixed issue issues instead never always must note notes memory skill skills code work works session sessions run runs running command commands tool tools'.split(
@@ -58,8 +61,14 @@ export function focus(output: string): string {
   return (lines.length > 0 ? lines.join('\n') : tail).slice(-3000)
 }
 
-/** Best entries for an error text: rare shared words; strong codes x3, weak codes x2. */
-export function match(index: Index, errorText: string, max = 2): Match[] {
+/**
+ * Best entries for an error text: rare shared words; strong codes x3, weak codes x2.
+ * `own`: the memory folders that are this session's (its project's, the home folder's general one). A note from
+ * another project still matches on a specific code, which means the same anywhere, but on words alone it needs
+ * twice the evidence: shared dev words pulled in other projects' notes far more often than they helped.
+ * Skills, and every note when `own` is left out, use the plain rule.
+ */
+export function match(index: Index, errorText: string, max = 2, own?: ReadonlySet<string>): Match[] {
   const n = Math.max(index.entries.length, 1)
   const err = tokenize(errorText.slice(0, 4000))
   const errWords = new Set(err.words)
@@ -81,7 +90,10 @@ export function match(index: Index, errorText: string, max = 2): Match[] {
       shared.push(t)
     }
     // Words alone must be rare on average (log-idf >= 4): shared dev words like pass/fail/exit match by accident.
-    const isRareEnough = shared.length >= 3 && score >= 12 && score / shared.length >= 4
+    const isOther = own !== undefined && entry.project !== undefined && !own.has(entry.project)
+    const isRareEnough = isOther
+      ? shared.length >= 4 && score >= 24 && score / shared.length >= 5
+      : shared.length >= 3 && score >= 12 && score / shared.length >= 4
     if ((strongHits >= 1 && score >= 8) || isRareEnough) scored.push({ entry, score, shared })
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, max)
