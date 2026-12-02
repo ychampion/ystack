@@ -177,7 +177,7 @@ export const ITEMS: Item[] = [
     'Auto-compact the main model at 400k',
     c => (c.mainModel !== undefined && /haiku/i.test(c.mainModel) ? undefined : c.mainModel),
     400_000,
-    'With a 1M window, Claude otherwise runs up to the limit; every call re-reads the whole context.',
+    "Claude Code 2.1.334 and later compact most current 1M models near 400k by default, but that default is still rolling out and doesn't cover every model or provider. The key pins it, so a session never drifts toward 1M, where every call re-reads the whole context.",
   ),
   agentsItem,
   compactItem('haiku-compact', 'Haiku compacts at 100k', c => c.haikuModel, 100_000, 'Keeps Haiku prompts under its higher-price tier and cache reads cheap.'),
