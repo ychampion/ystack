@@ -122,7 +122,7 @@ test('autoDefer moves an unused MCP tool behind tool search and leaves core and 
   expect(core.isDeferred).toBeUndefined()
 })
 
-test('autoDefer is off by default', async ($, on) => {
+test('autoDefer can be turned off', { options: { autoDefer: false } }, async ($, on) => {
   engine(on, { 'usage:a': { at: 1, tools: {}, skills: {} } })
   on('tool.describe', (_, e) => ({ description: e.description }))
   const r = await $.tool.describe({ tool: 'mcp__s__unused', description: 'Unused tool.', provider: MCP } as Parameters<typeof $.tool.describe>[0])
@@ -146,7 +146,7 @@ test('/diet defer, refusal for core tools, and /diet restore', async ($, on) => 
   expect(after.isDeferred).toBeUndefined()
 })
 
-test('compactSkills shortens the listing; find_skill returns the descriptions', { options: { compactSkills: true } }, async ($, on) => {
+test('compactSkills is on by default: it shortens the listing; find_skill returns the descriptions', async ($, on) => {
   engine(on, { 'usage:a': { at: 1, tools: { Skill: 1 }, skills: { 'claude-api': 1 } } })
   on('command.register', () => ({ value: { command: 'diet' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__prompt-diet__find_skill' } }))
@@ -161,7 +161,7 @@ test('compactSkills shortens the listing; find_skill returns the descriptions', 
   expect(String(found.result)).toContain('browse: Drive a real browser')
 })
 
-test('the listing is untouched without compactSkills', async ($, on) => {
+test('the listing is untouched with compactSkills off', { options: { compactSkills: false } }, async ($, on) => {
   engine(on)
   on('prompt.attachment', (_, e) => ({ text: e.text }))
   const r = await $.prompt.attachment({ type: 'skill_listing', text: LISTING, origin: { kind: 'engine' } } as Parameters<typeof $.prompt.attachment>[0])

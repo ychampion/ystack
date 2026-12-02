@@ -181,8 +181,8 @@ async function runDiet($: EngineInterface, args: string): Promise<string> {
 }
 
 export const register: Register = (on, options) => {
-  autoDefer = options.autoDefer === true
-  compactSkills = options.compactSkills === true
+  autoDefer = options.autoDefer !== false
+  compactSkills = options.compactSkills !== false
   unusedSessions = typeof options.unusedSessions === 'number' && options.unusedSessions >= 1 ? Math.floor(options.unusedSessions) : 20
 
   on('session.start', async ($, e, next) => {

@@ -1,7 +1,7 @@
 {
   "name": "ystack-core",
-  "version": "0.2.0",
-  "description": "The 13 ystack mods to start with: usage savings (ystack-stats, ystack-setup, context-meter, model-router, output-diet), agents that keep to the work (brief-linter, loop-breaker, lanes, pin, memory-recall) and guards (verify, push-guard, package-bouncer). Add any other ystack mod on its own later.",
+  "version": "0.2.1",
+  "description": "The 14 ystack mods to start with: usage savings (ystack-stats, ystack-setup, context-meter, model-router, output-diet, prompt-diet), agents that keep to the work (brief-linter, loop-breaker, lanes, pin, memory-recall) and guards (verify, push-guard, package-bouncer). Add any other ystack mod on its own later.",
   "author": {
     "name": "ychampion"
   },
@@ -11,6 +11,7 @@
     "context-meter",
     "model-router",
     "output-diet",
+    "prompt-diet",
     "brief-linter",
     "loop-breaker",
     "lanes",

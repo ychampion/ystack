@@ -20,7 +20,7 @@ Or from a shell:
 claude plugin install ystack-core --marketplace ychampion/ystack
 ```
 
-`ystack-core` is the 13 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router` and `output-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up and no net context in our measurements. Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
+`ystack-core` is the 14 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router`, `output-diet` and `prompt-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up, and on one setup with a long skill list they sent about 18% less with every call (`prompt-diet` lists rarely used skills by name only and loads unused tools on demand). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
 
 ### Everything, one line
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `prompt-diet` 0.1.1, now in `ystack-core` (14 mods, bundle 0.2.1): shortening the skill listing (`compactSkills`) and loading unused plugin and MCP tools on demand (`autoDefer`) are on by default. Measured with `claude -p` on one setup with a long skill list, three runs each way: every call started at 48,663 tokens instead of 59,247, the same each run (the skill listing gave 7.7k of it, deferred tools 2.9k). Asked which skill fits four tasks, Claude named the same skill with the options on as off, twice after one `find_skill` call. Turn either off in `/config`; `/diet restore` undoes them for a session.
+
 ## 0.2.0 (2026-12-02)
 
 - `ystack-core` 0.2.0: 13 mods, adding `lanes`, `pin` and `memory-recall`, for people who hand their agents work and walk away: parallel agents are warned before they clash on a file, pinned rules survive compaction and resume, and a failed command brings up the lesson already learned. Measured on one setup, the ystack mods add 4 to 6 seconds to a `claude -p` start (17 s against 11 to 14 s without them) and no net starting context (55 to 59k either way).

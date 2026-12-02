@@ -2,7 +2,7 @@
 
 Mods are Claude Code plugins built from function hooks: they sit on tool calls, prompts, subagent turns and the UI, so a rule is enforced, not just written in CLAUDE.md and hoped for. Each mod is independent; install only the ones you want.
 
-The 13 to start with are the `ystack-core` bundle (`/plugin install ystack-core --marketplace ychampion/ystack`); the top-level [README](../README.md#install-for-claude-code-start-with-the-core) lists them.
+The 14 to start with are the `ystack-core` bundle (`/plugin install ystack-core --marketplace ychampion/ystack`); the top-level [README](../README.md#install-for-claude-code-start-with-the-core) lists them.
 
 All of them, in one line:
 
@@ -56,7 +56,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 | `memory-recall` | When a tool call fails, points Claude at the memory note or skill that matches the error, preferring this project's notes and your general ones. | disable the mod |
 | `session-recovery`, `model-checkup`, `auto-claudeception`, `pin` | Only suggest something in a toast or the prompt box (reopen crashed sessions, run a prompt audit, save a skill, pin a rule). They never act on their own. | disable the mod |
 
-**Off until you set them up:** `living-themes` (nothing shows until you pick a theme with `/live-theme`), `image-theme` (nothing changes until you pick a picture with `/image-theme`), `iron-rules`, `user-voice` (needs a notes folder), `operator-context` (needs a profile file), `twins` (needs a `twins.json`), `verify`'s live test runner, the `prompt-diet` and `weekly-digest` options that change or send anything.
+**Off until you set them up:** `living-themes` (nothing shows until you pick a theme with `/live-theme`), `image-theme` (nothing changes until you pick a picture with `/image-theme`), `iron-rules`, `user-voice` (needs a notes folder), `operator-context` (needs a profile file), `twins` (needs a `twins.json`), `verify`'s live test runner, the `weekly-digest` options that send anything.
 
 Settings are in `/config` under each mod's name. To disable a mod: `/plugin` → Installed → pick it, or `claude plugin disable <mod>@ystack`. If you only want some of the mods, skip the bundle and install the ones you want one at a time.
 
@@ -114,7 +114,7 @@ Also in this folder: [`agents/`](agents/) holds the `opus-medium`, `opus-high` a
 
 | Mod | What it does | Settings |
 | --- | --- | --- |
-| `prompt-diet` | `/diet` shows what every turn sends, largest first, and which tools and skills you actually use. Load rarely used tools on demand, leave out noisy reminders, or shorten the skill listing; nothing becomes unreachable, decisions hold for the session so the prompt cache stays intact, and `/diet restore` undoes it. | `autoDefer`, `unusedSessions`, `compactSkills` (all off) |
+| `prompt-diet` | `/diet` shows what every turn sends, largest first, and which tools and skills you actually use. Load rarely used tools on demand, leave out noisy reminders, or shorten the skill listing; nothing becomes unreachable, decisions hold for the session so the prompt cache stays intact, and `/diet restore` undoes it. Shortening the skill listing and loading unused tools on demand are on by default: on one setup with a long skill list they cut every call by 10.6k tokens (59.2k to 48.7k), and Claude still picked the right skill each time, sometimes after one `find_skill` call. | `autoDefer` (on), `unusedSessions` (20), `compactSkills` (on) |
 | `transcript-compress` | Compresses Claude transcripts older than a week, in place and lossless, to win back disk space (a heavy user's history runs to gigabytes). Windows and macOS use the file system's own compression, so files stay readable and `/resume` still works; Linux uses gzip, and `/compress-transcripts restore <session-id>` brings one back. Off by default: when 500 MB or more is waiting it lets Claude suggest a run once, at a break between tasks, and runs only on your yes or `/compress-transcripts`. Turn on "Always on" to have it run by itself, at most once a day. `/compress-transcripts status` shows what's waiting. | `autoCompress` (off), `minAgeDays` (7), `suggestAtMB` (500) |
 | `output-diet` | Shortens long build, install, test and lint output before Claude reads it: strips progress bars, collapses repeats, keeps every error with context. Everything else (file reads, diffs, searches, queries, scripts) passes through whole, and the full output is always saved to a file Claude can read. `/output-diet`. | `enabled`, `maxLines` (150) |
 
