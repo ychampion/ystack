@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-02)
 
 - `ystack-core` 0.2.0: 13 mods, adding `lanes`, `pin` and `memory-recall`, for people who hand their agents work and walk away: parallel agents are warned before they clash on a file, pinned rules survive compaction and resume, and a failed command brings up the lesson already learned. Measured on one setup, the ystack mods add 4 to 6 seconds to a `claude -p` start (17 s against 11 to 14 s without them) and no net starting context (55 to 59k either way).
 - `memory-recall` 0.2.0: prefers the session's own notes. A note from another project still matches on a specific error code, which means the same anywhere, but on words alone it now needs twice the evidence. Replayed on 1,900 real tool errors from three weeks of one user's sessions: recalls from other projects fell from 471 to 2, while recalls from the session's own project, the home folder's general notes and skills rose from 361 to 419; of a sample of the dropped ones, 17 in 18 were unrelated (a disk-build note for a refused `rmdir`, UI notes for a lint failure). First tests for the mod.
