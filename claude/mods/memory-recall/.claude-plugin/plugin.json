@@ -1,8 +1,16 @@
 {
   "name": "memory-recall",
-  "version": "0.2.0",
-  "description": "When a tool call fails, matches the error against memory notes and skills and points the model at the matching note (once per note per session).",
+  "version": "0.3.0",
+  "description": "Points the model at the memory notes that matter: when a tool call fails (error matched against notes and skills) and when a typed request clearly matches a note's name and description (at most 3 notes, nothing on weak matches). Each note at most once per session. /memory-audit reports broken [[links]], index problems, likely duplicates and stale paths without changing anything.",
   "author": {
     "name": "ychampion"
+  },
+  "userConfig": {
+    "recallOnPrompt": {
+      "type": "boolean",
+      "title": "Recall notes at the start of a task",
+      "description": "When a typed request strongly matches a memory note's name and description, adds a short pointer to at most 3 notes (about 140 tokens at most) so Claude reads them before acting. Weak matches add nothing. On by default.",
+      "default": true
+    }
   }
 }

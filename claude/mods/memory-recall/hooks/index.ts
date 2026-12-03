@@ -42,6 +42,19 @@ export function parseNote(path: string, text: string, isSkill: boolean): Entry |
   return { name, description: description || name, path, tokens: t.words, strong: t.strong, weak: t.weak }
 }
 
+/**
+ * The same notes indexed on name and description alone, for matching a prompt. A body holds the details of a fix,
+ * and a typed request shares ordinary words with those far more often than with what the note is about.
+ */
+export function headIndex(entries: Entry[]): Index {
+  return buildIndex(
+    entries.map(e => {
+      const t = tokenize(`${e.name.replace(/[-_]/g, ' ')} ${e.description}`)
+      return { ...e, tokens: t.words, strong: t.strong, weak: t.weak }
+    }),
+  )
+}
+
 export type Index = { entries: Entry[]; df: Map<string, number> }
 
 export function buildIndex(entries: Entry[]): Index {
@@ -97,4 +110,53 @@ export function match(index: Index, errorText: string, max = 2, own?: ReadonlySe
     if ((strongHits >= 1 && score >= 8) || isRareEnough) scored.push({ entry, score, shared })
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, max)
+}
+
+/**
+ * Notes a typed request is clearly about, from an index built by `headIndex` (name and description only).
+ * Each shared word weighs log((n+1)/df): how unlikely it is that a note has it by chance. A note matches when its
+ * shared words add up to 10 (two words found in one or two notes out of ~500; three unique words in a folder of 30),
+ * or on one specific code (0xC0000142, LNK1117). Words in more than 8% of the notes never count. A note from another
+ * project (`own` as in `match`) needs 3 words and 15. Only the request's first 1000 characters are read: the task is
+ * stated there, and a pasted log after it would share words with everything (errors have their own recall).
+ */
+export function matchPrompt(index: Index, prompt: string, max = 3, own?: ReadonlySet<string>): Match[] {
+  const n = Math.max(index.entries.length, 1)
+  const common = Math.max(3, n * 0.08)
+  const said = tokenize(prompt.slice(0, 1000))
+  const words = new Set(said.words)
+  const strong = new Set(said.strong)
+  const scored: Match[] = []
+  for (const entry of index.entries) {
+    let score = 0
+    let isCode = false
+    const shared: string[] = []
+    for (const t of entry.tokens) {
+      if (!words.has(t)) continue
+      const df = index.df.get(t) ?? 1
+      if (strong.has(t) && entry.strong.includes(t)) isCode = true
+      else if (df > common) continue
+      score += Math.log((n + 1) / df)
+      shared.push(t)
+    }
+    const isOther = own !== undefined && entry.project !== undefined && !own.has(entry.project)
+    const [least, bar] = isOther ? [3, 15] : [2, 10]
+    if (isCode || (shared.length >= least && score >= bar)) scored.push({ entry, score, shared })
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, max)
+}
+
+/** The pointer added beside a prompt: at most `max` notes and about 560 characters (~140 tokens), or nothing. */
+export function promptPointer(hits: Match[], max = 3): string | undefined {
+  const lines: string[] = []
+  let size = 0
+  for (const h of hits.slice(0, max)) {
+    const d = h.entry.description.length > 100 ? `${h.entry.description.slice(0, 97).trimEnd()}...` : h.entry.description
+    const line = `- ${h.entry.name}: ${d} (${h.entry.path})`
+    if (lines.length > 0 && size + line.length > 480) break
+    lines.push(line)
+    size += line.length
+  }
+  if (lines.length === 0) return undefined
+  return `memory-recall: notes that look relevant to this request. Read any that fit before acting.\n${lines.join('\n')}`
 }

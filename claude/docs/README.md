@@ -4,6 +4,8 @@ Write-ups behind the mods. Each one is measured from real logs or tested, and sa
 
 | Page | What it answers |
 | --- | --- |
+| [playbook.md](playbook.md) | How to run coding agents well: delegation, prompting, memory, writing your own skills, eval loops, and what to keep for yourself, with ystack's own mods scored with and without them |
+| [memory.md](memory.md) | Running Claude Code's memory well: what to save and why, linking, a lean index, recall on errors and at task start, and auditing |
 | [long-sessions.md](long-sessions.md) | Where Claude Code usage really goes, handoff versus compaction, the one-hour cache cliff, and what the new rules would have saved over 14 days |
 | [settings.md](settings.md) | The settings `/ystack-setup` offers (compaction windows, subagent tiers, effort, teams off) and why each is there |
 | [building-with-agents.md](building-with-agents.md) | The spec → build → verify → review loop, briefs that work, and a real case where review caught three bugs that 12 passing tests missed |

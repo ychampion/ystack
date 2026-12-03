@@ -1,0 +1,76 @@
+# Running a memory system with Claude Code
+
+Claude Code has file-based memory built in. ystack adds two things on top: recall (pointing Claude at the right note when it matters) and an audit (finding what has rotted). This page covers how to keep a memory folder useful.
+
+## How the built-in memory works
+
+Each project gets a folder: `~/.claude/projects/<project>/memory/`. The `<project>` part is the project's path with every character that isn't a letter or digit turned into `-`. In that folder:
+
+- **One fact per file.** Each note is a `.md` file with frontmatter:
+
+  ```markdown
+  ---
+  name: release-checklist
+  description: Before tagging a release, run the changelog script and bump every plugin version
+  metadata:
+    type: project
+  ---
+
+  Tag only from main. The changelog script reads commit titles, so squash-merge PRs.
+  **Why:** two releases went out with stale versions.
+  **How to apply:** run it before `git tag`, never after. See [[plugin-versions]].
+  ```
+
+- **`MEMORY.md` is the index.** One line per note, `- [Title](file.md) — hook`. It is loaded into every session, so Claude always sees what notes exist. The notes themselves are read on demand.
+
+## What is worth saving
+
+| Type | Save | Why it earns a place |
+| --- | --- | --- |
+| `user` | Who you are, what you know, how you like answers | Changes how every answer is pitched |
+| `feedback` | A correction you gave, or an approach you confirmed, **with the reason** | Without the reason, the rule gets applied in the wrong places or dropped |
+| `project` | Goals, constraints and decisions that the code and git history don't show; dates as absolute dates | "Next week" means nothing a month later |
+| `reference` | Where things live: a dashboard URL, a ticket, a runbook | A pointer stays true longer than a copy |
+
+Don't save what the repo already records (code structure, past fixes, commit history, CLAUDE.md), what only mattered to one conversation, or a pasted copy of tool output. If you're asked to remember one of those, save the non-obvious part instead.
+
+A good note is short, has one fact, and has a description that says what the note is about in the words you would use when you need it. Recall matches on the name and description, so a vague description ("misc notes on builds") is never found.
+
+## Linking
+
+Write `[[name]]` in a note's body to point at another note by its `name`. Links let one note stay small: a fix note links to the decision it relies on instead of repeating it. A link to a note that doesn't exist yet is fine. It marks something worth writing later, and `/memory-audit` lists those links so you can write the note or drop the link.
+
+## Keeping the index lean
+
+`MEMORY.md` rides along on every turn, so every line in it costs tokens in every session:
+
+- One line per note, under ~150 characters. The hook says when to read the note, not what it says.
+- Update a note instead of adding a second one on the same fact. Delete notes that turned out wrong.
+- When the folder grows past a few hundred notes, merge near-duplicates (the audit finds them) before adding more.
+
+## Recall: errors and task starts
+
+The `memory-recall` mod points Claude at notes at the two moments they are most often forgotten:
+
+- **When a tool call fails.** The error text is matched against note names, descriptions and bodies, and against skill descriptions. On a strong match, at most 2 pointers are added beside the error. Specific codes (`0xC0000142`, `LNK1117`, `TS2322`) match on their own. Ordinary words need several rare ones.
+- **When you type a request.** The first 1000 characters of the request are matched against note names and descriptions only (bodies hold the details of a fix, and they share ordinary words with almost any request). A note matches when the words it shares with the request are rare enough across all your notes. Two words that each appear in only one or two notes out of several hundred are enough. Words in more than 8% of notes never count. On a match, at most 3 pointers (name, one-line description, path) are added, capped at about 560 characters (~140 tokens). On anything weaker, nothing is added. Requests from notifications, peers and slash commands are skipped.
+
+Both moments share one rule: each note is pointed at no more than once per session. Notes from other projects need more evidence than the current project's and the home folder's, because shared developer words pulled in unrelated projects' notes far more often than they helped.
+
+Tested on a store of about 500 notes with 17 ordinary requests: recall fired on 6, each time on a note about the request's subject, with pointers of 280 to 330 characters. The other 11 added nothing.
+
+Turn task-start recall off with the plugin option `recallOnPrompt: false`.
+
+## Auditing
+
+`/memory-audit` reports on this project's memory folder; `/memory-audit all` covers every project's. It lists:
+
+- `[[links]]` that name no note
+- index lines pointing at files that don't exist
+- note files the index doesn't list
+- likely duplicates: the same name, or descriptions at least 60% alike
+- absolute paths named in notes that no longer exist on this machine (placeholders like `<name>` are skipped)
+
+It only reports. Nothing is edited or deleted. Fix what it finds by hand, or ask Claude to fix the items you choose.
+
+A monthly audit is enough for most folders. Run one sooner after moving or renaming a project, since stale paths pile up then.

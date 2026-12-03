@@ -48,6 +48,7 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | `grill` | A quick stress-test of a plan: pointed questions one at a time, each with a recommended answer, ending in a short spec and tickets that say what blocks what. For the long open interview, see `grilling` below. |
 | `agent-writing` | Briefs, system prompts and rules files that agents actually follow: trigger wording, what to cut, length budgets, DONE criteria and verification, a pre-ship checklist. |
 | `eval-judge` | A grader for your agent's outputs that agrees with your own judgment: ~20 real runs you label, a rubric, measured agreement, fixes, and a held-out check. Any model or CLI; never a paid API key without your okay. |
+| `eval-loop` | Turns a learning or a repeated workflow into a skill that is shown to help: a SKILL.md, 3-6 eval cases (should fire, should not fire, does the job), runs with and without the skill, one change per round. The same loop tests prompts, briefs and CLAUDE.md / AGENTS.md rules. Running uses `claude plugin eval` (Claude Code); the cases and steps work anywhere. |
 
 ## Agent operations
 

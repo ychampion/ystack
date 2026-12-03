@@ -4,6 +4,8 @@ ystack is a collection of mods, skills, and setup tools for Claude Code, Codex, 
 
 On one heavy user's logs, it cut usage about 78% per hour of work and 39% per API call. [How that was measured](#what-the-logs-show).
 
+How that user runs agents, and which mods and skills carry each habit: [the playbook](claude/docs/playbook.md). It covers delegation, prompting, memory, writing your own skills and eval loops, each with its numbers, and scores ystack's own mods and skills with and without them.
+
 > **Early version (0.1).** It works and is used daily, but expect frequent changes: broader host support, more mods and new skill packs are on the way. Issues and requests are welcome. [Changelog](CHANGELOG.md).
 
 ## Install for Claude Code: start with the core
@@ -20,7 +22,7 @@ Or from a shell:
 claude plugin install ystack-core --marketplace ychampion/ystack
 ```
 
-`ystack-core` is the 14 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router`, `output-diet` and `prompt-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up, and on one setup with a long skill list they sent about 18% less with every call (`prompt-diet` lists rarely used skills by name only and loads unused tools on demand). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
+`ystack-core` is the 14 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router`, `output-diet` and `prompt-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error or when a task matches one); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up, and on one setup with a long skill list they sent about 18% less with every call (`prompt-diet` lists rarely used skills by name only and loads unused tools on demand). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
 
 ### Everything, one line
 

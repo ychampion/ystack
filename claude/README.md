@@ -53,7 +53,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 | `output-diet` | Build, install and test output over 150 lines is shortened before Claude reads it; errors are kept and the full output is saved to a file. | `enabled` off |
 | `owner-view` | A plain-English caption under each tool row (a small, capped model call for commands it doesn't recognize), a "while you were away" brief after 45 idle minutes, and a suggested next step in the prompt box. | `captions`, `suggestions` off, or raise `awayMinutes` |
 | `transcript-compress` | At most once a week, when 500 MB or more of old transcripts are waiting, a one-line note lets Claude suggest compressing them at a break between tasks. Nothing is compressed unless you say yes, type `/compress-transcripts`, or turn on "Always on". | `suggestAtMB` 0 |
-| `memory-recall` | When a tool call fails, points Claude at the memory note or skill that matches the error, preferring this project's notes and your general ones. | disable the mod |
+| `memory-recall` | When a tool call fails, points Claude at the memory note or skill that matches the error, preferring this project's notes and your general ones. When a request you type clearly matches a note, points at it too (at most 3 notes, nothing on weak matches). | `recallOnPrompt` off, or disable the mod |
 | `session-recovery`, `model-checkup`, `auto-claudeception`, `pin` | Only suggest something in a toast or the prompt box (reopen crashed sessions, run a prompt audit, save a skill, pin a rule). They never act on their own. | disable the mod |
 
 **Off until you set them up:** `living-themes` (nothing shows until you pick a theme with `/live-theme`), `image-theme` (nothing changes until you pick a picture with `/image-theme`), `iron-rules`, `user-voice` (needs a notes folder), `operator-context` (needs a profile file), `twins` (needs a `twins.json`), `verify`'s live test runner, the `weekly-digest` options that send anything.
@@ -141,7 +141,7 @@ Also in this folder: [`agents/`](agents/) holds the `opus-medium`, `opus-high` a
 | --- | --- | --- |
 | `code-threads` | Traces code back to the conversation that wrote it. Each commit Claude makes is linked, on your machine only, to the prompts that asked for it and the reasoning just before it; nothing goes into git history. `/why <file>[:line]` lists the commits that shaped that line, newest first, each with what was asked, why, and the session to reopen. Claude can call the same lookup as a tool before changing code whose intent is unclear. | — |
 | `self-learning` | `/learn <topic>` researches a technology from its official docs, checks facts across several sources, asks what to focus on when the topic is broad, and writes a reusable skill (install, examples, pitfalls) to this project or to all projects. `/update-skill <topic>` refreshes one with current docs; `/list-skills` shows what you have. A plugin of commands and agents, not hooks. | web search and fetch |
-| `memory-recall` | When a tool call fails, matches the error against your memory notes and skills and points Claude at the one that fits. Notes from this project and your home folder's general ones match as before; another project's note needs a specific error code (`0xC0000142`, `LNK1117`) or twice the evidence. | Claude Code auto-memory, `~/.claude/skills` |
+| `memory-recall` | When a tool call fails, matches the error against your memory notes and skills and points Claude at the one that fits. When a request you type clearly matches a note's name and description, points at up to 3 notes before Claude acts (about 140 tokens at most; nothing on weak matches). `/memory-audit` (`all` for every project) reports broken `[[links]]`, index lines without notes, notes missing from the index, likely duplicates and paths that no longer exist, and changes nothing. How to run memory well: [docs/memory.md](docs/memory.md). Notes from this project and your home folder's general ones match as before; another project's note needs a specific error code (`0xC0000142`, `LNK1117`) or twice the evidence. | Claude Code auto-memory, `~/.claude/skills` |
 | `auto-claudeception` | After a long debugging turn or a "turns out" discovery, suggests `/claudeception` to save what was learned as a skill. Never runs it by itself. | a `/claudeception` skill |
 
 ## Developing
@@ -152,6 +152,7 @@ Each mod is a folder: `.claude-plugin/plugin.json`, `hooks/hooks.json`, a hooks 
 claude --plugin-dir claude/mods/<mod>     # load one mod from this checkout
 claude plugin validate claude/mods/<mod>
 claude plugin test claude/mods/<mod>
+claude plugin eval claude/mods/<mod> --no-publish   # its evals/ cases, with and without the mod
 ```
 
 Claude Code writes the mod's type definitions to `.claude-plugin/types/` when it loads the mod (ignored by git); after that, `bunx tsc -p claude/mods/<mod> --noEmit --allowImportingTsExtensions` type-checks it.
