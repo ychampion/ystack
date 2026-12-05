@@ -40,9 +40,12 @@ test('the second opinion runs on the stuck loop\'s own model and effort, with no
   })
   on('ui.toast', () => ({ value: undefined }))
 
-  // the subagent's own request names its model and effort
-  for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-test-9', effort: 'high', messageCount: 1, agentId: 'a2' })) void _
-  const run = () => $.tool.call({ tool: 'Bash', command: 'bun run dev', agentId: 'a2' })
+  // the subagent's own request names its model and effort; each retry comes from a new request
+  let index = 0
+  const run = async () => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: index++, model: 'claude-test-9', effort: 'high', messageCount: 1, agentId: 'a2' })) void _
+    return $.tool.call({ tool: 'Bash', command: 'bun run dev', agentId: 'a2' })
+  }
   await run()
   await run()
   await run() // first trigger: a note
@@ -53,6 +56,28 @@ test('the second opinion runs on the stuck loop\'s own model and effort, with no
   expect(asked[0]?.prompt ?? '').toContain('port 3000 in use')
   expect((second.context ?? []).join('\n')).toContain('SECOND OPINION')
   expect((second.context ?? []).join('\n')).toContain('Likely another server is still running.')
+})
+
+test('many failures inside one model request are one repeat: no note, no second opinion, no stop', async ($, on) => {
+  let asked = 0
+  on('tool.call', () => ({ isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nerror: No such file or directory' }))
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: null, usage: null } as never
+  })
+  on('model.complete', () => {
+    asked++
+    return { value: { isAnswered: true, text: 'x', usage: { input_tokens: 1, output_tokens: 1 } } as never }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+
+  for await (const _ of $.turn.step({ turnId: 't9', index: 0, model: 'claude-test-9', messageCount: 1, agentId: 'a3' })) void _
+  // one script (or one reply's parallel calls) runs six commands that all fail the same way
+  const results = await Promise.all([0, 1, 2, 3, 4, 5].map(i => $.tool.call({ tool: 'Bash', command: `ffmpeg -i in.png out/${i}.png`, agentId: 'a3' })))
+  const notes = results.flatMap(r => r.context ?? []).join('\n')
+  expect(notes).toBe('')
+  expect(asked).toBe(0)
+  expect(results.every(r => r.deny === undefined)).toBe(true)
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a3' })).deny).toBeUndefined()
 })
 
 test("the owner's answer in the decision inbox lifts the stop; a background notification does not", async ($, on) => {

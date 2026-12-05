@@ -94,6 +94,40 @@ test('the ladder: note, second opinion, stop; no second opinion without the mode
   expect(escalate(s, false).action).toBe('stop')
 })
 
+test('failures inside one model step count once: a batch is not a loop', async () => {
+  // six different commands hit the same error before the model has seen any of them
+  let s = newLoop()
+  const out = 'Error submitting a packet to the muxer: No such file or directory'
+  const kinds: string[] = []
+  for (let i = 0; i < 6; i++) {
+    const r = observeCommand(s, { cmd: `ffmpeg -i in.png out/${i}.png`, isOk: false, output: out, step: 1 }, 3)
+    kinds.push(r.signals.map(x => x.kind).join(','))
+    s = r.state
+  }
+  expect(kinds).toEqual(['', '', '', '', '', ''])
+  // the same command three times in one step is one repeat too
+  let t = newLoop()
+  for (let i = 0; i < 3; i++) {
+    const r = observeCommand(t, { cmd: 'bun test', isOk: false, output: 'error: boom', step: 4 }, 3)
+    expect(r.signals).toEqual([])
+    t = r.state
+  }
+  // seen and repeated in two later steps, it is a loop
+  s = observeCommand(s, { cmd: 'ffmpeg -i in.png out/a.png', isOk: false, output: out, step: 2 }, 3).state
+  const third = observeCommand(s, { cmd: 'ffmpeg -i in.png out/b.png', isOk: false, output: out, step: 3 }, 3)
+  expect(third.signals[0]?.kind).toBe('error')
+  expect(third.signals[0]?.count).toBe(3)
+})
+
+test('the ladder moves one rung per model step', async () => {
+  const a = escalate(newLoop(), true, 7)
+  expect(a.action).toBe('note')
+  const again = escalate(a.state, true, 7)
+  expect(again.action).toBe('none')
+  expect(again.state.level).toBe(1)
+  expect(escalate(a.state, true, 8).action).toBe('second-opinion')
+})
+
 test('the evidence pack carries the task, failures and files, and no history', async () => {
   let s = newLoop('Make the login page load')
   s = observeCommand(s, { cmd: 'bun test login', isOk: false, output: 'error: 500 from /api/login' }, 3).state

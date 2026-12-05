@@ -12,10 +12,14 @@ export type Failure = { cmd: string; error: string }
 export type LoopState = {
   /** 0 = never triggered; 1 note given; 2 second opinion given; 3 stopped. */
   level: number
+  /** The model step the ladder last moved in: it moves at most one rung per step. */
+  escalatedStep?: number
   cmdFails: Record<string, number>
+  /** Per command, the model step its last counted failure happened in. */
+  cmdStep: Record<string, number>
   /** Per command, how its last failure looked (failureShape): a different failure is a fresh count. */
   cmdLast: Record<string, string>
-  errSigs: Record<string, { count: number; cmds: string[] }>
+  errSigs: Record<string, { count: number; cmds: string[]; step?: number }>
   files: Record<string, string[]>
   tests: Record<string, { last: Outcome; flips: number }>
   failedChecks: Record<string, true>
@@ -27,6 +31,7 @@ export type LoopState = {
 export const newLoop = (task = ''): LoopState => ({
   level: 0,
   cmdFails: {},
+  cmdStep: {},
   cmdLast: {},
   errSigs: {},
   files: {},
@@ -130,7 +135,12 @@ export function failureShape(output: string): string {
   return `${errorSignature(output)}|${failing.join('|')}`
 }
 
-export type CommandRun = { cmd: string; isOk: boolean; output: string }
+/**
+ * `step` numbers the model request the run belongs to. A repeat only counts once the model has seen the
+ * earlier failure, so failures inside one step (parallel calls, or several commands one script ran) count
+ * as one. Without it every run counts.
+ */
+export type CommandRun = { cmd: string; isOk: boolean; output: string; step?: number }
 export type Observed = { state: LoopState; signals: Signal[]; isProgress: boolean }
 
 /** One Bash/PowerShell run: counts the same failing command, the same error across commands, and test flips. */
@@ -151,19 +161,30 @@ export function observeCommand(s0: LoopState, run: CommandRun, repeats: number):
     // failing) is the normal fix-and-rerun cycle, so its count starts again.
     const shape = failureShape(run.output)
     const prevShape = s.cmdLast[cmd]
-    const n = prevShape === undefined || prevShape === shape ? (s.cmdFails[cmd] ?? 0) + 1 : 1
+    const isNewStep = run.step === undefined || s.cmdStep[cmd] !== run.step
+    const n = !isNewStep
+      ? Math.max(s.cmdFails[cmd] ?? 0, 1)
+      : prevShape === undefined || prevShape === shape
+        ? (s.cmdFails[cmd] ?? 0) + 1
+        : 1
     s.cmdFails = { ...s.cmdFails, [cmd]: n }
     s.cmdLast = { ...s.cmdLast, [cmd]: shape }
+    if (run.step !== undefined) s.cmdStep = { ...s.cmdStep, [cmd]: run.step }
     if (isCheck) s.failedChecks = { ...s.failedChecks, [cmd]: true }
     s.failures = cap([...s.failures, { cmd: run.cmd.slice(0, 300), error: errorLine(run.output) }], 8)
-    if (n >= repeats) signals.push({ kind: 'command', what: cmd.slice(0, 80), count: n })
+    if (isNewStep && n >= repeats) signals.push({ kind: 'command', what: cmd.slice(0, 80), count: n })
 
     const sig = errorSignature(run.output)
     if (sig) {
       const prev = s.errSigs[sig] ?? { count: 0, cmds: [] }
-      const entry = { count: prev.count + 1, cmds: prev.cmds.includes(cmd) ? prev.cmds : cap([...prev.cmds, cmd], 10) }
+      const isNewErrorStep = run.step === undefined || prev.step !== run.step
+      const entry = {
+        count: prev.count + (isNewErrorStep ? 1 : 0),
+        cmds: prev.cmds.includes(cmd) ? prev.cmds : cap([...prev.cmds, cmd], 10),
+        ...(run.step !== undefined ? { step: run.step } : {}),
+      }
       s.errSigs = { ...s.errSigs, [sig]: entry }
-      if (signals.length === 0 && entry.count >= repeats && entry.cmds.length >= 2)
+      if (signals.length === 0 && isNewErrorStep && entry.count >= repeats && entry.cmds.length >= 2)
         signals.push({ kind: 'error', what: errorLine(run.output).slice(0, 80), count: entry.count })
     }
   }
@@ -200,16 +221,21 @@ export function observeFile(s0: LoopState, path: string, after: string, before?:
   return { state: { ...s0, files: { ...s0.files, [path]: cap(hist, 20) }, touched }, signals, isProgress: false }
 }
 
-export type Action = 'note' | 'second-opinion' | 'stop'
+export type Action = 'note' | 'second-opinion' | 'stop' | 'none'
 
 /**
  * The response ladder: first trigger a note, second a second opinion (only when it is on and
  * the loop's own model is known; otherwise straight to the stop), third and later a stop.
+ * With `step` (the model request the trigger happened in) it moves at most one rung per step:
+ * the model has to see a rung's message before the next rung can be fair. A second trigger in
+ * the same step is 'none'.
  */
-export function escalate(s: LoopState, canSecondOpinion: boolean): { state: LoopState; action: Action } {
-  if (s.level === 0) return { state: { ...s, level: 1 }, action: 'note' }
-  if (s.level === 1 && canSecondOpinion) return { state: { ...s, level: 2 }, action: 'second-opinion' }
-  return { state: { ...s, level: 3 }, action: 'stop' }
+export function escalate(s: LoopState, canSecondOpinion: boolean, step?: number): { state: LoopState; action: Action } {
+  if (step !== undefined && s.escalatedStep === step) return { state: s, action: 'none' }
+  const at = step === undefined ? {} : { escalatedStep: step }
+  if (s.level === 0) return { state: { ...s, ...at, level: 1 }, action: 'note' }
+  if (s.level === 1 && canSecondOpinion) return { state: { ...s, ...at, level: 2 }, action: 'second-opinion' }
+  return { state: { ...s, ...at, level: 3 }, action: 'stop' }
 }
 
 /** What repeated, in plain words. */

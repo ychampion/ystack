@@ -22,6 +22,7 @@ const loops = new Map<string, LoopState>() // 'main' or a subagent id
 const tasks = new Map<string, string>() // the text each loop's run began with
 const models = new Map<string, { model: string; effort?: ModelEffort }>() // the model each loop's last request named
 const names = new Map<string, string>() // subagent id -> its task description
+const steps = new Map<string, number>() // how many model requests each loop has made
 const stopped = new Set<string>()
 let mainTurn: string | undefined
 
@@ -125,7 +126,10 @@ export const register: Register = (on, options) => {
 
   // The model each loop actually runs on, as the engine resolved it for its latest request.
   on('turn.step', async function* ($, e, next) {
-    models.set(e.agentId ?? 'main', { model: e.model, ...(typeof e.effort === 'string' ? { effort: e.effort } : {}) })
+    const loop = e.agentId ?? 'main'
+    models.set(loop, { model: e.model, ...(typeof e.effort === 'string' ? { effort: e.effort } : {}) })
+    // Tool calls are counted against the request that made them: what fails inside one request is one repeat.
+    steps.set(loop, (steps.get(loop) ?? 0) + 1)
     return yield* next(e)
   })
 
@@ -142,6 +146,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) {
       const id = e.agentId
       loops.delete(id)
+      steps.delete(id)
       stopped.delete(id)
       await clearFlags($, f => f.loop !== id).catch(() => undefined)
     }
@@ -155,6 +160,7 @@ export const register: Register = (on, options) => {
     const isEdit = e.tool === 'Edit' || e.tool === 'Write'
     if (!isCmd && !isEdit) return next(e)
 
+    const stepNo = steps.get(loop) // undefined until the loop's first model request is heard
     const before = e.tool === 'Edit' ? await hashOf($, e.file_path) : undefined
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
@@ -163,7 +169,8 @@ export const register: Register = (on, options) => {
     if (isCmd) {
       const text = ran.text ?? ''
       const isOk = ran.isError !== true && !/^Exit code [1-9]/.test(text)
-      observed = observeCommand(loopOf(loop), { cmd: e.command, isOk, output: text }, repeats)
+      const run = { cmd: e.command, isOk, output: text, ...(stepNo !== undefined ? { step: stepNo } : {}) }
+      observed = observeCommand(loopOf(loop), run, repeats)
     } else {
       if (ran.isError === true) return ran
       const path = e.file_path
@@ -176,7 +183,8 @@ export const register: Register = (on, options) => {
     const sig = observed.signals[0]
     if (!sig) return ran
 
-    const step = escalate(observed.state, isSecondOpinionOn && models.has(loop))
+    const step = escalate(observed.state, isSecondOpinionOn && models.has(loop), stepNo)
+    if (step.action === 'none') return ran // this model request already got its message
     loops.set(loop, step.state)
     await setFlag($, loop, sig)
     let note: string
