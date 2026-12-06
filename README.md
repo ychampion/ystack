@@ -94,7 +94,7 @@ Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `packag
 git clone https://github.com/ychampion/ystack.git ~/ystack && ~/ystack/setup
 ```
 
-Ten to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd` and `taste`.
+Eleven to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd`, `taste` and `openbase` (browser work through OpenBase; `npx @afterfault/openbase connect <agent> --local` adds its tools).
 
 Setup installs every skill in `skills/` for each agent you have (Claude Code, Codex, OpenCode, Antigravity, Devin). For Antigravity it also installs the `ystack-guards` plugin into `~/.gemini/config/plugins`; quit the Antigravity app before updating or removing it, because the app keeps the folder open. For Devin (Devin Desktop and the `devin` CLI) it installs the same guards as a Devin plugin and registers it with `devin plugins install --local`, which needs the CLI logged in once (`devin auth login`); Desktop picks it up in its next session. Run it again to update them. Machine-specific values, including your git identity, thresholds, and paths, are settings you fill in at install.
 
@@ -124,7 +124,7 @@ Later, `/ystack-upgrade` pulls, re-runs setup for the same hosts, and updates in
 | Folder | For | Status |
 | --- | --- | --- |
 | [`claude/`](claude/) | Claude Code | 37 mods, three subagent types, a starter `CLAUDE.md`, and measured write-ups in [`claude/docs/`](claude/docs/) |
-| [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 54 skills: engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, founder work (discovery, sales, weekly review, YC) |
+| [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 56 skills: browser work (`openbase`), engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, founder work (discovery, sales, weekly review, YC) |
 | [`antigravity/`](antigravity/plugins/ystack-guards/) | Antigravity (the app and the `agy` CLI) | `ystack-guards`, a plugin with three guards as Antigravity hooks: `push-guard` (no keys in a push, no repo made public, no force-push to `main`), `package-bouncer` (no made-up or brand-new packages) and `verify` (no "done" without a check). `./setup` installs it with the skills |
 | [`devin/`](devin/plugins/ystack-guards/) | Devin (Devin Desktop and the `devin` CLI) | `ystack-guards` as a Devin plugin: the same three guards, as Devin hooks. `./setup --host devin` installs it with the skills and registers it with Devin |
 | [`codex/`](codex/) | Codex CLI | A brief template for unattended `codex exec` runs; pairs with the `codex-ladder` mod |
@@ -158,4 +158,4 @@ python claude/tools/usage-report.py --days 14
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Skills adapted from other authors (`cinematic-shot`, `clean-ui-shot`, `earshot`, `real-sound`, `taste-skill`) keep their own MIT licence and credits in their folders.
+MIT. See [LICENSE](LICENSE). Skills adapted from other authors (`cinematic-shot`, `clean-ui-shot`, `earshot`, `real-sound`, `taste-skill`) keep their own MIT licence and credits in their folders; `openbase` and `migrate-to-rust` keep their Apache-2.0 licence.

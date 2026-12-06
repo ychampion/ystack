@@ -21,6 +21,12 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | `real-sound` | Soundtracks for code-made videos from real licensed recordings, with credits and a loudness and sync audit. | Python audio libs, ffmpeg |
 | `earshot` | Ears for an agent: judge, compare and check sound it can't hear, and quote the numbers instead of guessing. | the [earshot](https://github.com/Leonxlnx/earshot) CLI |
 
+## Browser
+
+| Skill | What it does | Needs |
+| --- | --- | --- |
+| `openbase` | Browser work through [OpenBase](https://github.com/afterfault/openbase) first: opening pages, testing a localhost app or a UI change, forms, console and network, screenshots, signed-in sites (with a hand-off to you for logins), proof for a PR. Falls back to another browser tool, and says why, when OpenBase fails. | the OpenBase MCP server or CLI: `npx @afterfault/openbase connect <agent> --local` |
+
 ## Engineering workflow
 
 | Skill | What it does |
@@ -107,4 +113,4 @@ These four share a founder hub folder, `$FOUNDER_HUB` (default `~/founder`), tha
 
 ## Credits
 
-`taste-skill` is [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) with the changes listed in its `NOTICE.md`. `cinematic-shot` and `clean-ui-shot` are by Yiwei Ho ([1weiho/cinematic-shot](https://github.com/1weiho/cinematic-shot)); `earshot` and `real-sound` are by Leon Lin (both in [Leonxlnx/earshot](https://github.com/Leonxlnx/earshot)). All MIT; each folder carries its licence. `migrate-to-rust` is from [google/skills](https://github.com/google/skills) (Apache-2.0); `diagnosing-bugs`, `tdd`, `prototype`, `grilling`, `to-spec`, `to-tickets`, `wayfinder`, `to-questionnaire`, `research`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `writing-for-agents`, `teach`, `retro`, `wizard` and `pr` are from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT; `pr` also credits HumanLayer, see its `CREDITS.md`). `statechart` is from Lauren Tan's pstack, via [cursor/plugins](https://github.com/cursor/plugins) (MIT).
+`taste-skill` is [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) with the changes listed in its `NOTICE.md`. `cinematic-shot` and `clean-ui-shot` are by Yiwei Ho ([1weiho/cinematic-shot](https://github.com/1weiho/cinematic-shot)); `earshot` and `real-sound` are by Leon Lin (both in [Leonxlnx/earshot](https://github.com/Leonxlnx/earshot)). All MIT; each folder carries its licence. `migrate-to-rust` is from [google/skills](https://github.com/google/skills) (Apache-2.0); `diagnosing-bugs`, `tdd`, `prototype`, `grilling`, `to-spec`, `to-tickets`, `wayfinder`, `to-questionnaire`, `research`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `writing-for-agents`, `teach`, `retro`, `wizard` and `pr` are from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT; `pr` also credits HumanLayer, see its `CREDITS.md`). `openbase` is from [afterfault/openbase](https://github.com/afterfault/openbase) (Apache-2.0). `statechart` is from Lauren Tan's pstack, via [cursor/plugins](https://github.com/cursor/plugins) (MIT).
