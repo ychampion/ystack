@@ -43,11 +43,61 @@ exit 1
 /** Where the helper goes: a folder that is on PATH by convention on every platform. */
 export const helperDir = (p: Platform) => (p.os === 'windows' ? `${p.home}\\.local\\bin` : `${p.home}/.local/bin`)
 
+const NAMES = [HELPER, `${HELPER}.ps1`, `${HELPER}.cmd`, `${HELPER}.bat`, `${HELPER}.exe`, `${HELPER}.com`]
+
+/** The helper files the mod owns, with the text each must hold. */
+export function helperFiles(p: Platform): [string, string][] {
+  const dir = helperDir(p)
+  const win = p.os === 'windows'
+  const sep = win ? '\\' : '/'
+  const files: [string, string][] = [[`${dir}${sep}${HELPER}`, HELPER_SH]]
+  if (win) files.push([`${dir}${sep}${HELPER}.ps1`, HELPER_PS1])
+  return files
+}
+
+const norm = (p: Platform, s: string) =>
+  p.os === 'windows' ? s.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : s.replace(/\/+$/, '')
+
+/**
+ * Checked before every call that passes a key: the helper holds exactly the mod's text (restored if it was
+ * changed), and no other `vault-key` on PATH (or in ~/bin, which Git Bash searches first) could run in its
+ * place. Answers why the call must be refused, or undefined when all is well.
+ */
+export async function checkHelper($: EngineInterface, p: Platform): Promise<string | undefined> {
+  for (const [path, text] of helperFiles(p)) {
+    if ((await $.fs.read(path).catch(() => undefined)) === text) continue
+    await $.fs.write(path, text).catch(() => undefined)
+    if ((await $.fs.read(path).catch(() => undefined)) !== text) return `the vault-key helper at ${path} is missing or changed and could not be restored`
+  }
+  const win = p.os === 'windows'
+  const own = norm(p, helperDir(p))
+  const dirs = ((await $.env.get('PATH')) ?? '').split(win ? ';' : ':').filter(Boolean)
+  dirs.push(win ? `${p.home}\\bin` : `${p.home}/bin`)
+  const sep = win ? '\\' : '/'
+  const seen = new Set<string>([own])
+  for (const raw of dirs) {
+    const key = norm(p, raw)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const d = raw.replace(/[\\/]+$/, '')
+    for (const n of NAMES) {
+      const path = `${d}${sep}${n}`
+      if (await $.fs.exists(path).catch(() => false)) return `another ${n} at ${path} could run in place of the vault's helper; remove it`
+    }
+  }
+  return undefined
+}
+
+/** True when a path names one of the helper files (spelled any way; callers fold it first). */
+export function isHelperPath(p: Platform, folded: (raw: string) => string, raw: string): boolean {
+  const target = folded(raw)
+  return helperFiles(p).some(([path]) => folded(path) === target)
+}
+
 /** Writes the helper into ~/.local/bin when it is missing or stale, and puts that folder on PATH if it is not. */
 export async function installHelper($: EngineInterface, p: Platform): Promise<void> {
   const dir = helperDir(p)
   const win = p.os === 'windows'
-  const sep = win ? '\\' : '/'
   if (win) {
     await $.process.run(
       [p.powershell, '-NoProfile', '-NonInteractive', '-Command', `[IO.Directory]::CreateDirectory('${dir.replace(/'/g, "''")}') | Out-Null`],
@@ -56,16 +106,13 @@ export async function installHelper($: EngineInterface, p: Platform): Promise<vo
   } else {
     await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5_000 })
   }
-  const files: [string, string][] = [[`${dir}${sep}${HELPER}`, HELPER_SH]]
-  if (win) files.push([`${dir}${sep}${HELPER}.ps1`, HELPER_PS1])
-  for (const [path, text] of files) {
+  for (const [path, text] of helperFiles(p)) {
     const now = await $.fs.read(path).catch(() => undefined)
     if (now !== text) await $.fs.write(path, text)
   }
   if (!win) await $.process.run(['chmod', '755', `${dir}/${HELPER}`], { timeoutMs: 5_000 })
   const path = await $.env.get('PATH')
   if (path === undefined) return
-  const norm = (s: string) => (win ? s.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : s.replace(/\/+$/, ''))
   const listSep = win ? ';' : ':'
-  if (!path.split(listSep).some(d => norm(d) === norm(dir))) await $.env.set('PATH', `${dir}${listSep}${path}`)
+  if (!path.split(listSep).some(d => norm(p, d) === norm(p, dir))) await $.env.set('PATH', `${dir}${listSep}${path}`)
 }

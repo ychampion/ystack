@@ -4,7 +4,7 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import { parseVault, safeArgs } from './args.ts'
 import { describeKey, loadAll, platform, readIndex, removeKey, saveKey, vaultDir, type Backend, type Platform } from './keychain.ts'
 import { canonicalPath, isInside } from './paths.ts'
-import { helperRef, installHelper } from './helper.ts'
+import { checkHelper, helperRef, installHelper, isHelperPath } from './helper.ts'
 import { NAME, keyNames, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
 import { findSecret, scrubDeep, scrubText, type Secret } from './scrub.ts'
 
@@ -208,6 +208,8 @@ async function touchesStore($: EngineInterface, input: Record<string, unknown>):
     const p = await getPlatform($)
     const cwd = await $.session.cwd().catch(() => '')
     const store = canonicalPath(vaultDir(p), p)
+    // The vault-key helper runs while a key is in the environment: file tools may not change it either.
+    if (paths.some(raw => isHelperPath(p, r => canonicalPath(r, p, cwd), raw))) return true
     return paths.some(raw => isInside(canonicalPath(raw, p, cwd), store))
   } catch {
     // Platform unknown: fall back to the spelling check rather than let the path through unchecked.
@@ -421,6 +423,9 @@ export const register: Register = on => {
           deny: `vault: no saved key named ${missing.join(', ')}. Ask the owner to type /vault add ${missing[0]} (they type the key into a private box), then try again.`,
         }
       }
+      // The helper is trusted code that runs with the key in reach: check it before every such call.
+      const helperProblem = await checkHelper($, await getPlatform($))
+      if (helperProblem) return { deny: `vault: refused, ${helperProblem}. Tell the owner.` }
       const free = [...Array(SLOT_COUNT).keys()].filter(i => !slotsInUse.has(i))
       if (free.length < names.length) return { deny: 'vault: too many keys in use at once. Try again in a moment.' }
       const slotFor = new Map(names.map((n, k) => [n, free[k] as number]))
