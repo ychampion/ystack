@@ -1,0 +1,71 @@
+// The `vault-key NAME` helper: prints a saved key from inside a command. The mod sets VAULT_NAME_i and
+// VAULT_SLOT_i only while a command that names the key runs, so the command text Claude wrote is exactly the
+// text that runs. Auto mode reviews that text before any hook sees it, so a hook must not change it.
+
+import type { EngineInterface } from 'claude-code'
+
+import type { Platform } from './keychain.ts'
+
+export const HELPER = 'vault-key'
+
+/** The shell form Claude writes, the same in Bash and PowerShell: `"$(vault-key NAME)"`. */
+export const helperRef = (name: string) => `$(${HELPER} ${name})`
+
+/** POSIX sh (Git Bash, Linux, macOS). Slot numbers are digits, so the evals expand nothing else. */
+export const HELPER_SH = `#!/bin/sh
+# vault-key NAME: prints a saved key while a command the vault mod is running names it. Installed by the vault mod.
+name=$1
+i=0
+while [ "$i" -lt 16 ]; do
+  eval "n=\\\${VAULT_NAME_$i-}"
+  if [ -n "$name" ] && [ "$n" = "$name" ]; then
+    eval "printf '%s' \\"\\\${VAULT_SLOT_$i-}\\""
+    exit 0
+  fi
+  i=$((i + 1))
+done
+echo "vault-key: no key named '$name' was passed to this command. Write \\$(vault-key NAME) in the command itself, NAME as saved (/vault list)." >&2
+exit 1
+`
+
+/** PowerShell (runs in the calling session, so `$(vault-key NAME)` returns the string as it is). */
+export const HELPER_PS1 = `# vault-key NAME: prints a saved key while a command the vault mod is running names it. Installed by the vault mod.
+param([string]$Name)
+for ($i = 0; $i -lt 16; $i++) {
+  if ($Name -and [Environment]::GetEnvironmentVariable("VAULT_NAME_$i") -ceq $Name) {
+    return [Environment]::GetEnvironmentVariable("VAULT_SLOT_$i")
+  }
+}
+[Console]::Error.WriteLine("vault-key: no key named '$Name' was passed to this command. Write \`$(vault-key NAME) in the command itself, NAME as saved (/vault list).")
+exit 1
+`
+
+/** Where the helper goes: a folder that is on PATH by convention on every platform. */
+export const helperDir = (p: Platform) => (p.os === 'windows' ? `${p.home}\\.local\\bin` : `${p.home}/.local/bin`)
+
+/** Writes the helper into ~/.local/bin when it is missing or stale, and puts that folder on PATH if it is not. */
+export async function installHelper($: EngineInterface, p: Platform): Promise<void> {
+  const dir = helperDir(p)
+  const win = p.os === 'windows'
+  const sep = win ? '\\' : '/'
+  if (win) {
+    await $.process.run(
+      [p.powershell, '-NoProfile', '-NonInteractive', '-Command', `[IO.Directory]::CreateDirectory('${dir.replace(/'/g, "''")}') | Out-Null`],
+      { timeoutMs: 15_000 },
+    )
+  } else {
+    await $.process.run(['mkdir', '-p', dir], { timeoutMs: 5_000 })
+  }
+  const files: [string, string][] = [[`${dir}${sep}${HELPER}`, HELPER_SH]]
+  if (win) files.push([`${dir}${sep}${HELPER}.ps1`, HELPER_PS1])
+  for (const [path, text] of files) {
+    const now = await $.fs.read(path).catch(() => undefined)
+    if (now !== text) await $.fs.write(path, text)
+  }
+  if (!win) await $.process.run(['chmod', '755', `${dir}/${HELPER}`], { timeoutMs: 5_000 })
+  const path = await $.env.get('PATH')
+  if (path === undefined) return
+  const norm = (s: string) => (win ? s.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : s.replace(/\/+$/, ''))
+  const listSep = win ? ';' : ':'
+  if (!path.split(listSep).some(d => norm(d) === norm(dir))) await $.env.set('PATH', `${dir}${listSep}${path}`)
+}

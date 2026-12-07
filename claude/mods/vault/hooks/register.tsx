@@ -4,13 +4,16 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import { parseVault, safeArgs } from './args.ts'
 import { describeKey, loadAll, platform, readIndex, removeKey, saveKey, vaultDir, type Backend, type Platform } from './keychain.ts'
 import { canonicalPath, isInside } from './paths.ts'
-import { NAME, placeholder, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
+import { helperRef, installHelper } from './helper.ts'
+import { NAME, keyNames, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
 import { findSecret, scrubDeep, scrubText, type Secret } from './scrub.ts'
 
 // vault: Claude uses API keys without seeing them. The owner types a key into a box the mod draws (it
 // never passes through the model); it is kept in the operating system's protected storage. Claude writes
-// {{vault:NAME}} in shell commands; for that one call the mod puts the value in an environment variable
-// and points the command at it, then puts {{vault:NAME}} back wherever the value shows up in a result.
+// "$(vault-key NAME)" in shell commands; for that one call the mod puts the value in an environment variable
+// the helper reads, and the command runs exactly as Claude wrote it (auto mode reviews that text, so a hook
+// must not change it). The mod puts {{vault:NAME}} back wherever the value shows up in a result. The older
+// {{vault:NAME}} spelling in a command is rewritten into the helper form.
 
 const PANE = 'vault-add'
 
@@ -116,7 +119,6 @@ async function ensureLoaded($: EngineInterface): Promise<void> {
 
 const SLOT_COUNT = 16
 const slotsInUse = new Set<number>()
-const slotName = (i: number) => `VAULT_SLOT_${i}`
 
 function setSlot($: EngineInterface, i: number, value: string | undefined) {
   switch (i) {
@@ -140,8 +142,35 @@ function setSlot($: EngineInterface, i: number, value: string | undefined) {
   }
 }
 
+/** The key name a slot holds, which `vault-key NAME` looks up. */
+function setName($: EngineInterface, i: number, value: string | undefined) {
+  switch (i) {
+    case 0: return $.env.set('VAULT_NAME_0', value)
+    case 1: return $.env.set('VAULT_NAME_1', value)
+    case 2: return $.env.set('VAULT_NAME_2', value)
+    case 3: return $.env.set('VAULT_NAME_3', value)
+    case 4: return $.env.set('VAULT_NAME_4', value)
+    case 5: return $.env.set('VAULT_NAME_5', value)
+    case 6: return $.env.set('VAULT_NAME_6', value)
+    case 7: return $.env.set('VAULT_NAME_7', value)
+    case 8: return $.env.set('VAULT_NAME_8', value)
+    case 9: return $.env.set('VAULT_NAME_9', value)
+    case 10: return $.env.set('VAULT_NAME_10', value)
+    case 11: return $.env.set('VAULT_NAME_11', value)
+    case 12: return $.env.set('VAULT_NAME_12', value)
+    case 13: return $.env.set('VAULT_NAME_13', value)
+    case 14: return $.env.set('VAULT_NAME_14', value)
+    case 15: return $.env.set('VAULT_NAME_15', value)
+    default: return Promise.resolve({ deny: 'no such slot' })
+  }
+}
+
 async function clearAllSlots($: EngineInterface) {
-  for (let i = 0; i < SLOT_COUNT; i++) if (!slotsInUse.has(i)) await setSlot($, i, undefined).catch(() => undefined)
+  for (let i = 0; i < SLOT_COUNT; i++) {
+    if (slotsInUse.has(i)) continue
+    await setSlot($, i, undefined).catch(() => undefined)
+    await setName($, i, undefined).catch(() => undefined)
+  }
 }
 
 // ---- guards ----
@@ -275,7 +304,7 @@ const HELP = [
   '- /vault add NAME: opens a box to type the key into (NAME like OPENAI_KEY)',
   '- /vault list: shows the names you saved',
   '- /vault remove NAME: deletes one',
-  'Claude uses a key by writing {{vault:NAME}} in a command.',
+  'Claude uses a key by writing "$(vault-key NAME)" in a command (Bash or PowerShell).',
 ].join('\n')
 
 export const register: Register = on => {
@@ -299,14 +328,18 @@ export const register: Register = on => {
       isDeferred: false,
       description:
         'Lists the API keys the owner saved in the vault: each name and what it is for, never the values. ' +
-        'To use a key, write {{vault:NAME}} in a Bash or PowerShell command, e.g. curl -H "Authorization: Bearer {{vault:OPENAI_KEY}}" https://... ' +
-        'The real value is passed in only while the command runs, and anywhere it shows up in what you read back it is replaced with {{vault:NAME}}. ' +
+        'To use a key, write "$(vault-key NAME)" in a Bash or PowerShell command, e.g. curl -H "Authorization: Bearer $(vault-key OPENAI_KEY)" https://... ' +
+        'The command runs exactly as you wrote it, so auto mode can review it; the real value is passed in only while it runs, and anywhere it shows up in what you read back it is replaced with {{vault:NAME}}. ' +
+        'Write the name literally after vault-key (not from a variable). The older {{vault:NAME}} spelling is rewritten into this form, which auto mode refuses once; prefer the helper form. ' +
         'Never ask the owner to paste a key into the chat: ask them to type /vault add NAME, which opens a private box. ' +
         'Do not try to print, transform or save a key value; writing one into a file is blocked.',
       inputSchema: { type: 'object', properties: {} },
     })
     void ensureLoaded($)
     void clearAllSlots($)
+    void getPlatform($)
+      .then(p => installHelper($, p))
+      .catch(() => toast($, 'vault: could not install the vault-key helper in ~/.local/bin; commands that use a key will fail until it is there.'))
     return next(e)
   })
 
@@ -363,14 +396,14 @@ export const register: Register = on => {
       const hit = findSecret(writtenText(input), list)
       if (hit) {
         return {
-          deny: `vault: that would write the saved key ${hit} into a file, which is blocked. Use ${placeholder(hit)} in a shell command where the key is needed instead.`,
+          deny: `vault: that would write the saved key ${hit} into a file, which is blocked. Use "${helperRef(hit)}" in a shell command where the key is needed instead.`,
         }
       }
     }
 
     if (e.tool === 'Bash' || e.tool === 'PowerShell') {
       if (STORE_TOUCH.test(e.command)) return { deny: 'vault: that command reaches for the stored keys themselves, which Claude may not read.' }
-      const names = placeholderNames(e.command)
+      const names = keyNames(e.command)
       if (names.length === 0) return scrubResult(await next(e), list)
       if (loadFailed) {
         await retryLoad($) // a command that needs a key is worth one more try
@@ -391,21 +424,29 @@ export const register: Register = on => {
       const free = [...Array(SLOT_COUNT).keys()].filter(i => !slotsInUse.has(i))
       if (free.length < names.length) return { deny: 'vault: too many keys in use at once. Try again in a moment.' }
       const slotFor = new Map(names.map((n, k) => [n, free[k] as number]))
-      const shell: Shell = e.tool === 'PowerShell' ? 'powershell' : 'bash'
-      const rewritten = rewriteCommand(e.command, shell, n => slotName(slotFor.get(n) as number))
-      if ('error' in rewritten) return { deny: `vault: ${rewritten.error}` }
+      // The helper form runs exactly as written; only the older {{vault:NAME}} spelling is rewritten.
+      let call = e
+      if (placeholderNames(e.command).length > 0) {
+        const shell: Shell = e.tool === 'PowerShell' ? 'powershell' : 'bash'
+        const rewritten = rewriteCommand(e.command, shell)
+        if ('error' in rewritten) return { deny: `vault: ${rewritten.error}` }
+        call = { ...e, command: rewritten.command }
+      }
 
       for (const i of slotFor.values()) slotsInUse.add(i)
       try {
         for (const [n, i] of slotFor) {
           const set = await setSlot($, i, values.get(n) as string)
           if (set.deny) return { deny: `vault: couldn't pass the key to the command here (${set.deny}).` }
+          const named = await setName($, i, n)
+          if (named.deny) return { deny: `vault: couldn't pass the key to the command here (${named.deny}).` }
         }
-        const ran = await next({ ...e, command: rewritten.command })
+        const ran = await next(call)
         return scrubResult(ran, list)
       } finally {
         for (const i of slotFor.values()) {
           await setSlot($, i, undefined).catch(() => undefined)
+          await setName($, i, undefined).catch(() => undefined)
           slotsInUse.delete(i)
         }
       }
@@ -468,7 +509,7 @@ export const register: Register = on => {
               content: [
                 {
                   type: 'text',
-                  text: `vault: the owner saved a key named ${name}. Where a command needs it, write ${placeholder(name)}; never ask for its value.`,
+                  text: `vault: the owner saved a key named ${name}. Where a command needs it, write "${helperRef(name)}"; never ask for its value.`,
                 },
               ],
             },

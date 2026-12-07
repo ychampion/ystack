@@ -112,7 +112,7 @@ test('adding a key: it goes to storage on stdin, and no row Claude reads holds i
   expect(appended).not.toContain(btoa(KEY))
 })
 
-test('using a key: the command references an env slot set only for that call, and output is scrubbed', async ($, on) => {
+test('using a key ({{vault:NAME}}): rewritten to vault-key, the slot set only for that call, output scrubbed', async ($, on) => {
   const w = world(on, (command, env) => {
     const v = env.get('VAULT_SLOT_0') ?? ''
     return { stdout: `got ${v}\nb64 ${btoa('Bearer ' + v)}\nwrapped ${v.slice(0, 10)}\n${v.slice(10)}`, stderr: '', interrupted: false }
@@ -120,9 +120,11 @@ test('using a key: the command references an env slot set only for that call, an
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await addKey($, 'OPENAI_KEY', KEY)
   const r = await $.tool.call({ tool: 'Bash', command: 'curl -H "Authorization: Bearer {{vault:OPENAI_KEY}}" https://api.example.com' })
-  expect(w.shell[0]?.command).toBe('curl -H "Authorization: Bearer ${VAULT_SLOT_0}" https://api.example.com')
+  expect(w.shell[0]?.command).toBe('curl -H "Authorization: Bearer $(vault-key OPENAI_KEY)" https://api.example.com')
   expect(w.envLog).toContain('VAULT_SLOT_0=(the key)')
+  expect(w.envLog).toContain('VAULT_NAME_0=other')
   expect(w.env.has('VAULT_SLOT_0')).toBe(false) // unset again after the call
+  expect(w.env.has('VAULT_NAME_0')).toBe(false)
   const out = JSON.stringify(r.result)
   expect(out).not.toContain(KEY)
   expect(out).not.toContain(KEY.slice(10))
@@ -131,12 +133,36 @@ test('using a key: the command references an env slot set only for that call, an
   expect((out.match(/\{\{vault:OPENAI_KEY\}\}/g) ?? []).length).toBe(3)
 })
 
-test('PowerShell gets $env: references', async ($, on) => {
+test('PowerShell: {{vault:NAME}} in single quotes becomes a vault-key call in double quotes', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await addKey($, 'API_TOKEN', KEY)
   await $.tool.call({ tool: 'PowerShell', command: "Invoke-RestMethod -Headers @{ 'X-Token' = '{{vault:API_TOKEN}}' } -Uri $u" })
-  expect(w.shell[0]?.command).toBe('Invoke-RestMethod -Headers @{ \'X-Token\' = "${env:VAULT_SLOT_0}" } -Uri $u')
+  expect(w.shell[0]?.command).toBe('Invoke-RestMethod -Headers @{ \'X-Token\' = "$(vault-key API_TOKEN)" } -Uri $u')
+})
+
+test('the vault-key form runs exactly as written (auto mode reviewed that text), with the key passed for that call only', async ($, on) => {
+  const seen: { name?: string; value?: string }[] = []
+  const w = world(on, (command, env) => {
+    seen.push({ name: env.get('VAULT_NAME_0'), value: env.get('VAULT_SLOT_0') })
+    return { stdout: `got ${env.get('VAULT_SLOT_0') ?? ''}`, stderr: '', interrupted: false }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await addKey($, 'OPENAI_KEY', KEY)
+  for (const [tool, command] of [
+    ['Bash', 'curl -H "Authorization: Bearer $(vault-key OPENAI_KEY)" https://api.example.com'],
+    ['PowerShell', 'Invoke-RestMethod -Headers @{ Authorization = "Bearer $(vault-key OPENAI_KEY)" } -Uri $u'],
+  ] as const) {
+    const r = await $.tool.call({ tool, command })
+    expect(w.shell[w.shell.length - 1]?.command).toBe(command)
+    expect(JSON.stringify(r.result)).toContain('got {{vault:OPENAI_KEY}}')
+    expect(JSON.stringify(r.result)).not.toContain(KEY)
+  }
+  expect(seen).toEqual([{ name: 'OPENAI_KEY', value: KEY }, { name: 'OPENAI_KEY', value: KEY }])
+  expect(w.env.has('VAULT_SLOT_0') || w.env.has('VAULT_NAME_0')).toBe(false)
+  // An unknown name in the helper form is refused like a placeholder.
+  const bad = await $.tool.call({ tool: 'Bash', command: 'echo $(vault-key NOPE)' })
+  expect(bad.deny).toContain('/vault add NOPE')
 })
 
 test('an unknown key name is refused with the add command to give the owner', async ($, on) => {

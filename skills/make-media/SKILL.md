@@ -57,7 +57,7 @@ through the script.
    may be required; credits expire a year after grant).
 2. In AI Studio, create an API key in a project on that billing account. Set a budget alert at the cap.
 3. Store the key where Claude can use it without seeing it: a secrets mod if one is installed (for
-   example a vault that substitutes `{{vault:GEMINI_API_KEY}}`), else a `GEMINI_API_KEY` user
+   example a vault mod whose `vault-key` helper prints it: `"$(vault-key GEMINI_API_KEY)"`), else a `GEMINI_API_KEY` user
    environment variable. **Never ask for a key in chat.**
 
 **Unverified on a paid key.** The script's request path, cap, ledger and error handling have been tested
@@ -67,15 +67,15 @@ first real call as the check: look at the file, and compare the ledger with the 
 didn't ask for.
 
 **Commands** (run from the project root; `<make-media>` is where this skill is installed, and the
-`GEMINI_API_KEY="{{vault:...}}"` prefix applies only with a vault mod):
+`GEMINI_API_KEY="$(vault-key ...)"` prefix applies only with a vault mod):
 
 ```bash
 # image: default model, 1K square; --aspect 16:9|4:5|1:1|9:16|4:1 ..., --size 512|1K|2K|4K
-GEMINI_API_KEY="{{vault:GEMINI_API_KEY}}" node <make-media>/scripts/gemini.mjs image \
+GEMINI_API_KEY="$(vault-key GEMINI_API_KEY)" node <make-media>/scripts/gemini.mjs image \
   "<prompt>" --aspect 16:9 --size 2K --out assets/generated/hero-sea.jpg
 
 # video: default model, 720p, 8 s, 16:9; --resolution 360p|720p|1080p|4k, --duration 3s..15s, --aspect 9:16
-GEMINI_API_KEY="{{vault:GEMINI_API_KEY}}" node <make-media>/scripts/gemini.mjs video \
+GEMINI_API_KEY="$(vault-key GEMINI_API_KEY)" node <make-media>/scripts/gemini.mjs video \
   "<prompt>" --duration 8s --out assets/generated/hero-loop.mp4
 
 # check the request and the estimate without spending

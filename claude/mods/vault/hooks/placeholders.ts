@@ -1,5 +1,9 @@
-// `{{vault:NAME}}` in a shell command becomes a reference to an environment variable the mod sets for
-// that one call, so the key's value is never written into any command text. Pure: tests drive it directly.
+// Claude writes `"$(vault-key NAME)"` in a shell command; the helper prints the key from environment variables
+// the mod sets for that one call, so the key's value is never written into any command text and the command
+// runs exactly as written (auto mode reviews that text). The older `{{vault:NAME}}` is rewritten into that form.
+// Pure: tests drive it directly.
+
+import { HELPER, helperRef } from './helper.ts'
 
 export type Shell = 'bash' | 'powershell'
 
@@ -15,6 +19,18 @@ export function placeholderNames(text: string): string[] {
   return [...new Set([...text.matchAll(ANY_PLACEHOLDER)].map(m => m[1] as string))]
 }
 
+const HELPER_CALL = new RegExp(`(?<![A-Za-z0-9_.-])${HELPER}(?:\\.ps1)?[ \\t]+["']?([A-Za-z][A-Za-z0-9_]{0,63})(?![A-Za-z0-9_])`, 'g')
+
+/** The names a command passes to `vault-key`, each once, in order. */
+export function helperNames(text: string): string[] {
+  return [...new Set([...text.matchAll(HELPER_CALL)].map(m => m[1] as string))]
+}
+
+/** Every key a command uses, in either spelling. */
+export function keyNames(text: string): string[] {
+  return [...new Set([...placeholderNames(text), ...helperNames(text)])]
+}
+
 export type Rewrite = { command: string } | { error: string }
 
 /** Escapes text for the inside of a PowerShell double-quoted string. */
@@ -23,12 +39,12 @@ const psDq = (s: string) => s.replace(/[`$"]/g, c => '`' + c)
 const psHereDq = (s: string) => s.replace(/[`$]/g, c => '`' + c)
 
 /**
- * Rewrites every `{{vault:NAME}}` to a reference to `envFor(NAME)`, quoted so the shell expands it
- * wherever the placeholder stood: unquoted, in double quotes, in single quotes, in a heredoc.
+ * Rewrites every `{{vault:NAME}}` to `$(vault-key NAME)`, quoted so the shell runs it wherever the
+ * placeholder stood: unquoted, in double quotes, in single quotes, in a heredoc.
  * Where no expansion can happen (a quoted heredoc), answers an error instead.
  */
-export function rewriteCommand(command: string, shell: Shell, envFor: (name: string) => string): Rewrite {
-  return shell === 'powershell' ? rewritePowerShell(command, envFor) : rewriteBash(command, envFor)
+export function rewriteCommand(command: string, shell: Shell): Rewrite {
+  return shell === 'powershell' ? rewritePowerShell(command) : rewriteBash(command)
 }
 
 function matchAt(text: string, i: number): { name: string; length: number } | undefined {
@@ -40,7 +56,7 @@ function matchAt(text: string, i: number): { name: string; length: number } | un
 
 type BashMode = 'top' | 'dq' | 'sq' | 'ansi' | 'bt'
 
-function rewriteBash(cmd: string, envFor: (name: string) => string): Rewrite {
+function rewriteBash(cmd: string): Rewrite {
   let out = ''
   const stack: BashMode[] = ['top']
   // Inside $( ... ) the quoting starts afresh: remember the paren depth each one opened at.
@@ -53,11 +69,11 @@ function rewriteBash(cmd: string, envFor: (name: string) => string): Rewrite {
     const m = mode()
     const ph = matchAt(cmd, i)
     if (ph) {
-      const v = envFor(ph.name)
-      if (m === 'top' || m === 'bt') out += `"\${${v}}"`
-      else if (m === 'dq') out += `\${${v}}`
-      else if (m === 'sq') out += `'"\${${v}}"'`
-      else out += `'"\${${v}}"$'` // ansi: $'...'
+      const v = helperRef(ph.name)
+      if (m === 'top' || m === 'bt') out += `"${v}"`
+      else if (m === 'dq') out += v
+      else if (m === 'sq') out += `'"${v}"'`
+      else out += `'"${v}"$'` // ansi: $'...'
       i += ph.length
       continue
     }
@@ -203,7 +219,7 @@ function rewriteBash(cmd: string, envFor: (name: string) => string): Rewrite {
                 `Use an unquoted heredoc (<<${h.delim}) or put {{vault:NAME}} on the command line.`,
             }
           }
-          out += h.expands ? line.replace(ANY_PLACEHOLDER, (_m, name: string) => `\${${envFor(name)}}`) : line
+          out += h.expands ? line.replace(ANY_PLACEHOLDER, (_m, name: string) => helperRef(name)) : line
           out += eol < 0 ? '' : '\n'
           i = eol < 0 ? n : eol + 1
         }
@@ -216,8 +232,8 @@ function rewriteBash(cmd: string, envFor: (name: string) => string): Rewrite {
   return { command: out }
 }
 
-function rewritePowerShell(cmd: string, envFor: (name: string) => string): Rewrite {
-  const ref = (name: string) => `\${env:${envFor(name)}}`
+function rewritePowerShell(cmd: string): Rewrite {
+  const ref = helperRef
   let out = ''
   const n = cmd.length
   let i = 0

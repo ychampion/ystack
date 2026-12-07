@@ -8,7 +8,7 @@
 //   add --dry-run to print the request and the estimate without calling the API
 //
 // The key comes from GEMINI_API_KEY only, and is never printed. With the vault mod:
-//   GEMINI_API_KEY="{{vault:GEMINI_API_KEY}}" node gemini.mjs image "..." --out x.jpg
+//   GEMINI_API_KEY="$(vault-key GEMINI_API_KEY)" node gemini.mjs image "..." --out x.jpg
 //
 // The cap: MAKE_MEDIA_CAP_USD (default 40) per calendar month across every project. A call whose
 // estimate would pass it is refused. --cap <usd> raises it for one call; use it only with the user's yes
@@ -115,7 +115,7 @@ if (dryRun) {
 }
 
 const key = process.env.GEMINI_API_KEY;
-if (!key) die(2, 'GEMINI_API_KEY is not set. With the vault mod: GEMINI_API_KEY="{{vault:GEMINI_API_KEY}}" node gemini.mjs ... (the user adds it once with /vault add GEMINI_API_KEY). Never paste a key into the chat.');
+if (!key) die(2, 'GEMINI_API_KEY is not set. With the vault mod: GEMINI_API_KEY="$(vault-key GEMINI_API_KEY)" node gemini.mjs ... (the user adds it once with /vault add GEMINI_API_KEY). Never paste a key into the chat.');
 const headers = { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': REVISION };
 
 /** Every media part anywhere in a response: { data, mime } or { uri, mime }. */

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { parseVault, safeArgs } from '../hooks/args.ts'
 import { decode, encode, fileSave, psLoadAll, psSave, secretToolStore } from '../hooks/keychain.ts'
-import { placeholderNames, rewriteCommand } from '../hooks/placeholders.ts'
+import { helperNames, keyNames, placeholderNames, rewriteCommand } from '../hooks/placeholders.ts'
 import { canonicalPath, isInside } from '../hooks/paths.ts'
 import { findSecret, formsOf, scrubDeep, scrubText, type Secret } from '../hooks/scrub.ts'
 
@@ -28,47 +28,53 @@ test('paths fold to one spelling per platform', async () => {
   expect(isInside('/h/.claude', '/h/.claude/vault')).toBe(false)
 })
 
-const slot = (name: string) => (name === 'A' ? 'VAULT_SLOT_0' : 'VAULT_SLOT_1')
-const bash = (c: string) => rewriteCommand(c, 'bash', slot)
-const ps = (c: string) => rewriteCommand(c, 'powershell', slot)
+const bash = (c: string) => rewriteCommand(c, 'bash')
+const ps = (c: string) => rewriteCommand(c, 'powershell')
 
 test('placeholders are found once each, and only well-formed ones', async () => {
   expect(placeholderNames('a {{vault:A}} b {{vault:B}} {{vault:A}} {{vault:9bad}} {{vault:}} {vault:C}')).toEqual(['A', 'B'])
 })
 
+test('vault-key calls are found once each: bare, quoted, as .ps1, never inside another word', async () => {
+  const cmd = 'curl -H "Bearer $(vault-key A)" && x=$(vault-key.ps1 \'B\') ; my-vault-key C; vault-keyX D; vault-key A; vault-key "E_2"'
+  expect(helperNames(cmd)).toEqual(['A', 'B', 'E_2'])
+  expect(keyNames('a {{vault:Z}} $(vault-key A) {{vault:A}}')).toEqual(['Z', 'A'])
+  expect(helperNames('echo vault-key')).toEqual([])
+})
+
 test('bash: the value is referenced, never written, in every quoting context', async () => {
   expect(bash('curl -H "Authorization: Bearer {{vault:A}}" https://x')).toEqual({
-    command: 'curl -H "Authorization: Bearer ${VAULT_SLOT_0}" https://x',
+    command: 'curl -H "Authorization: Bearer $(vault-key A)" https://x',
   })
-  expect(bash('echo {{vault:A}}')).toEqual({ command: 'echo "${VAULT_SLOT_0}"' })
-  expect(bash('tool --key={{vault:A}}')).toEqual({ command: 'tool --key="${VAULT_SLOT_0}"' })
-  expect(bash("curl -H 'X-Key: {{vault:A}}' x")).toEqual({ command: `curl -H 'X-Key: '"\${VAULT_SLOT_0}"'' x` })
-  expect(bash("printf $'k=\\t{{vault:A}}'")).toEqual({ command: `printf $'k=\\t'"\${VAULT_SLOT_0}"$''` })
-  expect(bash('echo "$(cat <<<{{vault:A}})"')).toEqual({ command: 'echo "$(cat <<<"${VAULT_SLOT_0}")"' })
-  expect(bash('A={{vault:A}} B="{{vault:B}}" cmd')).toEqual({ command: 'A="${VAULT_SLOT_0}" B="${VAULT_SLOT_1}" cmd' })
+  expect(bash('echo {{vault:A}}')).toEqual({ command: 'echo "$(vault-key A)"' })
+  expect(bash('tool --key={{vault:A}}')).toEqual({ command: 'tool --key="$(vault-key A)"' })
+  expect(bash("curl -H 'X-Key: {{vault:A}}' x")).toEqual({ command: `curl -H 'X-Key: '"$(vault-key A)"'' x` })
+  expect(bash("printf $'k=\\t{{vault:A}}'")).toEqual({ command: `printf $'k=\\t'"$(vault-key A)"$''` })
+  expect(bash('echo "$(cat <<<{{vault:A}})"')).toEqual({ command: 'echo "$(cat <<<"$(vault-key A)")"' })
+  expect(bash('A={{vault:A}} B="{{vault:B}}" cmd')).toEqual({ command: 'A="$(vault-key A)" B="$(vault-key B)" cmd' })
   // An escaped brace is no placeholder: left as typed.
   expect(bash('echo \\{{vault:A}}')).toEqual({ command: 'echo \\{{vault:A}}' })
 })
 
 test('bash heredocs: expanded when unquoted, refused when quoted', async () => {
   expect(bash('cat <<EOF > .env\nKEY={{vault:A}}\nEOF\necho done {{vault:B}}')).toEqual({
-    command: 'cat <<EOF > .env\nKEY=${VAULT_SLOT_0}\nEOF\necho done "${VAULT_SLOT_1}"',
+    command: 'cat <<EOF > .env\nKEY=$(vault-key A)\nEOF\necho done "$(vault-key B)"',
   })
   const quoted = bash("cat <<'EOF'\nKEY={{vault:A}}\nEOF")
   expect('error' in quoted && quoted.error).toContain('quoted heredoc')
 })
 
-test('PowerShell: double quotes and bare words reference $env:, single quotes become double quotes', async () => {
+test('PowerShell: double quotes and bare words call vault-key, single quotes become double quotes', async () => {
   expect(ps('Invoke-RestMethod -Headers @{ Authorization = "Bearer {{vault:A}}" } -Uri $u')).toEqual({
-    command: 'Invoke-RestMethod -Headers @{ Authorization = "Bearer ${env:VAULT_SLOT_0}" } -Uri $u',
+    command: 'Invoke-RestMethod -Headers @{ Authorization = "Bearer $(vault-key A)" } -Uri $u',
   })
-  expect(ps('tool --key={{vault:A}}')).toEqual({ command: 'tool --key=${env:VAULT_SLOT_0}' })
+  expect(ps('tool --key={{vault:A}}')).toEqual({ command: 'tool --key=$(vault-key A)' })
   expect(ps("$h = 'Bearer {{vault:A}} costs $5 `n it''s'")).toEqual({
-    command: '$h = "Bearer ${env:VAULT_SLOT_0} costs `$5 ``n it\'s"',
+    command: '$h = "Bearer $(vault-key A) costs `$5 ``n it\'s"',
   })
   expect(ps("echo 'no placeholder $here'")).toEqual({ command: "echo 'no placeholder $here'" })
-  expect(ps("$b = @'\nkey: {{vault:A}} $notavar\n'@")).toEqual({ command: '$b = @"\nkey: ${env:VAULT_SLOT_0} `$notavar\n"@' })
-  expect(ps('$b = @"\nkey: {{vault:B}}\n"@')).toEqual({ command: '$b = @"\nkey: ${env:VAULT_SLOT_1}\n"@' })
+  expect(ps("$b = @'\nkey: {{vault:A}} $notavar\n'@")).toEqual({ command: '$b = @"\nkey: $(vault-key A) `$notavar\n"@' })
+  expect(ps('$b = @"\nkey: {{vault:B}}\n"@')).toEqual({ command: '$b = @"\nkey: $(vault-key B)\n"@' })
 })
 
 const KEY = 'sk-live-4f9a2C7d1E8b3A6f0D5c9B2e7A1f4C8d'
