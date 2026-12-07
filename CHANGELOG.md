@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.3 (2026-12-07)
+
+- `vault` 0.2.2: the `vault-key` helper check also looks in the helper's own folder: another `vault-key.exe`, `.cmd` or `.bat` beside it, which PowerShell could pick first, is refused. It also checks empty or relative PATH entries, resolved from the current folder. File tools may not create or change any `vault-key*` file in that folder, and shell commands that spell out a path to the helper are refused. The helper runs as the same user as Claude's shell, so these checks stop casual tampering; a change made through a shell startup file is a separate call that auto mode reviews.
+
 ## 0.2.2 (2026-12-07)
 
 - `vault` 0.2.1: keys work in auto mode. Auto mode reviews a shell command as Claude wrote it and refuses it when a hook changes it afterwards, so every command that used `{{vault:NAME}}` (which the mod rewrote) was refused. Claude now writes `"$(vault-key NAME)"`, the same in Bash and PowerShell. The mod leaves the command as written and sets the key in the environment for that one call only, and a small `vault-key` helper prints it, so auto mode reviews the real command, including where the key goes. The mod installs the helper into `~/.local/bin` at session start. Before every call that passes a key, it checks the helper still holds its own text, restoring it if changed, and refuses the call if another `vault-key` on PATH or in `~/bin` could run in its place. File tools may not edit the helper. The old `{{vault:NAME}}` spelling still works: it is rewritten into the helper form, so in auto mode it is refused once and the refusal quotes the command to send. Checked live in `claude -p --permission-mode auto`: both forms ran in Bash, and the helper form ran in PowerShell. The make-media skill and the README use the new form.

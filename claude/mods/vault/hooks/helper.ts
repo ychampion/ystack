@@ -63,18 +63,23 @@ const norm = (p: Platform, s: string) =>
  * changed), and no other `vault-key` on PATH (or in ~/bin, which Git Bash searches first) could run in its
  * place. Answers why the call must be refused, or undefined when all is well.
  */
-export async function checkHelper($: EngineInterface, p: Platform): Promise<string | undefined> {
+export async function checkHelper($: EngineInterface, p: Platform, cwd = ''): Promise<string | undefined> {
   for (const [path, text] of helperFiles(p)) {
     if ((await $.fs.read(path).catch(() => undefined)) === text) continue
     await $.fs.write(path, text).catch(() => undefined)
     if ((await $.fs.read(path).catch(() => undefined)) !== text) return `the vault-key helper at ${path} is missing or changed and could not be restored`
   }
   const win = p.os === 'windows'
-  const own = norm(p, helperDir(p))
-  const dirs = ((await $.env.get('PATH')) ?? '').split(win ? ';' : ':').filter(Boolean)
-  dirs.push(win ? `${p.home}\\bin` : `${p.home}/bin`)
   const sep = win ? '\\' : '/'
-  const seen = new Set<string>([own])
+  // An empty or relative PATH entry is searched from the current folder: check it there.
+  const absolute = (d: string) => (win ? /^([a-z]:)?[\\/]/i.test(d) : d.startsWith('/'))
+  const dirs = ((await $.env.get('PATH')) ?? '')
+    .split(win ? ';' : ':')
+    .map(d => (absolute(d) ? d : cwd ? `${cwd}${sep}${d || '.'}` : ''))
+    .filter(Boolean)
+  dirs.push(win ? `${p.home}\\bin` : `${p.home}/bin`, helperDir(p))
+  const owned = new Set(helperFiles(p).map(([path]) => norm(p, path)))
+  const seen = new Set<string>()
   for (const raw of dirs) {
     const key = norm(p, raw)
     if (seen.has(key)) continue
@@ -82,16 +87,20 @@ export async function checkHelper($: EngineInterface, p: Platform): Promise<stri
     const d = raw.replace(/[\\/]+$/, '')
     for (const n of NAMES) {
       const path = `${d}${sep}${n}`
+      if (owned.has(norm(p, path))) continue // the helper's own folder: every other name is an impostor
       if (await $.fs.exists(path).catch(() => false)) return `another ${n} at ${path} could run in place of the vault's helper; remove it`
     }
   }
   return undefined
 }
 
-/** True when a path names one of the helper files (spelled any way; callers fold it first). */
+/** True when a path names a vault-key file in the helper's folder (spelled any way; callers fold it). */
 export function isHelperPath(p: Platform, folded: (raw: string) => string, raw: string): boolean {
   const target = folded(raw)
-  return helperFiles(p).some(([path]) => folded(path) === target)
+  const dir = folded(helperDir(p))
+  const cut = target.lastIndexOf('/')
+  const base = target.slice(cut + 1).toLowerCase()
+  return target.slice(0, cut) === dir && base.startsWith(HELPER)
 }
 
 /** Writes the helper into ~/.local/bin when it is missing or stale, and puts that folder on PATH if it is not. */

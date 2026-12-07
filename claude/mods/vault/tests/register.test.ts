@@ -181,7 +181,13 @@ test('the vault-key helper is trusted code: restored if changed, refused if shad
   const shadowed = await $.tool.call({ tool: 'Bash', command: 'echo "$(vault-key OPENAI_KEY)"' })
   expect(shadowed.deny).toContain('could run in place')
   expect(w.env.has('VAULT_SLOT_0')).toBe(false)
-  for (const file_path of [helper, '~/.local/bin/vault-key.ps1', 'C:/Users/tester/.local/bin/../bin/VAULT-KEY']) {
+  w.files.delete('C:\\Users\\tester\\bin\\vault-key')
+  w.files.set('C:\\Users\\tester\\.local\\bin\\vault-key.exe', 'impostor beside the helper')
+  const beside = await $.tool.call({ tool: 'Bash', command: 'echo "$(vault-key OPENAI_KEY)"' })
+  expect(beside.deny).toContain('vault-key.exe')
+  const viaShell = await $.tool.call({ tool: 'Bash', command: 'cp evil.sh ~/.local/bin/vault-key' })
+  expect(viaShell.deny).toContain('stored keys')
+  for (const file_path of [helper, '~/.local/bin/vault-key.ps1', 'C:/Users/tester/.local/bin/../bin/VAULT-KEY', '~/.local/bin/vault-key.exe']) {
     const edit = await $.tool.call({ tool: 'Write', file_path, content: 'x' })
     expect(edit.deny).toContain('off limits')
   }

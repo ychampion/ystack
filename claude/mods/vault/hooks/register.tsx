@@ -176,7 +176,7 @@ async function clearAllSlots($: EngineInterface) {
 // ---- guards ----
 
 /** Shell text that reaches for the stored keys themselves. A deny-list on spellings: a hint, best effort. */
-const STORE_TOUCH = /\.claude[\\/]+vault|\.dpapi\b|secret-tool\b[^\n;|&]*\b(lookup|search)\b|claude-vault|VAULT_SLOT_/i
+const STORE_TOUCH = /\.claude[\\/]+vault|\.dpapi\b|secret-tool\b[^\n;|&]*\b(lookup|search)\b|claude-vault|VAULT_SLOT_|[\\/]vault-key/i
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
@@ -424,7 +424,7 @@ export const register: Register = on => {
         }
       }
       // The helper is trusted code that runs with the key in reach: check it before every such call.
-      const helperProblem = await checkHelper($, await getPlatform($))
+      const helperProblem = await checkHelper($, await getPlatform($), await $.session.cwd().catch(() => ''))
       if (helperProblem) return { deny: `vault: refused, ${helperProblem}. Tell the owner.` }
       const free = [...Array(SLOT_COUNT).keys()].filter(i => !slotsInUse.has(i))
       if (free.length < names.length) return { deny: 'vault: too many keys in use at once. Try again in a moment.' }
