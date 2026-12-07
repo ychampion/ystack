@@ -63,7 +63,7 @@ const norm = (p: Platform, s: string) =>
  * changed), and no other `vault-key` on PATH (or in ~/bin, which Git Bash searches first) could run in its
  * place. Answers why the call must be refused, or undefined when all is well.
  */
-export async function checkHelper($: EngineInterface, p: Platform, cwd = ''): Promise<string | undefined> {
+export async function checkHelper($: EngineInterface, p: Platform): Promise<string | undefined> {
   for (const [path, text] of helperFiles(p)) {
     if ((await $.fs.read(path).catch(() => undefined)) === text) continue
     await $.fs.write(path, text).catch(() => undefined)
@@ -71,12 +71,13 @@ export async function checkHelper($: EngineInterface, p: Platform, cwd = ''): Pr
   }
   const win = p.os === 'windows'
   const sep = win ? '\\' : '/'
-  // An empty or relative PATH entry is searched from the current folder: check it there.
+  // A relative PATH entry is searched from whatever folder the command is in, which no check here can
+  // follow: refuse. Windows skips empty entries (a trailing ';'); on Linux and macOS an empty one is the
+  // current folder.
   const absolute = (d: string) => (win ? /^([a-z]:)?[\\/]/i.test(d) : d.startsWith('/'))
-  const dirs = ((await $.env.get('PATH')) ?? '')
-    .split(win ? ';' : ':')
-    .map(d => (absolute(d) ? d : cwd ? `${cwd}${sep}${d || '.'}` : ''))
-    .filter(Boolean)
+  const dirs = ((await $.env.get('PATH')) ?? '').split(win ? ';' : ':').filter(d => !(win && d === ''))
+  const relative = dirs.find(d => !absolute(d))
+  if (relative !== undefined) return `PATH has the relative entry '${relative}', so another vault-key could run in place of the helper; remove it from PATH`
   dirs.push(win ? `${p.home}\\bin` : `${p.home}/bin`, helperDir(p))
   const owned = new Set(helperFiles(p).map(([path]) => norm(p, path)))
   const seen = new Set<string>()

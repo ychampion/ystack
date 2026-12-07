@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { parseVault, safeArgs } from '../hooks/args.ts'
 import { decode, encode, fileSave, psLoadAll, psSave, secretToolStore } from '../hooks/keychain.ts'
-import { helperNames, keyNames, placeholderNames, rewriteCommand } from '../hooks/placeholders.ts'
+import { helperMentions, helperNames, keyNames, placeholderNames, rewriteCommand } from '../hooks/placeholders.ts'
 import { canonicalPath, isInside } from '../hooks/paths.ts'
 import { findSecret, formsOf, scrubDeep, scrubText, type Secret } from '../hooks/scrub.ts'
 
@@ -40,6 +40,8 @@ test('vault-key calls are found once each: bare, quoted, as .ps1, never inside a
   expect(helperNames(cmd)).toEqual(['A', 'B', 'E_2'])
   expect(keyNames('a {{vault:Z}} $(vault-key A) {{vault:A}}')).toEqual(['Z', 'A'])
   expect(helperNames('echo vault-key')).toEqual([])
+  expect(helperMentions('x $(vault-key A) $(vault-key A)')).toEqual({ all: 2, calls: 2 })
+  expect(helperMentions('vault-key() { :; }; $(vault-key A)')).toEqual({ all: 2, calls: 1 })
 })
 
 test('bash: the value is referenced, never written, in every quoting context', async () => {

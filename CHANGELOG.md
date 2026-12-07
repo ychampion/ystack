@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.4 (2026-12-07)
+
+- `vault` 0.2.3: a command that uses a key is refused when PATH has a relative entry (Windows' empty entries aside, which it skips), when the command names `vault-key` other than as `$(vault-key NAME)` (a function, alias or copied file that could take the helper's place), or when it changes PATH. Before, a relative PATH entry was skipped when the current folder was unknown.
+
 ## 0.2.3 (2026-12-07)
 
 - `vault` 0.2.2: the `vault-key` helper check also looks in the helper's own folder: another `vault-key.exe`, `.cmd` or `.bat` beside it, which PowerShell could pick first, is refused. It also checks empty or relative PATH entries, resolved from the current folder. File tools may not create or change any `vault-key*` file in that folder, and shell commands that spell out a path to the helper are refused. The helper runs as the same user as Claude's shell, so these checks stop casual tampering; a change made through a shell startup file is a separate call that auto mode reviews.

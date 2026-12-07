@@ -1,6 +1,6 @@
 {
   "name": "vault",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Lets Claude use API keys without seeing them: /vault add NAME saves a key in the system's secure storage, Claude writes {{vault:NAME}} in commands, and the value is hidden again in everything Claude reads.",
   "author": {
     "name": "ychampion"

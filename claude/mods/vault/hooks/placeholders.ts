@@ -26,6 +26,11 @@ export function helperNames(text: string): string[] {
   return [...new Set([...text.matchAll(HELPER_CALL)].map(m => m[1] as string))]
 }
 
+/** How many times a command mentions vault-key at all, and how many of those are plain `vault-key NAME` calls. */
+export function helperMentions(text: string): { all: number; calls: number } {
+  return { all: (text.match(new RegExp(HELPER, 'gi')) ?? []).length, calls: [...text.matchAll(HELPER_CALL)].length }
+}
+
 /** Every key a command uses, in either spelling. */
 export function keyNames(text: string): string[] {
   return [...new Set([...placeholderNames(text), ...helperNames(text)])]

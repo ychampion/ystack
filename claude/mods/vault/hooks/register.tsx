@@ -5,7 +5,7 @@ import { parseVault, safeArgs } from './args.ts'
 import { describeKey, loadAll, platform, readIndex, removeKey, saveKey, vaultDir, type Backend, type Platform } from './keychain.ts'
 import { canonicalPath, isInside } from './paths.ts'
 import { checkHelper, helperRef, installHelper, isHelperPath } from './helper.ts'
-import { NAME, keyNames, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
+import { NAME, helperMentions, keyNames, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
 import { findSecret, scrubDeep, scrubText, type Secret } from './scrub.ts'
 
 // vault: Claude uses API keys without seeing them. The owner types a key into a box the mod draws (it
@@ -177,6 +177,9 @@ async function clearAllSlots($: EngineInterface) {
 
 /** Shell text that reaches for the stored keys themselves. A deny-list on spellings: a hint, best effort. */
 const STORE_TOUCH = /\.claude[\\/]+vault|\.dpapi\b|secret-tool\b[^\n;|&]*\b(lookup|search)\b|claude-vault|VAULT_SLOT_|[\\/]vault-key/i
+
+/** Shell text that changes where commands are looked up. */
+const PATH_CHANGE = /(^|[^A-Za-z0-9_])(export\s+)?PATH\s*\+?=|\$env:PATH\s*\+?=|\bhash\s+-p\b|Set-Item\s+[^\n;|]*env:\\?PATH/i
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
@@ -424,7 +427,11 @@ export const register: Register = on => {
         }
       }
       // The helper is trusted code that runs with the key in reach: check it before every such call.
-      const helperProblem = await checkHelper($, await getPlatform($), await $.session.cwd().catch(() => ''))
+      // The same command must not redefine the helper (a function, an alias, a copied file) or move PATH.
+      const mentions = helperMentions(e.command)
+      if (mentions.all > mentions.calls) return { deny: 'vault: refused. A command that uses a key may name vault-key only as "$(vault-key NAME)".' }
+      if (PATH_CHANGE.test(e.command)) return { deny: 'vault: refused. A command that uses a key may not change PATH; run that in a separate command.' }
+      const helperProblem = await checkHelper($, await getPlatform($))
       if (helperProblem) return { deny: `vault: refused, ${helperProblem}. Tell the owner.` }
       const free = [...Array(SLOT_COUNT).keys()].filter(i => !slotsInUse.has(i))
       if (free.length < names.length) return { deny: 'vault: too many keys in use at once. Try again in a moment.' }
