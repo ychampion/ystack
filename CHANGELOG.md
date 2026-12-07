@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.2 (2026-12-07)
+
+- `vault` 0.2.1: keys work in auto mode. Auto mode reviews a shell command as Claude wrote it and refuses it when a hook changes it afterwards, so every command that used `{{vault:NAME}}` (which the mod rewrote) was refused. Claude now writes `"$(vault-key NAME)"`, the same in Bash and PowerShell. The mod leaves the command as written and sets the key in the environment for that one call only, and a small `vault-key` helper prints it, so auto mode reviews the real command, including where the key goes. The mod installs the helper into `~/.local/bin` at session start. Before every call that passes a key, it checks the helper still holds its own text, restoring it if changed, and refuses the call if another `vault-key` on PATH or in `~/bin` could run in its place. File tools may not edit the helper. The old `{{vault:NAME}}` spelling still works: it is rewritten into the helper form, so in auto mode it is refused once and the refusal quotes the command to send. Checked live in `claude -p --permission-mode auto`: both forms ran in Bash, and the helper form ran in PowerShell. The make-media skill and the README use the new form.
+
 ## 0.2.1 (2026-12-06)
 
 - New default skill `openbase`, copied from [afterfault/openbase](https://github.com/afterfault/openbase) (Apache-2.0): agents use OpenBase first for browser work (pages, localhost apps and UI changes, forms, console and network, screenshots, signed-in sites with a hand-off for logins, PR proof), and say what failed before falling back to another browser tool. `./setup` installs it for every agent like the other skills; it is also in the README's starter list. `npx @afterfault/openbase connect <agent> --local` adds the OpenBase tools and installs the same skill. Checked live: in a fresh Claude Code config with the skill and OpenBase connected, `claude -p` given a page to read listed the skill and made `mcp__openbase__navigate` its first call.
