@@ -6,7 +6,7 @@ On one heavy user's logs, it cut usage about 78% per hour of work and 39% per AP
 
 How that user runs agents, and which mods and skills carry each habit: [the playbook](claude/docs/playbook.md). It covers delegation, prompting, memory, writing your own skills and eval loops, each with its numbers, and scores ystack's own mods and skills with and without them.
 
-> **Early version (0.1).** It works and is used daily, but expect frequent changes: broader host support, more mods and new skill packs are on the way. Issues and requests are welcome. [Changelog](CHANGELOG.md).
+> **Early version (0.2).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
 
 ## Install for Claude Code: start with the core
 
@@ -59,7 +59,7 @@ Each mod is independent. What each one does, with its settings: [`claude/README.
 
 ## Update
 
-ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle and the starter set), every Claude Code start and every `/reload-plugins` checks for a newer ystack in the background:
+ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle, `ystack-core` and the starter set), every Claude Code start and every `/reload-plugins` checks for a newer ystack in the background:
 
 - it pulls your checkout when the remote has something newer (fast-forward only; never over local changes, which it tells you about instead);
 - it re-runs setup for every agent that already has ystack skills (Claude Code, Codex, OpenCode, Antigravity, Devin), so their copies follow too;
