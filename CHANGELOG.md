@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.6 (2026-12-09)
 
+- `ystack-stats` 0.1.2: the what-if replay no longer shows ystack's rules costing more. Claude Code logs rows of its own (an interrupt, an API error) under the model `<synthetic>` with all-zero usage. The replay counted them as calls, so the next real call looked like it had grown by its whole context, and the replayed context crossed the 250k mark every few calls. On one real 14-day set of logs it reported "about 98% more" with 4,579 handoffs. The replay now skips those rows, never lets the replayed context exceed the real one (so a real compaction or `/clear` is followed rather than paid for again), and prices a call the rules leave unchanged exactly as logged (a cold call still reads its cached prefix). On the same logs: 9% less overall, main sessions 24% less with 132 handoffs, and subagents already compacting at 250k about even. Call counts drop by the same rows. Counts saved before the update are redone on the next `/ystack-stats`.
 - The one-line install now brings the skills too. `ystack-setup` 0.1.7: on the first start with the full `ystack` bundle and no ystack skills installed, it clones ystack to `~/ystack` (from the marketplace's own remote, so a fork installs the fork) and runs its setup for every agent it finds, then says so in a toast; restart once more to use them. Once only: a skill removed later stays removed. A `~/ystack` that is something else is left alone and reported; a failed clone is reported once and retried next start. `ystack-core` and single mods install no skills. Checked live on Linux: a fresh home, `/plugin install ystack`, one interactive start, and 57 skills linked from `~/ystack`.
 - README: the bundle installs 38 mods; the version note says 0.2 and links the latest release.
 
