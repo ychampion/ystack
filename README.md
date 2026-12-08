@@ -30,7 +30,7 @@ claude plugin install ystack-core --marketplace ychampion/ystack
 /plugin install ystack --marketplace ychampion/ystack
 ```
 
-This installs all 38 mods plus the `self-learning` plugin. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
+This installs all 38 mods plus the `self-learning` plugin, and on the first start the 57 skills too: `ystack-setup` clones ystack to `~/ystack` and runs its setup for every agent it finds (Claude Code, Codex, OpenCode, Antigravity, Devin), then says so in a toast. Restart Claude Code once more to use them. It needs git (and Git Bash on Windows); if `~/ystack` is already something else or the clone fails, it tells you and gives the command to run instead. It happens once: a skill you remove later stays removed. `ystack-core` and single mods don't install skills. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 

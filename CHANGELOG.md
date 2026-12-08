@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The one-line install now brings the skills too. `ystack-setup` 0.1.7: on the first start with the full `ystack` bundle and no ystack skills installed, it clones ystack to `~/ystack` (from the marketplace's own remote, so a fork installs the fork) and runs its setup for every agent it finds, then says so in a toast; restart once more to use them. Once only: a skill removed later stays removed. A `~/ystack` that is something else is left alone and reported; a failed clone is reported once and retried next start. `ystack-core` and single mods install no skills. Checked live on Linux: a fresh home, `/plugin install ystack`, one interactive start, and 57 skills linked from `~/ystack`.
+- README: the bundle installs 38 mods; the version note says 0.2 and links the latest release.
+
 ## 0.2.5 (2026-12-09)
 
 After Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/): structure written for older models (re-check rituals, review after every step, scripted reasoning, required delegation, hidden or undersized budgets, IMPORTANT/MUST boosters) often costs more than it returns on Opus 5.5. Write-up with every number: [claude/docs/unhobble.md](claude/docs/unhobble.md).

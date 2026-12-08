@@ -32,6 +32,12 @@ export type Io = {
 export const LAST_RUN = 'autoUpdate.lastRun'
 export const LAST_SETUP = 'autoUpdate.lastSetupHead'
 export const SAID = 'autoUpdate.said'
+/** Set once the first install has put the skills in place; after that a removed skill stays removed. */
+export const SKILLS_INSTALLED = 'autoUpdate.skillsInstalled'
+/** The full bundle's plugin id: only it promises "everything", so only it installs the skills. */
+export const BUNDLE_ID = 'ystack@ystack'
+/** Cloned when the marketplace's own remote can't be read. */
+export const UPSTREAM = 'https://github.com/ychampion/ystack.git'
 /** A second session (or a reload) within this long of the last run does nothing. */
 export const COOLDOWN_MS = 2 * 60_000
 /** The folders setup copies out to the agents. */
@@ -70,9 +76,9 @@ export async function skillDirs(io: Io): Promise<string[]> {
 
 /**
  * The ystack checkout the installed skills came from: a copied skill's `.ystack` marker names it in its
- * `source=` line, a linked skill resolves into `<checkout>/skills/`. Else `~/ystack`. Undefined if none.
+ * `source=` line, a linked skill resolves into `<checkout>/skills/`. Undefined when no agent has a ystack skill.
  */
-export async function findCheckout(io: Io): Promise<string | undefined> {
+export async function checkoutFromSkills(io: Io): Promise<string | undefined> {
   for (const dir of await skillDirs(io)) {
     const names = await io.list(dir).catch(() => [] as string[])
     for (const name of names) {
@@ -87,6 +93,13 @@ export async function findCheckout(io: Io): Promise<string | undefined> {
       if (root && (await isCheckout(io, root))) return root
     }
   }
+  return undefined
+}
+
+/** The checkout the skills came from, else `~/ystack`. Undefined if none. */
+export async function findCheckout(io: Io): Promise<string | undefined> {
+  const fromSkills = await checkoutFromSkills(io)
+  if (fromSkills) return fromSkills
   const fallback = `${await home(io)}/ystack`
   return (await isCheckout(io, fallback)) ? fallback : undefined
 }
@@ -169,16 +182,19 @@ export const LOCKED_RUN =
 
 export type SetupRun = { ok: true } | { ok: false; busy: true } | { ok: false; why: string; tooOld?: boolean }
 
-/** Re-runs setup for the agents that already hold ystack skills (and agent files, if setup installed them). */
-export async function runSetup(io: Io, dir: string): Promise<SetupRun> {
+/**
+ * Runs setup: by default for the agents that already hold ystack skills (and agent files, if setup installed
+ * them); the first install passes `auto`, every agent found on this machine.
+ */
+export async function runSetup(io: Io, dir: string, hosts: 'installed' | 'auto' = 'installed'): Promise<SetupRun> {
   const bash = await bashPath(io)
   if (!bash) return { ok: false, why: 'Git Bash was not found' }
   // Inside git's own folder (a worktree's .git is a file, so ask git where).
   const gp = await io.run(['git', '-C', dir, 'rev-parse', '--git-path', 'ystack-setup.lock'], { env: await gitEnv(io) }).catch(() => undefined)
   const rel = gp && gp.exitCode === 0 ? gp.stdout.trim() : '.git/ystack-setup.lock'
   const lock = rel.startsWith('/') || /^[A-Za-z]:/.test(rel) ? rel : `${dir}/${rel}`
-  const args = [bash, '-c', LOCKED_RUN, 'ystack-setup', lock, bash, `${dir}/setup`, '--host', 'installed', '-q']
-  if (await io.exists(`${await home(io)}/.claude/agents/.ystack-manifest`)) args.push('--agents')
+  const args = [bash, '-c', LOCKED_RUN, 'ystack-setup', lock, bash, `${dir}/setup`, '--host', hosts, '-q']
+  if (hosts === 'installed' && await io.exists(`${await home(io)}/.claude/agents/.ystack-manifest`)) args.push('--agents')
   const r = await io.run(args, { cwd: dir, timeoutMs: 600_000 }).catch(err => ({ exitCode: -1, stdout: '', stderr: String(err?.message ?? err) }))
   if (r.exitCode === 0) return { ok: true }
   if (r.exitCode === 75) return { ok: false, busy: true }
@@ -259,6 +275,57 @@ export async function updateMods(io: Io): Promise<ModsRun> {
   return { updated, failed }
 }
 
+export type FirstInstall =
+  | { state: 'installed'; dir: string; head: string }
+  | { state: 'not-needed' }
+  | { state: 'failed'; key: string; why: string }
+
+/**
+ * The first install: the full `ystack` bundle promises everything, but plugins can't carry the skills for
+ * every agent. So when the bundle is installed and no agent has a ystack skill yet, clone ystack to
+ * `~/ystack` (or use the checkout already there) and run its setup for the agents on this machine. Once
+ * only: after it succeeds, a skill or checkout the person removes stays removed.
+ */
+export async function installSkills(io: Io): Promise<FirstInstall> {
+  if (await io.get(SKILLS_INSTALLED)) return { state: 'not-needed' }
+  if (await checkoutFromSkills(io)) return { state: 'not-needed' }
+  const claude = await claudeRunner(io)
+  if (!claude) return { state: 'not-needed' }
+  const pl = await claude(['plugin', 'list', '--json']).catch(() => undefined)
+  let ids: string[] = []
+  try {
+    ids = (JSON.parse(pl?.stdout ?? '[]') as Array<{ id?: string }>).map(p => p.id ?? '')
+  } catch {
+    return { state: 'not-needed' }
+  }
+  if (!ids.includes(BUNDLE_ID)) return { state: 'not-needed' }
+
+  const env = await gitEnv(io)
+  const dir = `${await home(io)}/ystack`
+  if (!(await isCheckout(io, dir))) {
+    if (await io.exists(dir)) return { state: 'failed', key: 'taken', why: `${dir} already exists and isn't a ystack checkout` }
+    // The marketplace's own remote, so a fork's bundle installs the fork's skills.
+    let url = UPSTREAM
+    const mk = await claude(['plugin', 'marketplace', 'list', '--json']).catch(() => undefined)
+    try {
+      const loc = (JSON.parse(mk?.stdout ?? '[]') as Array<{ name?: string; installLocation?: string }>).find(m => m.name === 'ystack')?.installLocation
+      const o = loc ? await io.run(['git', '-C', norm(loc), 'remote', 'get-url', 'origin'], { env }).catch(() => undefined) : undefined
+      const u = o?.exitCode === 0 ? o.stdout.trim() : ''
+      if (/^(https:\/\/|git@)[^\s]+$/.test(u)) url = u
+    } catch {
+      // keep UPSTREAM
+    }
+    const c = await io.run(['git', 'clone', '--quiet', url, dir], { timeoutMs: 300_000, env }).catch(err => ({ exitCode: -1, stdout: '', stderr: String(err?.message ?? err) }))
+    if (c.exitCode !== 0) return { state: 'failed', key: 'clone', why: `cloning ${url} failed (${firstLine(c.stderr) || `exit ${c.exitCode}`})` }
+  }
+  const s = await runSetup(io, dir, 'auto')
+  if (!s.ok) return 'busy' in s ? { state: 'not-needed' } : { state: 'failed', key: `setup:${s.why}`, why: s.why }
+  const head = (await io.run(['git', '-C', dir, 'rev-parse', 'HEAD'], { env }).catch(() => undefined))?.stdout.trim() ?? ''
+  await io.set(SKILLS_INSTALLED, true)
+  if (head) await io.set(LAST_SETUP, head)
+  return { state: 'installed', dir, head }
+}
+
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** In-process guard: one pass at a time in this session (the manual command and a start can overlap). */
@@ -291,6 +358,10 @@ async function pass(io: Io, force: boolean): Promise<string | undefined> {
     warnings[topic] = key
     if (force || before[topic] !== key) said.push(text)
   }
+
+  const first = await installSkills(io)
+  if (first.state === 'installed') said.push(`ystack skills installed from ${first.dir} for the agents on this machine: restart Claude Code to use them.`)
+  if (first.state === 'failed') warn('first', `${first.key}`, `ystack couldn't install its skills: ${first.why}. Run: git clone ${UPSTREAM} ~/ystack && ~/ystack/setup`)
 
   const dir = await findCheckout(io)
   if (dir) {

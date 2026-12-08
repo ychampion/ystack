@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, autoUpdate, bashPath, findCheckout, type Io, nativePath, type RunResult } from '../hooks/autoupdate.ts'
+import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, SKILLS_INSTALLED, UPSTREAM, autoUpdate, bashPath, findCheckout, type Io, nativePath, type RunResult } from '../hooks/autoupdate.ts'
 
 const HOME = '/home/u'
 const YS = `${HOME}/ystack`
@@ -33,6 +33,9 @@ type World = {
   env?: Record<string, string>
   isWindows?: boolean
   store?: Record<string, unknown>
+  noCheckout?: boolean // nothing at ~/ystack until a clone makes it
+  cloneFails?: string
+  origin?: string // the marketplace clone's remote
 }
 
 function fake(w: World = {}) {
@@ -41,9 +44,9 @@ function fake(w: World = {}) {
   const store = new Map(Object.entries(w.store ?? {}))
   let now = T0
   let head = A
+  const checkout = { [`${YS}/setup`]: '#!/bin/sh', [`${YS}/.claude-plugin/marketplace.json`]: '{ "name": "ystack" }' }
   const files: Record<string, string> = {
-    [`${YS}/setup`]: '#!/bin/sh',
-    [`${YS}/.claude-plugin/marketplace.json`]: '{ "name": "ystack" }',
+    ...(w.noCheckout ? {} : checkout),
     [`${MARKET}/.claude-plugin/marketplace.json`]: JSON.stringify({
       name: 'ystack',
       plugins: Object.keys(w.marketVersions ?? {}).map(name => ({ name, source: `./claude/mods/${name}` })),
@@ -65,8 +68,14 @@ function fake(w: World = {}) {
       const cmd = argv.join(' ')
       calls.push(cmd)
       envs.push(init?.env)
+      if (argv[0] === 'git' && argv[1] === 'clone') {
+        if (w.cloneFails) return NO(w.cloneFails)
+        Object.assign(files, checkout)
+        return OK()
+      }
       if (argv[0] === 'git' && argv[1] === '-C') {
         const a = argv.slice(3).join(' ')
+        if (a === 'remote get-url origin') return w.origin ? OK(`${w.origin}\n`) : NO('no such remote')
         if (a === 'rev-parse --show-toplevel') return OK(`${w.toplevel ?? YS}\n`)
         if (a === 'symbolic-ref -q HEAD') return w.detached ? NO('') : OK('refs/heads/main\n')
         if (a.startsWith('rev-parse --git-path ')) return OK(`.git/${argv[argv.length - 1]}\n`)
@@ -299,4 +308,70 @@ test('on Windows, setup runs under Git Bash found from git, never a bare bash (w
   const given = fake({ isWindows: true, env: { CLAUDE_CODE_GIT_BASH_PATH: 'D:/Git/bin/bash.exe' }, files: { 'D:/Git/bin/bash.exe': '' } })
   expect(await bashPath(given.io)).toBe('D:/Git/bin/bash.exe')
   expect(await bashPath(fake().io)).toBe('bash')
+})
+
+const BUNDLE = [{ id: 'ystack@ystack', version: '0.2.5' }]
+const firstSetup = (calls: string[]) => setupCalls(calls).filter(c => c.includes('--host auto'))
+
+test('first start with the full bundle and no ystack skills: clones ystack from the marketplace remote and installs the skills for every agent here, once', async () => {
+  const f = fake({ noCheckout: true, installed: BUNDLE, markets: [{ name: 'ystack', installLocation: MARKET }], origin: 'https://github.com/someone/ystack.git' })
+  const said = await autoUpdate(f.io)
+  expect(f.calls).toContain(`git clone --quiet https://github.com/someone/ystack.git ${YS}`)
+  const s = firstSetup(f.calls)
+  expect(s).toHaveLength(1)
+  expect(s[0]).toContain(`${YS}/setup --host auto -q`)
+  expect(s[0]).not.toContain('--agents')
+  expect(f.store.get(SKILLS_INSTALLED)).toBe(true)
+  expect(f.store.get(LAST_SETUP)).toBe(A)
+  expect(said).toMatch(/ystack skills installed from \/home\/u\/ystack .*restart Claude Code/)
+  // The next start does not install again, even though no skill marker is visible to this fake.
+  f.later()
+  await autoUpdate(f.io)
+  expect(firstSetup(f.calls)).toHaveLength(1)
+  expect(f.calls.filter(c => c.startsWith('git clone'))).toHaveLength(1)
+})
+
+test('first install with no readable marketplace remote clones the upstream repo', async () => {
+  const f = fake({ noCheckout: true, installed: BUNDLE })
+  await autoUpdate(f.io)
+  expect(f.calls).toContain(`git clone --quiet ${UPSTREAM} ${YS}`)
+})
+
+test('an existing ~/ystack checkout is used, not cloned again', async () => {
+  const f = fake({ installed: BUNDLE })
+  await autoUpdate(f.io)
+  expect(f.calls.some(c => c.startsWith('git clone'))).toBe(false)
+  expect(firstSetup(f.calls)).toHaveLength(1)
+})
+
+test('without the full bundle (ystack-core or single mods) nothing is cloned or installed', async () => {
+  const f = fake({ noCheckout: true, installed: [{ id: 'ystack-core@ystack', version: '0.2.5' }, { id: 'ystack-setup@ystack', version: '0.1.7' }] })
+  await autoUpdate(f.io)
+  expect(f.calls.some(c => c.startsWith('git clone'))).toBe(false)
+  expect(firstSetup(f.calls)).toHaveLength(0)
+})
+
+test('ystack skills already installed: the first install does not run', async () => {
+  const f = fake({ installed: BUNDLE, dirs: { [`${HOME}/.claude/skills`]: ['unhobble'] }, files: { [`${HOME}/.claude/skills/unhobble/.ystack`]: `source=${YS}\n` } })
+  await autoUpdate(f.io)
+  expect(firstSetup(f.calls)).toHaveLength(0)
+})
+
+test('a ~/ystack that is not a ystack checkout is left alone and reported once', async () => {
+  const f = fake({ noCheckout: true, installed: BUNDLE, files: { [`${YS}`]: '' } })
+  const said = await autoUpdate(f.io)
+  expect(f.calls.some(c => c.startsWith('git clone'))).toBe(false)
+  expect(said).toMatch(/already exists and isn't a ystack checkout/)
+  f.later()
+  expect(await autoUpdate(f.io)).toBeUndefined()
+})
+
+test('a failed clone says why once and is retried next start', async () => {
+  const f = fake({ noCheckout: true, installed: BUNDLE, cloneFails: 'fatal: unable to access' })
+  const said = await autoUpdate(f.io)
+  expect(said).toMatch(/couldn't install its skills: cloning .* failed \(fatal: unable to access\)/)
+  expect(f.store.get(SKILLS_INSTALLED)).toBeUndefined()
+  f.later()
+  expect(await autoUpdate(f.io)).toBeUndefined()
+  expect(f.calls.filter(c => c.startsWith('git clone'))).toHaveLength(2)
 })
