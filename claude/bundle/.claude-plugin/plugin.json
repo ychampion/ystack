@@ -1,6 +1,6 @@
 {
   "name": "ystack",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Installs every ystack mod and plugin for Claude Code in one go. Uninstall any single one afterwards if you don't want it.",
   "author": {
     "name": "ychampion"
@@ -43,6 +43,7 @@
     "code-threads",
     "living-themes",
     "transcript-compress",
-    "image-theme"
+    "image-theme",
+    "resource-signals"
   ]
 }

@@ -172,3 +172,5 @@ Agents are good at doing. They are poor at deciding what is worth doing, and wha
 - **Read the report, not the transcript.** Outcome first, then what you must decide, then "Assumptions I made". That last section is where a wrong reading shows up before more work is built on it.
 
 Start with the `ystack-core` bundle (`/plugin install ystack-core --marketplace ychampion/ystack`) and [`CLAUDE.starter.md`](../CLAUDE.starter.md). Before installing everything, read [what changes when you install everything](../README.md#what-changes-when-you-install-everything).
+
+Which of this structure still pays on Opus 5.5, measured: [unhobble.md](unhobble.md).

@@ -22,6 +22,10 @@
       "source": "./claude/mods/verify"
     },
     {
+      "name": "resource-signals",
+      "source": "./claude/mods/resource-signals"
+    },
+    {
       "name": "brief-linter",
       "source": "./claude/mods/brief-linter"
     },

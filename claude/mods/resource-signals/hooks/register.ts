@@ -1,0 +1,109 @@
+import type { EngineInterface, Register } from 'claude-code'
+
+import { isDue, parseDeadline, signalLine } from './signal.ts'
+
+// Shows Claude the clock, the deadline and the context fill. Hidden limits make a model start work it
+// can't finish or stop with time left; a visible, real limit lets it plan. Nothing here enforces
+// anything: hard limits stay where they are, as backstops.
+
+let isEnabled = true
+let everyMinutes = 10
+let deadlineMinutes = 0
+let showContext = true
+
+let deadline: number | undefined
+let deadlineSource = ''
+const lastAt = new Map<string, number>() // loop ('main' or a subagent id) -> when it last got the line
+const agentStart = new Map<string, number>() // subagent id -> its first turn
+
+// Prompts a person or a program sent as the task, not the engine's own messages.
+const TASK_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'scheduled-trigger'])
+
+async function line($: EngineInterface, loop: string, now: number): Promise<string> {
+  const usage = await $.session.usage().catch(() => undefined)
+  const isSubagent = loop !== 'main'
+  return signalLine({
+    now,
+    startedAt: isSubagent ? (agentStart.get(loop) ?? now) : (usage?.startedAt ?? now),
+    isSubagent,
+    ...(deadline !== undefined ? { deadline } : {}),
+    ...(showContext && !isSubagent && usage ? { context: usage.context } : {}),
+  })
+}
+
+function describe(now: number): string {
+  if (deadline === undefined) return 'resource-signals: no deadline. Set one with /deadline 45m, /deadline 2h, /deadline 17:30.'
+  const left = Math.round((deadline - now) / 60_000)
+  const at = new Date(deadline).toTimeString().slice(0, 5)
+  return `resource-signals: deadline ${at} (${left >= 0 ? `${left} min left` : `passed ${-left} min ago`}), from ${deadlineSource}. /deadline off clears it.`
+}
+
+export const register: Register = (on, options) => {
+  isEnabled = options.enabled !== false
+  if (typeof options.everyMinutes === 'number' && options.everyMinutes > 0) everyMinutes = options.everyMinutes
+  if (typeof options.deadlineMinutes === 'number' && options.deadlineMinutes > 0) deadlineMinutes = options.deadlineMinutes
+  if (options.showContext === false) showContext = false
+
+  on('session.start', async ($, e, next) => {
+    const started = await next(e)
+    await $.command.register({ name: 'deadline', description: 'resource-signals: show or set the deadline Claude plans around', argumentHint: '[45m | 2h | 17:30 | off]' })
+    const now = await $.clock.now()
+    const env = await $.env.get('CLAUDE_DEADLINE').catch(() => undefined)
+    const fromEnv = typeof env === 'string' && env.trim() !== '' ? parseDeadline(env, now) : undefined
+    if (typeof fromEnv === 'number') {
+      deadline = fromEnv
+      deadlineSource = 'CLAUDE_DEADLINE'
+    } else if (deadlineMinutes > 0) {
+      const usage = await $.session.usage().catch(() => undefined)
+      deadline = (usage?.startedAt ?? now) + deadlineMinutes * 60_000
+      deadlineSource = 'the deadlineMinutes setting'
+    }
+    return started
+  })
+
+  on('command.run', { command: 'deadline' }, async ($, e) => {
+    const now = await $.clock.now()
+    const arg = e.args.trim()
+    if (arg === '') return { text: describe(now) }
+    const at = parseDeadline(arg, now)
+    if (at === undefined) return { text: `resource-signals: couldn't read "${arg}". Try 45m, 2h, 1h30m, 17:30 or off.` }
+    deadline = at ?? undefined
+    deadlineSource = '/deadline'
+    lastAt.clear() // the next prompt or tool result carries the new deadline
+    return { text: describe(now) }
+  })
+
+  // With each task prompt: one line of facts.
+  on('prompt.submit', async ($, e, next) => {
+    if (!isEnabled || e.isMeta || e.command !== undefined || !TASK_ORIGINS.has(e.origin.kind)) return next(e)
+    const now = await $.clock.now()
+    lastAt.set('main', now)
+    return next({ ...e, context: [...(e.context ?? []), await line($, 'main', now)] })
+  }).catch(($, e, next) => next(e))
+
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined && !agentStart.has(e.agentId)) agentStart.set(e.agentId, await $.clock.now())
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId !== undefined) {
+      agentStart.delete(e.agentId)
+      lastAt.delete(e.agentId)
+    }
+    return next(e)
+  })
+
+  // During a long turn: the line again on a tool result, every few minutes. Subagents get it only
+  // when there is a deadline to plan around.
+  on('tool.call', async ($, e, next) => {
+    const ran = await next(e)
+    if (!isEnabled || ran.deny !== undefined) return ran
+    const loop = e.agentId ?? 'main'
+    if (loop !== 'main' && deadline === undefined) return ran
+    const now = await $.clock.now()
+    if (!isDue(lastAt.get(loop), now, everyMinutes, deadline)) return ran
+    lastAt.set(loop, now)
+    return { ...ran, context: [...(ran.context ?? []), await line($, loop, now)] }
+  }).catch(($, e, next) => next(e))
+}

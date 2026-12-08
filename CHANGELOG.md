@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.2.5 (2026-12-09)
+
+After Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/): structure written for older models (re-check rituals, review after every step, scripted reasoning, required delegation, hidden or undersized budgets, IMPORTANT/MUST boosters) often costs more than it returns on Opus 5.5. Write-up with every number: [claude/docs/unhobble.md](claude/docs/unhobble.md).
+
+- New skill `unhobble`: audits an agent setup (CLAUDE.md and AGENTS.md, hooks and plugins, subagent files, skills, briefs, headless run scripts) against nine patterns, with a keep list (facts, safety rules with their reasons, hard limits, tools that enforce a boundary), and writes a report and a proposed diff; each change is then measured with and without. It covers the hook and brief layer between `/doctor prompt-audit` and `/claude-api harness-audit`. Eval, 3 runs per arm: on a planted setup it scored 1.00 at $0.29 per run against 0.89 at $1.41 without (the bare model once missed a hidden timeout and once proposed deleting a force-push rule); on a "we moved to Opus 5.5" request 1.00 against 0.67; never fired on writing a new CLAUDE.md. `./setup` installs it for every agent.
+- New mod `resource-signals`: Claude sees the local time, how long the session or subagent has run, the context fill and, once set, the deadline and time left: one line with each prompt, then on a tool result every 10 minutes (more often near the deadline). `/deadline 45m`, `/deadline 17:30`, `CLAUDE_DEADLINE=45m claude -p ...`, or `deadlineMinutes`. It never enforces anything. Asked the local time, Claude answered 3 of 3 times with it and 0 of 3 without; live with `CLAUDE_DEADLINE=25m` it reported 25 minutes left, and "unknown" without. Cost on a small task: about $0.001 per run (2%). In the `ystack` bundle (0.2.5), not in `ystack-core`.
+- ystack's own defaults, audited with the skill and measured (3 runs per arm): `brief-linter` 1.00 against 0.50 at +16% cost; `verify` the same score at +3%; `assumptions-ledger`, on a new case where a subagent's id arrives as a string, the same score and no extra cost. `verify`, `keep-going`, `spec-sharpener`, `model-router` and `memory-recall` already follow the recommended patterns. Nothing changed by default; the remaining proposals (`night-shift`'s required delegation, `loop-breaker` warning before it stops a run, `assumptions-ledger` checking only assumptions that matter, and others) are listed with the eval to run first.
+- New eval case for `assumptions-ledger` (`string-id-from-url`).
+
 ## 0.2.4 (2026-12-07)
 
 - `vault` 0.2.3: a command that uses a key is refused when PATH has a relative entry (Windows' empty entries aside, which it skips), when the command names `vault-key` other than as `$(vault-key NAME)` (a function, alias or copied file that could take the helper's place), or when it changes PATH. Before, a relative PATH entry was skipped when the current folder was unknown.

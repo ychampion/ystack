@@ -1,0 +1,34 @@
+{
+  "name": "resource-signals",
+  "version": "0.1.0",
+  "description": "Shows Claude the clock, the time a run has left and how full the context is, so it can plan the work to fit: a short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Show the signals",
+      "description": "Add the time, the deadline and the context fill to what Claude reads.",
+      "default": true
+    },
+    "everyMinutes": {
+      "type": "number",
+      "title": "Minutes between signals",
+      "description": "How often, during a long turn, a tool result carries the line again. Near a deadline it comes more often.",
+      "default": 10
+    },
+    "deadlineMinutes": {
+      "type": "number",
+      "title": "Deadline (minutes from session start)",
+      "description": "0 for none. CLAUDE_DEADLINE in the environment and /deadline in a session take precedence.",
+      "default": 0
+    },
+    "showContext": {
+      "type": "boolean",
+      "title": "Show the context fill",
+      "description": "Add how many tokens of the context window the main conversation uses.",
+      "default": true
+    }
+  }
+}
