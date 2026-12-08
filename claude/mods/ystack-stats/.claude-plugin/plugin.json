@@ -1,6 +1,6 @@
 {
   "name": "ystack-stats",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "/ystack-stats shows what ystack saves you, from your own logs: your last days of API calls re-priced under ystack's rules, and real usage per active hour before and after you installed it. '/ystack-stats share' prints a paste-ready summary with numbers only.",
   "author": {
     "name": "ychampion"

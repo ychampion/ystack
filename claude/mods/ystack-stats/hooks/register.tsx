@@ -101,7 +101,7 @@ async function readFile($: EngineInterface, f: FileRef, old: Entry | undefined, 
   }
   if (!rd) return undefined
   // Logs only grow: carry on from the last whole line if the byte before it is still a newline.
-  if (old?.tail && old.offset > 0 && f.size > old.offset && fitsWindow(old, cut)) {
+  if (old?.v === 2 && old.tail && old.offset > 0 && f.size > old.offset && fitsWindow(old, cut)) {
     const e: Entry = { ...structuredClone(old), size: f.size, mtime: f.mtime }
     const seen = new Set(old.tail)
     const feeder = new LineFeeder(e, seen)
@@ -200,7 +200,7 @@ export async function count($: EngineInterface): Promise<Report | undefined> {
     await setProgress($, { total: files.length, note: '' })
     for (const [i, f] of files.entries()) {
       const prev = old[f.path]
-      if (prev?.v === 1 && prev.size === f.size && prev.mtime === f.mtime && fitsWindow(prev, cut)) {
+      if (prev?.v === 2 && prev.size === f.size && prev.mtime === f.mtime && fitsWindow(prev, cut)) {
         cache[f.path] = prev
       } else {
         if (f.size > 20 * 1024 * 1024) await setProgress($, { done: i, note: `reading a ${Math.round(f.size / 1048576)} MB log` })
@@ -222,7 +222,7 @@ export async function count($: EngineInterface): Promise<Report | undefined> {
     await saveCache($, cache)
     const r = buildReport(Object.values(cache), { days: DAYS, now, ...(install ? { install } : {}) })
     await update($, report, () => r)
-    await $.store.set('report', r).catch(() => undefined)
+    await $.store.set('report-2', r) // -2: counted with <synthetic> rows skipped.catch(() => undefined)
     await setProgress($, { phase: 'done', done: files.length, read: readCount, skipped, note: '' })
     return r
   } catch (err) {
@@ -244,7 +244,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'ystack-stats', description: "What ystack saves you, from your own logs (add 'share' for a paste-ready summary)" })
     if ((await $.store.get('firstLoad')) === undefined) await $.store.set('firstLoad', await $.clock.now())
-    const last = await $.store.get('report')
+    const last = await $.store.get('report-2')
     if (last && typeof last === 'object' && (await read($, report)) === null) await update($, report, () => last as Report)
     return next(e)
   })

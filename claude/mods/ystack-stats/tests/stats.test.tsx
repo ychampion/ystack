@@ -111,10 +111,10 @@ const tree = (extra: Record<string, File> = {}): Record<string, File> => ({
 const start = ($: $T) => $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
 /** Runs /ystack-stats and lets the count it starts finish; answers the report it saved. */
 async function count($: $T, h: Host): Promise<Report | undefined> {
-  h.store.delete('report')
+  h.store.delete('report-2')
   await $.command.run({ command: 'ystack-stats', args: '' } as never)
   await h.clock.settle()
-  return h.store.get('report') as Report | undefined
+  return h.store.get('report-2') as Report | undefined
 }
 
 test('the replay re-prices calls with a cold rewrite, a handoff and a compaction drop, and dedupes message ids', async ($, on) => {
@@ -250,6 +250,41 @@ test('before/after splits at the later of the install and the first ystack-setup
   h.files.delete(`${HOME}/.claude/settings.json.bak-ystack-2026-06-11-2`)
   const r2 = await count($, h)
   expect(r2?.beforeAfter).toMatchObject({ source: 'installed', installAt: NOW - 10 * DAY })
+})
+
+test('rows Claude Code writes itself (<synthetic>, all-zero usage) are not calls and do not inflate the replay', async () => {
+  const feed = (text: string) => {
+    const e = newEntry({ kind: 'main', session: 's', size: 0, mtime: 0 }, 0)
+    const f = new LineFeeder(e, new Set())
+    f.push(`${text}\n`)
+    f.end()
+    return e
+  }
+  const synth = (id: string, minsAgo: number) => line(id, minsAgo, {}, {})
+  const synthetic = (id: string, minsAgo: number) => {
+    const r = JSON.parse(synth(id, minsAgo))
+    r.message.model = '<synthetic>'
+    return JSON.stringify(r)
+  }
+  const rows = MAIN.split('\n')
+  const mixed = [rows[0], synthetic('x1', 55), rows[1], rows[2], synth('x2', 48), rows[3], rows[4], synthetic('x3', 42), rows[5], rows[6]].join('\n')
+  const plain = feed(MAIN)
+  const withSynthetic = feed(mixed)
+  expect(withSynthetic.n).toBe(plain.n)
+  expect(withSynthetic.real).toBe(MAIN_LOGGED)
+  expect(withSynthetic.replay.total).toBe(MAIN_SIM)
+  expect(withSynthetic.replay.events).toBe(plain.replay.events)
+})
+
+test('a call the rules do not change is priced as logged, a cold one that read its cached prefix included', async () => {
+  for (const kind of ['main', 'sub'] as const) {
+    const e = newEntry({ kind, session: 's', size: 0, mtime: 0 }, 0)
+    const f = new LineFeeder(e, new Set())
+    f.push(`${[line('c1', 30, { fresh: 3, write: 60_000, read: 40_000, out: 500 }), line('c2', 20, { fresh: 2, write: 5_000, w1h: 5_000, read: 100_000, out: 800 })].join('\n')}\n`)
+    f.end()
+    expect(e.replay.events).toBe(0)
+    expect(e.replay.total).toBe(e.real)
+  }
 })
 
 test('a log line over 2 MB is skipped unparsed and quickly, and offsets stay right', async () => {

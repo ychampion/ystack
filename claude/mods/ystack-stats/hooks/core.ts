@@ -28,7 +28,7 @@ export const RULES: Params = { handoffAt: 250_000, afterHandoff: 35_000, checkpo
 export type Replay = { sim: number | null; prev: number | null; total: number; events: number }
 
 export type Entry = {
-  v: 1
+  v: 2
   kind: 'main' | 'sub'
   /** The main session this file belongs to (a subagent's parent). */
   session: string
@@ -63,7 +63,7 @@ export type Entry = {
 
 export function newEntry(meta: { kind: 'main' | 'sub'; session: string; agentType?: string; size: number; mtime: number }, cut: number): Entry {
   return {
-    v: 1,
+    v: 2,
     ...meta,
     folder: '',
     cut,
@@ -95,7 +95,7 @@ type Usage = {
   output_tokens?: number
   cache_creation?: { ephemeral_1h_input_tokens?: number }
 }
-type Line = { message?: { id?: string; usage?: Usage }; timestamp?: string; isSidechain?: boolean; cwd?: string }
+type Line = { message?: { id?: string; model?: string; usage?: Usage }; timestamp?: string; isSidechain?: boolean; cwd?: string }
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
 const lastPart = (p: string) => p.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '')
@@ -112,6 +112,9 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
   const m = r?.message
   const u = m?.usage
   if (!u || typeof r.timestamp !== 'string' || (e.kind === 'main' && r.isSidechain)) return
+  // Claude Code writes rows of its own (an interrupt, an API error) with model <synthetic> and all-zero usage. No
+  // call was made: counted, their zero context would make the next real call look like it grew by its whole context.
+  if (m.model === '<synthetic>' || num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens) === 0) return
   if (typeof m?.id === 'string') {
     if (seen.has(m.id)) return
     seen.add(m.id)
@@ -149,12 +152,14 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
 }
 
 /**
- * One call re-priced under the rules. The simulated context grows by each call's real growth (a real compaction's
- * drop is ignored); past `at` it falls to `after`, a main session paying for its checkpoint turn. A call that
- * rewrote (nearly) its whole context had a cold cache, so it rewrites the simulated context instead.
+ * One call re-priced under the rules. The simulated context grows by each call's real growth and never exceeds the
+ * real context, so a real compaction or /clear is followed rather than paid for twice; past `at` it falls to `after`, a main session paying for its checkpoint turn. A call that
+ * rewrote most of its context had a cold cache: it still reads its cached prefix and writes the rest of the simulated
+ * context. A warm call writes its new tokens and reads the rest. Where the simulated context equals the real one, a call
+ * is priced exactly as logged.
  */
 export function step(s: Replay, c: { ctx: number; fresh: number; write: number; out: number; mu: number }, at: number, after: number, handoff: boolean, p: Params = RULES): void {
-  s.sim = s.sim === null ? c.ctx : s.sim + Math.max(0, c.ctx - (s.prev ?? c.ctx))
+  s.sim = s.sim === null ? c.ctx : Math.min(c.ctx, s.sim + Math.max(0, c.ctx - (s.prev ?? c.ctx)))
   s.prev = c.ctx
   if (s.sim >= at) {
     s.events++
@@ -162,11 +167,10 @@ export function step(s: Replay, c: { ctx: number; fresh: number; write: number; 
     s.sim = after
   }
   const isCold = c.write > 0.5 * c.ctx && c.ctx > 20_000
-  if (isCold) s.total += c.fresh + c.mu * s.sim + 5 * c.out
-  else {
-    const fresh = Math.min(c.write, s.sim)
-    s.total += c.fresh + c.mu * fresh + 0.1 * Math.max(0, s.sim - fresh) + 5 * c.out
-  }
+  const cached = Math.max(0, s.sim - c.fresh)
+  const read = Math.max(0, c.ctx - c.fresh - c.write)
+  const written = isCold ? cached - Math.min(read, cached) : Math.min(c.write, cached)
+  s.total += c.fresh + c.mu * written + 0.1 * (cached - written) + 5 * c.out
 }
 
 /** UTF-8 byte length of a string, to keep a file offset in bytes. */
