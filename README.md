@@ -30,7 +30,7 @@ claude plugin install ystack-core --marketplace ychampion/ystack
 /plugin install ystack --marketplace ychampion/ystack
 ```
 
-This installs all 37 mods plus the `self-learning` plugin. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
+This installs all 38 mods plus the `self-learning` plugin. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 
