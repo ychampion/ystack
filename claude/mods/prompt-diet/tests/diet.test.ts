@@ -2,12 +2,17 @@ import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import {
+  AGENT_NOTE,
   COMPACT_NOTE,
   type Usage,
+  collapseDeferred,
+  compactInstructions,
   compactListing,
   findSkills,
+  firstSentence,
   freezePlan,
   isProtectedAttachment,
+  parseInstructions,
   parseListing,
   shouldAutoDefer,
 } from '../hooks/diet.ts'
@@ -76,11 +81,12 @@ test('reminders that make things reachable are never dropped', async () => {
 })
 
 // An in-memory $.store, session id and clock beneath the plugin, standing for the engine.
-function engine(on: On, seed: Record<string, unknown> = {}) {
+function engine(on: On, seed: Record<string, unknown> = {}, surfaces: string[] = ['terminal']) {
   const store = new Map<string, unknown>(Object.entries(seed))
   const invalidated: string[] = []
   on('session.id', () => ({ value: 'now' }))
   on('clock.now', () => ({ value: 100 }))
+  on('session.surfaces', () => ({ value: surfaces as never }))
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => {
     store.set(e.key, JSON.parse(JSON.stringify(e.value)))
@@ -141,7 +147,7 @@ test('/diet defer, refusal for core tools, and /diet restore', async ($, on) => 
   expect(invalidated).toContain('tool.describe')
   const again = await $.tool.describe({ tool: 'mcp__s__big', description: 'A big tool.', provider: MCP } as Parameters<typeof $.tool.describe>[0])
   expect(again.isDeferred).toBe(true)
-  expect((await $.command.run({ command: 'diet', args: 'restore' } as Cmd)).text).toContain('back as Claude Code built it')
+  expect((await $.command.run({ command: 'diet', args: 'restore' } as Cmd)).text).toContain('Automatic changes are off')
   const after = await $.tool.describe({ tool: 'mcp__s__big', description: 'A big tool.', provider: MCP } as Parameters<typeof $.tool.describe>[0])
   expect(after.isDeferred).toBeUndefined()
 })
@@ -182,4 +188,189 @@ test('/diet measures what was sent and /diet drop leaves a reminder out', async 
   expect((await $.command.run({ command: 'diet', args: 'drop todo_reminder' } as Cmd)).text).toContain('left out for the rest of this session')
   const r = await $.prompt.attachment({ type: 'todo_reminder', text: 'y'.repeat(400), origin: { kind: 'engine' } } as Att)
   expect(r.text).toBeNull()
+})
+
+const AGENTS = [
+  'Available agent types for the Agent tool:',
+  '- Explore: Read-only search agent for broad searches. (Tools: Read, Grep)',
+  '- opus-medium: Default builder for delegated work. (Tools: *)',
+  '- rails-reviewer: Reviews Rails code. Rails projects only. (Tools: *)',
+  '',
+  'When you launch multiple agents for independent work, send them in a single message.',
+].join('\n')
+
+test('headless runs and interactive sessions keep separate histories; old records are told apart by StructuredOutput', async () => {
+  const history = [
+    { id: 'i1', at: 1, tools: { mcp__openbase__navigate: 1 }, skills: {}, isInteractive: true },
+    { id: 'h1', at: 2, tools: { Read: 1, StructuredOutput: 1 }, skills: {} },
+    { id: 'h2', at: 3, tools: { Grep: 1 }, skills: {}, isInteractive: false },
+    { id: 'i2', at: 4, tools: { Bash: 1 }, skills: {}, agents: { 'opus-medium': 1 } },
+  ] as (Usage & { id: string })[]
+  const live = freezePlan(history, 'now', 20, 10, true)
+  expect(live.historyCount).toBe(2)
+  expect(live.recentTools).toEqual(['Bash', 'mcp__openbase__navigate'])
+  expect(live.recentAgents).toEqual(['opus-medium'])
+  expect(live.agentHistoryCount).toBe(1)
+  const headless = freezePlan(history, 'now', 20, 10, false)
+  expect(headless.historyCount).toBe(2)
+  expect(headless.recentTools).toEqual(['Grep', 'Read', 'StructuredOutput'])
+})
+
+test('the agent listing keeps its closing note and full text for recent types', async () => {
+  const out = compactListing(AGENTS, new Set(['opus-medium']), AGENT_NOTE, true)
+  expect(out).toContain('- opus-medium: Default builder for delegated work. (Tools: *)')
+  expect(out).toContain('- Explore\n')
+  expect(out).not.toContain('Rails projects only')
+  expect(out).toContain('When you launch multiple agents for independent work, send them in a single message.')
+  expect(out).toContain(AGENT_NOTE)
+  expect(compactListing(AGENTS, new Set(['Explore', 'opus-medium', 'rails-reviewer']), AGENT_NOTE, true)).toBe(AGENTS)
+})
+
+test('a large server’s deferred tools are named once; used ones and small servers stay listed', async () => {
+  const big = Array.from({ length: 12 }, (_, i) => `mcp__rea__tool_${i}`)
+  const text = ['The following deferred tools are now available via ToolSearch:', ...big, 'mcp__vault__vault_list', 'Read', 'mcp___hypothesi_tauri-mcp-server__x'].join('\n')
+  const out = collapseDeferred(text, new Set(['mcp__rea__tool_3']))
+  expect(out).toContain('The following deferred tools are now available via ToolSearch:')
+  expect(out).toContain('mcp__rea__tool_3\n')
+  expect(out).toContain('mcp__rea__* (11 more tools of this server')
+  expect(out).not.toContain('mcp__rea__tool_4')
+  expect(out).toContain('mcp__vault__vault_list')
+  expect(out).toContain('mcp___hypothesi_tauri-mcp-server__x')
+  expect(out).toContain('Read')
+  const small = ['header:', 'mcp__a__x', 'mcp__a__y'].join('\n')
+  expect(collapseDeferred(small, new Set())).toBe(small)
+})
+
+const LONG = 'Use the tools in this order. '.repeat(20)
+const INSTRUCTIONS = [
+  '# MCP Server Instructions',
+  '',
+  'The following MCP servers have provided instructions:',
+  '',
+  '## claude.ai Microsoft Learn',
+  '# Microsoft Learn MCP Server',
+  '',
+  'This server gives structured access to docs. More here.',
+  '## Tools',
+  LONG,
+  '',
+  '## openbase',
+  'OpenBase drives a real Chrome. ' + LONG,
+  '',
+  '## producthunt',
+  'Product Hunt is where new tech products launch: apps,',
+  'tools and MCP servers. ' + LONG,
+  '',
+  '## vault',
+  'Short note.',
+].join('\n')
+
+test('MCP instructions: only known server headings split; unused long ones are cut to a sentence', async () => {
+  const known = new Set(['claude_ai_Microsoft_Learn', 'openbase', 'producthunt', 'vault'])
+  const { blocks } = parseInstructions(INSTRUCTIONS, known)
+  expect(blocks.map(b => b.name)).toEqual(['claude.ai Microsoft Learn', 'openbase', 'producthunt', 'vault'])
+  expect(firstSentence(blocks[2]?.body ?? '')).toBe('Product Hunt is where new tech products launch: apps, tools and MCP servers.')
+  expect(blocks[0]?.body).toContain('## Tools')
+  expect(firstSentence(blocks[0]?.body ?? '')).toBe('This server gives structured access to docs.')
+  const out = compactInstructions(INSTRUCTIONS, known, new Set(['openbase']))
+  expect(out).toContain('## Tools') // a block holding a heading may hold an unknown server: kept whole
+  expect(out).toContain('## producthunt\nProduct Hunt is where new tech products launch: apps, tools and MCP servers. (Unused lately, so shortened:')
+  expect(out).toContain('OpenBase drives a real Chrome. Use the tools')
+  expect(out).toContain('## vault\nShort note.')
+  expect(out.startsWith('# MCP Server Instructions')).toBe(true)
+  expect(compactInstructions(INSTRUCTIONS, new Set(), new Set())).toBe(INSTRUCTIONS)
+})
+
+test('agent types are counted, general-purpose when none is named', async ($, on) => {
+  const { store } = engine(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.tool.call({ tool: 'Agent', description: 'd', prompt: 'p', subagent_type: 'opus-medium' } as unknown as Parameters<typeof $.tool.call>[0])
+  await $.tool.call({ tool: 'Agent', description: 'd', prompt: 'p' } as unknown as Parameters<typeof $.tool.call>[0])
+  const u = store.get('usage:now') as Usage
+  expect(u.agents).toEqual({ 'opus-medium': 1, 'general-purpose': 1 })
+  expect(u.isInteractive).toBe(true)
+})
+
+test('compactListings: agents and server instructions wait for history; find_skill reads them back', { options: { unusedSessions: 2 } }, async ($, on) => {
+  const seed = (n: number) =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`usage:s${i}`, { at: i + 1, tools: { mcp__openbase__navigate: 1 }, skills: {}, agents: { 'opus-medium': 1 }, isInteractive: true }]))
+  engine(on, seed(2))
+  on('command.register', () => ({ value: { command: 'diet' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__prompt-diet__find_skill' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  on('tool.call', () => ({ result: 'unanswered' }))
+  type Att = Parameters<typeof $.prompt.attachment>[0]
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const deferred = ['Deferred tools:', 'mcp__claude_ai_Microsoft_Learn__search', 'mcp__openbase__navigate', 'mcp__producthunt__search', 'mcp__vault__vault_list'].join('\n')
+  await $.prompt.attachment({ type: 'deferred_tools_delta', text: deferred, origin: { kind: 'engine' } } as Att)
+  const agents = await $.prompt.attachment({ type: 'agent_listing_delta', text: AGENTS, origin: { kind: 'engine' } } as Att)
+  expect(agents.text).toContain('- opus-medium: Default builder')
+  expect(agents.text).not.toContain('Rails projects only')
+  const ins = await $.prompt.attachment({ type: 'mcp_instructions_delta', text: INSTRUCTIONS, origin: { kind: 'engine' } } as Att)
+  expect(ins.text).toContain('Unused lately, so shortened')
+  expect(ins.text).toContain('OpenBase drives a real Chrome. Use the tools')
+  const found = String((await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'rails' } as unknown as Parameters<typeof $.tool.call>[0])).result)
+  expect(found).toContain('agent rails-reviewer: Reviews Rails code.')
+  const server = String((await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'microsoft learn' } as unknown as Parameters<typeof $.tool.call>[0])).result)
+  expect(server).toContain('## Tools')
+})
+
+test('compactListings leaves agents and instructions alone without enough history', { options: { unusedSessions: 5 } }, async ($, on) => {
+  engine(on)
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  type Att = Parameters<typeof $.prompt.attachment>[0]
+  const agents = await $.prompt.attachment({ type: 'agent_listing_delta', text: AGENTS, origin: { kind: 'engine' } } as Att)
+  expect(agents.text).toBe(AGENTS)
+})
+
+test('a run with no surfaces (claude -p, SDK, workflow agent) is headless: it records and reads the headless history', { options: { unusedSessions: 1 } }, async ($, on) => {
+  const { store } = engine(on, { 'usage:i': { at: 1, tools: { mcp__s__used: 1 }, skills: {}, isInteractive: true } }, [])
+  on('tool.describe', (_, e) => ({ description: e.description }))
+  on('tool.call', () => ({ result: {} }))
+  const r = await $.tool.describe({ tool: 'mcp__s__used', description: 'Used in an interactive session only.', provider: MCP } as Parameters<typeof $.tool.describe>[0])
+  expect(r.isDeferred).toBeUndefined() // no headless history yet
+  await $.tool.call({ tool: 'Read', file_path: '/x' } as unknown as Parameters<typeof $.tool.call>[0])
+  expect((store.get('usage:now') as Usage).isInteractive).toBe(false)
+})
+
+test('the agent listing waits for sessions that recorded agent types, not just any history', { options: { unusedSessions: 2 } }, async ($, on) => {
+  engine(on, { 'usage:a': { at: 1, tools: { Agent: 1 }, skills: {}, isInteractive: true }, 'usage:b': { at: 2, tools: { Read: 1 }, skills: {}, isInteractive: true } })
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  const r = await $.prompt.attachment({ type: 'agent_listing_delta', text: AGENTS, origin: { kind: 'engine' } } as Parameters<typeof $.prompt.attachment>[0])
+  expect(r.text).toBe(AGENTS)
+})
+
+test('a list of removed deferred tools is never collapsed', async () => {
+  const gone = Array.from({ length: 12 }, (_, i) => `mcp__rea__tool_${i}`)
+  const text = ['The following deferred tools are no longer available. ToolSearch will return no match for them:', ...gone].join('\n')
+  expect(collapseDeferred(text, new Set())).toBe(text)
+  const mixed = ['The following deferred tools are now available via ToolSearch:', ...gone, '', 'The following deferred tools are no longer available:', ...gone].join('\n')
+  const out = collapseDeferred(mixed, new Set())
+  expect(out.split('mcp__rea__*').length - 1).toBe(1)
+  expect(out).toContain('no longer available:\nmcp__rea__tool_0')
+})
+
+test('the last server block keeps a closing notice: it is never cut', async () => {
+  const text = ['# MCP Server Instructions', '', '## rea', LONG, '', 'The following MCP servers have disconnected: x.'].join('\n')
+  expect(compactInstructions(text, new Set(['rea']), new Set())).toBe(text)
+})
+
+test('find_skill keeps full text when a listing comes back shortened (invalidate, resume)', { options: { unusedSessions: 1 } }, async ($, on) => {
+  engine(on, { 'usage:a': { at: 1, tools: {}, skills: {}, agents: {}, isInteractive: true } })
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  on('tool.call', () => ({ result: 'unanswered' }))
+  type Att = Parameters<typeof $.prompt.attachment>[0]
+  const first = await $.prompt.attachment({ type: 'agent_listing_delta', text: AGENTS, origin: { kind: 'engine' } } as Att)
+  expect(first.text).not.toContain('Rails projects only')
+  await $.prompt.attachment({ type: 'agent_listing_delta', text: first.text ?? '', origin: { kind: 'engine' } } as Att)
+  const found = String((await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'rails' } as unknown as Parameters<typeof $.tool.call>[0])).result)
+  expect(found).toContain('agent rails-reviewer: Reviews Rails code.')
+})
+
+test('find_skill answers from the stored catalog after a reload', async ($, on) => {
+  engine(on, { 'catalog:now': [{ id: 'rails-reviewer', label: 'rails-reviewer', description: 'Reviews Rails code.', kind: 'agent' }] })
+  on('tool.call', () => ({ result: 'unanswered' }))
+  const found = String((await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'rails' } as unknown as Parameters<typeof $.tool.call>[0])).result)
+  expect(found).toContain('agent rails-reviewer: Reviews Rails code.')
 })

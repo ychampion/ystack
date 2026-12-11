@@ -3,22 +3,31 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { DietView } from '../types'
 import {
+  AGENT_NOTE,
   CORE_TOOLS,
   FIND_SKILL,
   type Plan,
   type Row,
   type SkillEntry,
   type Usage,
+  collapseDeferred,
+  compactInstructions,
   compactListing,
   estimateTokens,
   findSkills,
   formatFound,
   freezePlan,
+  hasHistory,
+  isInteractiveUsage,
   isProtectedAttachment,
   k,
+  mergeCatalog,
   labelOf,
+  parseInstructions,
   parseListing,
   rank,
+  serverKey,
+  serverOf,
   shouldAutoDefer,
 } from './diet.ts'
 
@@ -35,13 +44,40 @@ const view = atom(
 let autoDefer = false
 let unusedSessions = 20
 let compactSkills = false
+let compactListings = false
 
 // What each request carries, as the hooks saw it (refilled after a reload: the engine asks again).
 const rows = new Map<string, Row>()
 const tools = new Map<string, { providerPlugin: string; isDeferred: boolean; chars: number }>()
-let catalog: SkillEntry[] = []
+// Every skill, agent type and server find_skill can answer for, with the full text as the engine first sent it.
+// Kept in $.store per session too: a resume or reload re-sends the shortened text, or sends it without asking.
+const catalog = new Map<string, SkillEntry>()
+let catalogP: Promise<void> | undefined
+const catalogKey = async ($: EngineInterface) => `catalog:${await $.session.id()}`
+async function loadCatalog($: EngineInterface) {
+  catalogP ??= (async () => {
+    const stored = (await $.store.get(await catalogKey($))) as SkillEntry[] | undefined
+    if (Array.isArray(stored)) mergeCatalog(catalog, stored)
+  })().catch(() => undefined)
+  return catalogP
+}
+async function remember($: EngineInterface, entries: readonly SkillEntry[]) {
+  await loadCatalog($)
+  if (mergeCatalog(catalog, entries)) await $.store.set(await catalogKey($), [...catalog.values()])
+}
+// MCP servers this session knows of, as tool names spell them: tells a server's heading from one inside its instructions.
+const knownServers = new Set<string>()
 
 const put = (r: Row) => rows.set(`${r.kind}:${r.name}`, r)
+
+// Whether a person is at this session: surfaces are empty in a -p run, the SDK and workflow agents. Read here,
+// not from session.start, because a tool.describe can freeze the plan before session.start runs. Only a yes is
+// kept: a client that attaches later turns a no into a yes for the usage record.
+let isInteractiveKnown = false
+async function isInteractiveSession($: EngineInterface): Promise<boolean> {
+  if (!isInteractiveKnown) isInteractiveKnown = (await $.session.surfaces()).length > 0
+  return isInteractiveKnown
+}
 
 // The session's frozen plan and its own usage, kept in $.store so a reload answers exactly as before.
 let planP: Promise<Plan> | undefined
@@ -51,7 +87,7 @@ async function loadPlan($: EngineInterface): Promise<Plan> {
   const sid = await $.session.id()
   const key = `plan:${sid}`
   const stored = (await $.store.get(key)) as Plan | undefined
-  if (stored && Array.isArray(stored.recentTools)) return stored
+  if (stored && Array.isArray(stored.recentTools)) return { ...stored, recentAgents: stored.recentAgents ?? [], agentHistoryCount: stored.agentHistoryCount ?? 0, isInteractive: stored.isInteractive ?? true }
   const keys = await $.store.keys()
   const history: (Usage & { id: string })[] = []
   for (const kk of keys) {
@@ -59,13 +95,16 @@ async function loadPlan($: EngineInterface): Promise<Plan> {
     const u = (await $.store.get(kk)) as Usage | undefined
     if (u && typeof u.at === 'number') history.push({ ...u, id: kk.slice(6) })
   }
-  const plan = freezePlan(history, sid, unusedSessions, await $.clock.now())
+  const plan = freezePlan(history, sid, unusedSessions, await $.clock.now(), await isInteractiveSession($))
   await $.store.set(key, plan)
-  // Keep the store small: the newest sessions' usage and plans only.
-  const old = history.sort((a, b) => b.at - a.at).slice(KEEP_SESSIONS)
+  // Keep the store small: the newest sessions' usage and plans only, of each kind, so a burst of headless runs
+  // never pushes out the interactive history.
+  const sorted = history.sort((a, b) => b.at - a.at)
+  const old = [...sorted.filter(h => isInteractiveUsage(h)).slice(KEEP_SESSIONS), ...sorted.filter(h => !isInteractiveUsage(h)).slice(KEEP_SESSIONS)]
   for (const h of old) {
     await $.store.delete(`usage:${h.id}`)
     await $.store.delete(`plan:${h.id}`)
+    await $.store.delete(`catalog:${h.id}`)
   }
   return plan
 }
@@ -83,14 +122,15 @@ async function savePlan($: EngineInterface, next: Plan) {
 async function loadUsage($: EngineInterface): Promise<{ key: string; u: Usage }> {
   const key = `usage:${await $.session.id()}`
   const u = (await $.store.get(key)) as Usage | undefined
-  return { key, u: u && typeof u.at === 'number' ? u : { at: await $.clock.now(), tools: {}, skills: {} } }
+  return { key, u: u && typeof u.at === 'number' ? u : { at: await $.clock.now(), tools: {}, skills: {}, agents: {}, isInteractive: await isInteractiveSession($) } }
 }
 
-async function noteUse($: EngineInterface, tool: string, skill: string | undefined) {
+async function noteUse($: EngineInterface, tool: string, skill: string | undefined, agent: string | undefined) {
   if (!usageP) usageP = loadUsage($).catch(err => ((usageP = undefined), Promise.reject(err)))
   const { key, u } = await usageP
   u.tools[tool] = (u.tools[tool] ?? 0) + 1
   if (skill) u.skills[skill] = (u.skills[skill] ?? 0) + 1
+  if (agent) u.agents = { ...u.agents, [agent]: (u.agents?.[agent] ?? 0) + 1 }
   await $.store.set(key, u)
 }
 
@@ -116,13 +156,20 @@ async function buildView($: EngineInterface): Promise<DietView> {
   if (p.defer.length) changes.push(`Loaded on demand by you: ${p.defer.join(', ')}`)
   if (p.drop.length) changes.push(`Reminders left out: ${p.drop.join(', ')}`)
   if (p.isRestored) changes.push('Restored: automatic changes are off for this session.')
-  if (autoDefer && !p.isRestored)
-    changes.push(
-      p.historyCount < unusedSessions
-        ? `Auto-defer waits for ${unusedSessions} sessions of history (has ${p.historyCount}).`
-        : 'Auto-defer is on for plugin and MCP tools unused lately.',
-    )
+  const kind = p.isInteractive ? 'interactive' : 'headless'
+  if ((autoDefer || compactListings) && !p.isRestored && p.historyCount < unusedSessions)
+    changes.push(`Auto-defer and the agent and MCP-instruction shortening wait for ${unusedSessions} ${kind} sessions of history (has ${p.historyCount}).`)
+  else if (autoDefer && !p.isRestored) changes.push(`Auto-defer is on for plugin and MCP tools unused in the last ${p.historyCount} ${kind} sessions.`)
   if (compactSkills && !p.isRestored) changes.push(`Skill listing compacted: full text kept for ${p.recentSkills.length} recently used skills; the rest by name (find_skill reads them).`)
+  if (compactListings && !p.isRestored) changes.push('Deferred tools of large MCP servers are named once per server.')
+  if (compactListings && hasHistory(p, unusedSessions)) {
+    changes.push('Long instructions of MCP servers unused lately are cut to their first sentence.')
+    changes.push(
+      p.agentHistoryCount >= unusedSessions
+        ? `Agent listing compacted: full text kept for ${p.recentAgents.length} recently used agent types.`
+        : `Agent listing compaction waits for ${unusedSessions} sessions that recorded agent types (has ${p.agentHistoryCount}).`,
+    )
+  }
   const unused =
     p.historyCount > 0
       ? [...tools.entries()]
@@ -168,12 +215,12 @@ async function runDiet($: EngineInterface, args: string): Promise<string> {
   }
 
   if (verb === 'restore') {
-    const hadAuto = (autoDefer || compactSkills) && !p.isRestored
+    const hadAuto = (autoDefer || compactSkills || compactListings) && !p.isRestored
     if (!hadAuto && p.defer.length === 0 && p.drop.length === 0) return 'Nothing to restore: this session sends everything as Claude Code built it.'
     await savePlan($, { ...p, defer: [], drop: [], isRestored: true })
     $.ui.invalidate('tool.describe')
     $.ui.invalidate('prompt.attachment')
-    return `Everything is back as Claude Code built it, for this session. ${CACHE_NOTE}`
+    return `Automatic changes are off for the rest of this session: tools load as Claude Code sets them and new listings come unshortened. Listings already sent keep their shortened text; find_skill still returns every full description. ${CACHE_NOTE}`
   }
 
   if (verb !== '') return 'Use /diet to see what each turn sends, /diet defer <tool>, /diet drop <reminder type>, or /diet restore.'
@@ -183,6 +230,7 @@ async function runDiet($: EngineInterface, args: string): Promise<string> {
 export const register: Register = (on, options) => {
   autoDefer = options.autoDefer !== false
   compactSkills = options.compactSkills !== false
+  compactListings = options.compactListings !== false
   unusedSessions = typeof options.unusedSessions === 'number' && options.unusedSessions >= 1 ? Math.floor(options.unusedSessions) : 20
 
   on('session.start', async ($, e, next) => {
@@ -191,11 +239,11 @@ export const register: Register = (on, options) => {
       description: 'What each turn sends to Claude, largest first; `defer <tool>`, `drop <reminder>`, `restore`',
       argumentHint: '[defer <tool> | drop <reminder> | restore]',
     })
-    if (compactSkills) {
+    if (compactSkills || compactListings) {
       await $.tool.register({
         name: 'find_skill',
         description:
-          'Find a skill by what it does. Returns matching skill names with their full descriptions, for skills the listing shows by name only. Then call the Skill tool with the name.',
+          'Find a skill, agent type or MCP server by what it does or by name. Returns full descriptions (a server: its full instructions) for entries the listings show by name or shortened. Then call the Skill tool, the Agent tool with that type, or the server’s tools.',
         inputSchema: {
           type: 'object',
           properties: { query: { type: 'string', description: 'A few words about the task, or a skill name' } },
@@ -225,17 +273,33 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($, e, next) => next(e))
 
+  // Server names, for telling a server's heading in its instructions from one inside them. Observed only.
+  on('mcp.connect', async ($, e, next) => {
+    knownServers.add(serverKey(e.server))
+    return next(e)
+  })
+
   on('prompt.attachment', async ($, e, next) => {
     const r = await next(e)
     const text = r.text ?? ''
     if (e.type === 'skill_listing' && text) {
-      catalog = parseListing(text).entries
-      for (const s of catalog) put({ kind: 'skill', name: s.id, chars: s.label.length + s.description.length + 4, count: 1 })
+      const skills = parseListing(text).entries
+      for (const s of skills) put({ kind: 'skill', name: s.id, chars: s.label.length + s.description.length + 4, count: 1 })
+      await remember($, skills)
     }
+    if (e.type === 'agent_listing_delta' && text) await remember($, parseListing(text, true).entries.map(a => ({ ...a, kind: 'agent' as const })))
+    if (e.type === 'deferred_tools_delta' && text) for (const m of text.matchAll(/^mcp__(.+?)__\S/gm)) if (m[1]) knownServers.add(m[1])
+    if (e.type === 'mcp_instructions_delta' && text)
+      await remember($, parseInstructions(text, knownServers).blocks.map(b => ({ id: b.name, label: b.name, description: b.body, kind: 'MCP server' as const })))
     const p = await plan($)
     let out: string | null = r.text
+    const lately = hasHistory(p, unusedSessions)
     if (p.drop.includes(e.type) && !isProtectedAttachment(e.type)) out = null
     else if (e.type === 'skill_listing' && compactSkills && !p.isRestored && text) out = compactListing(text, new Set(p.recentSkills))
+    else if (e.type === 'deferred_tools_delta' && compactListings && !p.isRestored && text) out = collapseDeferred(text, new Set(p.recentTools))
+    else if (e.type === 'agent_listing_delta' && compactListings && lately && p.agentHistoryCount >= unusedSessions && text) out = compactListing(text, new Set(p.recentAgents), AGENT_NOTE, true)
+    else if (e.type === 'mcp_instructions_delta' && compactListings && lately && text)
+      out = compactInstructions(text, knownServers, new Set(p.recentTools.map(serverOf).filter((s): s is string => s !== undefined)))
     if (e.agentId === undefined) {
       const key = `reminder:${e.type}`
       const prev = rows.get(key)
@@ -249,6 +313,8 @@ export const register: Register = (on, options) => {
     const wasDeferred = r.isDeferred === true || (r.isDeferred === undefined && e.isDeferred === true)
     const isDeferred = wasDeferred || (await isDeferredByPlan($, e.tool, e.provider.plugin, wasDeferred))
     tools.set(e.tool, { providerPlugin: e.provider.plugin, isDeferred, chars: r.description.length })
+    const server = serverOf(e.tool)
+    if (server) knownServers.add(server)
     put({ kind: 'tool', name: e.tool, chars: isDeferred ? 0 : r.description.length, count: 1 })
     return isDeferred && !wasDeferred ? { ...r, isDeferred: true } : r
   }).catch(($, e, next) => next(e))
@@ -256,7 +322,13 @@ export const register: Register = (on, options) => {
   // Usage: every tool call, and the skill a Skill call names, counted per session.
   on('tool.call', async ($, e, next) => {
     try {
-      await noteUse($, e.tool, e.tool === 'Skill' ? String((e as { skill?: unknown }).skill ?? '') || undefined : undefined)
+      const args = e as { skill?: unknown; subagent_type?: unknown }
+      await noteUse(
+        $,
+        e.tool,
+        e.tool === 'Skill' ? String(args.skill ?? '') || undefined : undefined,
+        e.tool === 'Agent' ? String(args.subagent_type ?? '') || 'general-purpose' : undefined,
+      )
     } catch {
       // counting never blocks a tool
     }
@@ -265,8 +337,10 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: /^mcp__prompt-diet__find_skill$/ }, async ($, e) => {
     const query = String((e as { query?: unknown }).query ?? '').trim()
-    if (catalog.length === 0) return { result: 'The skill listing has not been seen yet in this session. Call the Skill tool with the skill name.' }
-    return { result: formatFound(findSkills(catalog, query), query) }
+    await loadCatalog($)
+    const all = [...catalog.values()]
+    if (all.length === 0) return { result: 'The skill listing has not been seen yet in this session. Call the Skill tool with the skill name.' }
+    return { result: formatFound(findSkills(all, query), query) }
   })
 
   on('command.run', { command: 'diet' }, async ($, e) => {
