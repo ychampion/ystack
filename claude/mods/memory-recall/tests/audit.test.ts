@@ -5,7 +5,7 @@ import { auditMemory, formatAudit, namedPaths } from '../hooks/audit.ts'
 const n = (file: string, name: string, description: string, body = '') => ({ file, text: `---\nname: ${name}\ndescription: ${description}\nmetadata:\n  type: project\n---\n${body}\n` })
 
 const NOTES = [
-  n('build_script.md', 'build-script', 'The build runs from one script at the repository root', 'Run C:/work/app/build.sh, see [[release-checklist]] and [[missing-note]].'),
+  n('build_script.md', 'build-script', 'The build runs from one script at the repository root', 'Run /opt/app/build.sh, see [[release-checklist]] and [[missing-note]].'),
   n('release_checklist.md', 'release-checklist', 'Before tagging a release run the changelog script and bump every plugin version', 'Paths: /home/me/app/CHANGELOG.md and C:/Users/<name>/app.'),
   n('release_steps.md', 'release-steps', 'Before tagging a release, run the changelog script and bump every plugin version number'),
   n('Build-Script.md', 'Build Script', 'Something else entirely about lunch menus and weekly schedules'),
@@ -17,8 +17,8 @@ const INDEX = [
 ].join('\n')
 
 test('namedPaths finds absolute paths and skips placeholders and URLs', () => {
-  expect(namedPaths('Run C:/work/app/build.sh. Then ~/tools/x and /home/me/f.txt, see https://example.com/home/x.')).toEqual([
-    'C:/work/app/build.sh',
+  expect(namedPaths('Run /opt/app/build.sh. Then ~/tools/x and /home/me/f.txt, see https://example.com/home/x.')).toEqual([
+    '/opt/app/build.sh',
     '~/tools/x',
     '/home/me/f.txt',
   ])
@@ -26,7 +26,7 @@ test('namedPaths finds absolute paths and skips placeholders and URLs', () => {
 })
 
 test('the audit reports each kind of problem', () => {
-  const a = auditMemory(NOTES, INDEX, new Set(['C:/work/app/build.sh']))
+  const a = auditMemory(NOTES, INDEX, new Set(['/opt/app/build.sh']))
   expect(a.brokenLinks).toEqual([{ file: 'build_script.md', link: 'missing-note' }])
   expect(a.indexMissing).toEqual([{ line: 3, target: 'old_note.md' }])
   expect(a.notIndexed).toEqual(['release_steps.md', 'Build-Script.md'])
@@ -34,7 +34,7 @@ test('the audit reports each kind of problem', () => {
     'build_script.md|Build-Script.md|same',
     'release_checklist.md|release_steps.md|descriptions',
   ])
-  expect(a.stalePaths).toEqual([{ file: 'build_script.md', path: 'C:/work/app/build.sh' }])
+  expect(a.stalePaths).toEqual([{ file: 'build_script.md', path: '/opt/app/build.sh' }])
 })
 
 test('a clean folder says so; no index is reported, not every note', () => {
@@ -57,6 +57,8 @@ test('/memory-audit reports on this project’s folder and writes nothing', asyn
   mock.env(on, { USERPROFILE: HOME })
   on('session.root', () => ({ value: '/work/app' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.clock(on, { now: 0 })
+  mock.store(on, {})
   on('command.register', () => ({ value: { command: 'memory-audit' } }) as never)
   on('fs.list', (_, e) => {
     const dir = key((e as unknown as { path: string }).path)
@@ -69,7 +71,7 @@ test('/memory-audit reports on this project’s folder and writes nothing', asyn
     if (text === undefined) throw new Error('ENOENT')
     return { value: text as never }
   })
-  on('fs.exists', (_, e) => ({ value: key((e as unknown as { path: string }).path) !== '/work/app/build.sh' }))
+  on('fs.exists', (_, e) => ({ value: key((e as unknown as { path: string }).path) !== '/opt/app/build.sh' }))
   on('fs.write', (_, e) => {
     writes.push(String((e as unknown as { path: string }).path))
     return { value: undefined }
@@ -80,7 +82,7 @@ test('/memory-audit reports on this project’s folder and writes nothing', asyn
   expect(out).toContain(`Memory audit of ${MEM}: 4 notes.`)
   expect(out).toContain('build_script.md: [[missing-note]]')
   expect(out).toContain('MEMORY.md line 3: old_note.md')
-  expect(out).toContain('build_script.md: C:/work/app/build.sh')
+  expect(out).toContain('build_script.md: /opt/app/build.sh')
   expect(out).not.toContain('CHANGELOG.md:') // exists on this disk
   expect(writes).toEqual([])
   expect((await $.command.run({ command: 'memory-audit', args: 'fix' } as Cmd)).text).toContain('/memory-audit all')

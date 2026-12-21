@@ -112,6 +112,39 @@ Both read the context once at the cached price, before the hour is up. The diffe
 
 A handoff costs less, so it's the right call when a piece of work is finished. A compaction is the right call when you walked away halfway through an edit or a debugging run, because the exact recent output is what you need to carry on. So `context-meter`'s default (`idleAction: auto`) compacts when work is half done (files edited since the last commit or push, or the last turn was cut short) and hands off otherwise. It also compacts when handoffs have stopped for the session, since compaction doesn't depend on them. Set `idleAction` to `compact` or `handoff` to always use one.
 
+## Would a bigger window remember more? (Opus 5.6)
+
+The usual reason to keep a large window is fear of forgetting. We tested it. A long working history was built with 24
+facts planted through it (ports, names, limits, decisions), 12 of them changed again later on, so an early answer is
+wrong. Opus 5.6 at high effort was then asked for all 24, two different histories per size where noted:
+
+| Context when asked | Right | Changed facts right |
+| --- | --- | --- |
+| 185k | 24/24 | 12/12 |
+| 397k (2 runs) | 24/24, 24/24 | 12/12 |
+| 555k (2 runs) | 24/24, 24/24 | 12/12 |
+| 900k (2 runs) | 24/24, 24/24 | 12/12 |
+| Compacted from 397k, now 42k (2 runs) | 24/24, 24/24 | 12/12 |
+| Compacted from 555k, now 42k (2 runs) | 24/24, 24/24 | 12/12 |
+
+Stated facts survive both a nearly full window and a compaction. So on 5.6 memory is no longer an argument for either
+side, and price decides. Replaying 14 days of real main sessions on two machines, with compaction at other sizes than
+today's (it fires near 367k on a 400k window):
+
+| Compaction fires near | Main-session cost, against today |
+| --- | --- |
+| 150k | 26-28% less |
+| 200k | 22-24% less |
+| 250k | 16-17% less |
+| 300k | 12% less |
+| 500k | 14-18% more |
+| 700k | 33-43% more |
+| 930k | 56-77% more |
+
+Two things these numbers leave out, both in favour of a larger window: re-reading files after a compaction, and
+whatever a summary loses that nobody would think to ask about. That is why the default here stays at 400k. Going higher buys nothing we could measure. Going lower, to about 280k, is the cheap experiment if your
+sessions are long.
+
 ## What `context-meter` does about it
 
 - **`/handoff`.** One turn writes the handoff and saves it to `<handoffDir>/<project>-handoff.md`. The mod then replaces the conversation in place with that document and your last reply. You don't need `/clear`, it's the same session, and background agents still report back to it.

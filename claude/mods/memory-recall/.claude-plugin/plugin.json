@@ -1,7 +1,7 @@
 {
   "name": "memory-recall",
-  "version": "0.3.0",
-  "description": "Points the model at the memory notes that matter: when a tool call fails (error matched against notes and skills) and when a typed request clearly matches a note's name and description (at most 3 notes, nothing on weak matches). Each note at most once per session. /memory-audit reports broken [[links]], index problems, likely duplicates and stale paths without changing anything.",
+  "version": "0.4.0",
+  "description": "Points the model at the memory notes that matter: when a tool call fails (error matched against notes and skills) and when a typed request clearly matches a note's name and description (at most 3 notes, nothing on weak matches). A note that names files which are gone is marked as possibly out of date, and when you repeat a correction a note already covers, Claude is told the note didn't hold and to propose a test, hook or rule that will. /memory-audit reports broken [[links]], index problems, likely duplicates, stale paths and, after 30 days, notes nothing ever used. It changes nothing.",
   "author": {
     "name": "ychampion"
   },

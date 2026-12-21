@@ -25,6 +25,8 @@
     "loop-breaker",
     "lanes",
     "keep-going",
+    "fresh-look",
+    "visual-push",
     "operator-context",
     "prompt-diet",
     "output-diet",

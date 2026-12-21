@@ -36,6 +36,10 @@ Don't save what the repo already records (code structure, past fixes, commit his
 
 A good note is short, has one fact, and has a description that says what the note is about in the words you would use when you need it. Recall matches on the name and description, so a vague description ("misc notes on builds") is never found.
 
+### Facts, not laws
+
+A note Claude writes for itself after a mistake should say what happened: the date, what went wrong, the cause, what fixed it. "Always ask before editing the config" is obeyed by every later session, long after its reason is gone, and a pile of such lines makes an agent slow and timid. "2026-12-01: changing `limits.json` broke the tests, because the fixture is generated from it; `make fixture` fixed it" lets the next session judge. The [`fresh-look`](../mods/fresh-look) mod holds Claude to this. Rules you gave stay rules: keep your words in the note.
+
 ## Linking
 
 Write `[[name]]` in a note's body to point at another note by its `name`. Links let one note stay small: a fix note links to the decision it relies on instead of repeating it. A link to a note that doesn't exist yet is fine. It marks something worth writing later, and `/memory-audit` lists those links so you can write the note or drop the link.
@@ -61,6 +65,16 @@ Tested on a store of about 500 notes with 17 ordinary requests: recall fired on 
 
 Turn task-start recall off with the plugin option `recallOnPrompt: false`.
 
+### Notes age, so they are checked
+
+Before a note is pointed at, the paths it names are looked up. If some are gone, the pointer says so (`[may be out of date: ~/tools/pkg.sh is gone]`), and Claude checks before relying on it. Paths that belong to another kind of machine (a `C:\` path on Linux) are left alone.
+
+### A correction you had to repeat
+
+When you say something like "I already told you to use bun, not npm" and a note in this project already says it, the note didn't hold. Writing it down again won't change that. Claude is told so, fixes the problem, and ends by proposing something that holds without being read: a test, a lint rule, a hook or a deny rule. Whether a note already says it is one short question to the session's own model, over the names and descriptions of this project's feedback notes, and only when your message sounds like a repeated correction.
+
+That is the direction worth moving a memory folder in. A note is the cheapest way to keep a fact and the weakest way to enforce a rule. Facts stay notes; rules that matter end up in code.
+
 ## Auditing
 
 `/memory-audit` reports on this project's memory folder; `/memory-audit all` covers every project's. It lists:
@@ -70,6 +84,7 @@ Turn task-start recall off with the plugin option `recallOnPrompt: false`.
 - note files the index doesn't list
 - likely duplicates: the same name, or descriptions at least 60% alike
 - absolute paths named in notes that no longer exist on this machine (placeholders like `<name>` are skipped)
+- notes that were neither recalled nor opened since counting began, once that is 30 days or more: the first place to look when the folder is too big
 
 It only reports. Nothing is edited or deleted. Fix what it finds by hand, or ask Claude to fix the items you choose.
 

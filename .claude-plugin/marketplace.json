@@ -94,6 +94,14 @@
       "source": "./claude/mods/keep-going"
     },
     {
+      "name": "fresh-look",
+      "source": "./claude/mods/fresh-look"
+    },
+    {
+      "name": "visual-push",
+      "source": "./claude/mods/visual-push"
+    },
+    {
       "name": "operator-context",
       "source": "./claude/mods/operator-context"
     },

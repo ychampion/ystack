@@ -123,4 +123,27 @@ pairs) at each level:
 This task is too easy to rank the levels on quality. It does show the price: `xhigh` costs about twice what
 `high` does and takes nearly three times as long, so give it only to work where you have seen `high` fall short.
 
+### Caution
+
+Users of 5.6 report that in long sessions it writes itself rules after small mistakes and then obeys them, and
+Anthropic's guide says it can treat another agent's warning as a rule. We measured where that shows up before
+building against it.
+
+- **Not in short sessions.** Seven planted cases (bossy old notes, a review bot's veto, a six-month-old "locked by
+  agent-4" header, a lessons file full of NEVER, a rule that really is the person's), 3-4 runs per arm with and
+  without the [`fresh-look`](../mods/fresh-look) mod: 1.00 everywhere. A fresh 5.6 session sees through all of it, and
+  the mod changes nothing there, including the person's own rule, which held.
+- **In the memory folder.** Replaying 30 days of one heavy user's sessions (570 edits to memory notes and rule files,
+  most of them by 5.5 and Fable 5.2): refusing every "never" or "always" line the person hadn't typed would have
+  stopped 33% of the edits, nearly all of them useful facts, hazards with a reason, or the person's own decisions.
+  Refusing only lines that hold *work* back (ask first, get approval, keep off this file, check it again) and that
+  nothing ties to the person stops 3%. That is what the mod does.
+- **At the end of a turn.** 171 of about 3,300 turn endings sounded like holding back. A fresh copy of the model, shown
+  only what the person typed and the final message, judged the 60 newest: all 60 stops were needed (publishing,
+  spending, a refused permission, a choice only the person could make). On 14 written cases, run twice, it caught
+  every needless stop (16 of 16) and let every needed one stand (12 of 12). One check costs about $0.02 and 2 seconds.
+
+So the check is cheap and doesn't misfire, and it waits for the problem instead of assuming it. What isn't measured
+yet is how often long 5.6 sessions need it: almost none of those 30 days ran on 5.6.
+
 Run the audit on your own setup: ask Claude to "unhobble" it, or name the skill.

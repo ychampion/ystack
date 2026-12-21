@@ -1,0 +1,16 @@
+{
+  "name": "visual-push",
+  "version": "0.1.0",
+  "description": "Gets Claude's best visual work instead of its first version. When you ask for something people will look at (a 3D scene, animation, simulation, game, chart, infographic, illustration, video or page), one short note asks for a look-and-fix loop: render it, open the pictures, fix the worst part, then a fresh critic and one more pass. No round limit unless you set one. Pairs with the visualize skill.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Push visual work further",
+      "description": "Add the look-and-fix note to requests for visual work. Expect longer runs and more output tokens on those requests; nothing changes on others.",
+      "default": true
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // A tiny inverted index over memory notes and skill descriptions, matched against error text.
 
-export type Entry = { name: string; description: string; path: string; tokens: string[]; strong: string[]; weak: string[]; project?: string }
+export type Entry = { name: string; description: string; path: string; tokens: string[]; strong: string[]; weak: string[]; project?: string; isFeedback?: boolean }
 
 /** Claude Code's folder name for a project's memory: every character but letters and digits becomes '-'. */
 export const projectDir = (folder: string) => folder.replace(/[\\/]+$/, '').replace(/[^A-Za-z0-9]/g, '-')
@@ -18,10 +18,14 @@ const WEAK = /\bE[A-Z]{3,8}\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g
 
 export type Tokens = { words: string[]; strong: string[]; weak: string[] }
 
-export function tokenize(text: string): Tokens {
+/** Three-letter words that say nothing; the rest (npm, bun, css, sql) are what a short correction is about. */
+const SHORT_STOP = new Set('the and for not you use are can did has had how its let may new now off old one our out own run say see she too two was way who why yes yet all any but get got him his her put set try per via'.split(' '))
+
+/** `min`: the shortest word that counts. Three-letter words only help where the text is a sentence, not a log. */
+export function tokenize(text: string, min = 4): Tokens {
   const words = new Set<string>()
-  for (const raw of text.toLowerCase().match(/0x[0-9a-f]+|[a-z][a-z0-9_]{3,}/g) ?? []) {
-    if (!STOP.has(raw) && raw.length <= 32) words.add(raw)
+  for (const raw of text.toLowerCase().match(/0x[0-9a-f]+|[a-z][a-z0-9_]{2,}/g) ?? []) {
+    if (raw.length >= min && raw.length <= 32 && !STOP.has(raw) && !SHORT_STOP.has(raw)) words.add(raw)
   }
   const strong = [...new Set((text.match(STRONG) ?? []).map(s => s.toLowerCase()))]
   const weak = [...new Set((text.match(WEAK) ?? []).map(s => s.toLowerCase()))].filter(w => !strong.includes(w))
@@ -39,7 +43,8 @@ export function parseNote(path: string, text: string, isSkill: boolean): Entry |
   const start = fm ? fm[0].length : 0
   const body = isSkill ? description : `${description}\n${text.slice(start, start + 1500)}`
   const t = tokenize(`${name.replace(/[-_]/g, ' ')} ${body}`)
-  return { name, description: description || name, path, tokens: t.words, strong: t.strong, weak: t.weak }
+  const isFeedback = !isSkill && (/^\s*type:\s*["']?(?:feedback|user)\b/m.test(front) || /[\\/](?:feedback|user)_[^\\/]*$/.test(path))
+  return { name, description: description || name, path, tokens: t.words, strong: t.strong, weak: t.weak, ...(isFeedback ? { isFeedback } : {}) }
 }
 
 /**
@@ -147,12 +152,12 @@ export function matchPrompt(index: Index, prompt: string, max = 3, own?: Readonl
 }
 
 /** The pointer added beside a prompt: at most `max` notes and about 560 characters (~140 tokens), or nothing. */
-export function promptPointer(hits: Match[], max = 3): string | undefined {
+export function promptPointer(hits: Match[], max = 3, tags: ReadonlyMap<string, string> = new Map()): string | undefined {
   const lines: string[] = []
   let size = 0
   for (const h of hits.slice(0, max)) {
     const d = h.entry.description.length > 100 ? `${h.entry.description.slice(0, 97).trimEnd()}...` : h.entry.description
-    const line = `- ${h.entry.name}: ${d} (${h.entry.path})`
+    const line = `- ${h.entry.name}: ${d} (${h.entry.path})${tags.get(h.entry.path) ?? ''}`
     if (lines.length > 0 && size + line.length > 480) break
     lines.push(line)
     size += line.length

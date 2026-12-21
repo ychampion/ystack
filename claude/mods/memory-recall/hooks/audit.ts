@@ -112,7 +112,7 @@ export function auditMemory(notes: NoteFile[], index: string | undefined, missin
   }
 }
 
-export function formatAudit(dir: string, a: Audit, count: number, hasIndex: boolean): string {
+export function formatAudit(dir: string, a: Audit, count: number, hasIndex: boolean, unused?: { days: number; files: string[] }): string {
   const out: string[] = [`Memory audit of ${dir}: ${count} notes. Report only; nothing was changed.`]
   const section = (title: string, rows: string[]) => {
     if (rows.length === 0) return
@@ -125,6 +125,8 @@ export function formatAudit(dir: string, a: Audit, count: number, hasIndex: bool
   section('Notes missing from the index', a.notIndexed)
   section('Likely duplicates', a.duplicates.map(d => `${d.a} and ${d.b}: ${d.why}`))
   section('Paths named in notes that no longer exist', a.stalePaths.map(s => `${s.file}: ${s.path}`))
+  // Not a problem by itself: a rare fix can be worth keeping. The list is where to look first when the folder is too big.
+  if (unused) section(`Not recalled or opened once in ${unused.days} days; candidates to merge or archive`, unused.files)
   const total = a.brokenLinks.length + a.indexMissing.length + a.notIndexed.length + a.duplicates.length + a.stalePaths.length
   if (total === 0) out.push('', 'No problems found.')
   return out.join('\n')

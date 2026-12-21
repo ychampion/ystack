@@ -12,6 +12,12 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | `taste-skill` | The toolkit `taste` drives: a real-browser inspector that measures type, colour, rules and contrast at three widths, a source linter, a scroll-scene checker, a picture finder that records credits, and a deck of researched art directions. | Node 22+, Chrome |
 | `make-media` | Images and short video when code isn't enough: atmosphere, textures, hero loops, illustration sets, OG images. | a Gemini API key, or your browser (Google Flow) without one |
 
+## Pictures, motion and explanations
+
+| Skill | What it does | Needs |
+| --- | --- | --- |
+| `visualize` | Things people look at or learn from, in code: an interactive explanation of how something works, a 3D scene, an animation, a simulation, a data story, a small game, a diagram measured from a real codebase. Picks the medium, builds it rough end to end, then works from rendered pictures, with a fresh critic at the end. Its `look.mjs` renders any page at chosen moments (`--at 0,1,2.5`) so an agent can see its own animation. | Node and Chrome, Chromium or Edge |
+
 ## Shooting and sound
 
 | Skill | What it does | Needs |
