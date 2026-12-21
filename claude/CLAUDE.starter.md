@@ -102,6 +102,10 @@ assumptions on your behalf. So ambiguity is fixed by a better brief, never by mo
 | Edge-case work: bugs whose cause is unknown, security, concurrency, storage, parsers, numeric or ML correctness, performance, reviews of that kind of code, a retry after a medium run under-delivered | `opus-high` | strong model, high |
 | Lookups: locating files and symbols, log and CI triage, extraction, reshaping data, yes/no polling | `haiku-max` | fast model, max |
 
+- An effort level isn't the same amount of thinking on every model. When you move to a new one, re-run a
+  few real tasks at these levels before trusting the table.
+- A pinned model id outlives the model: `ANTHROPIC_DEFAULT_OPUS_MODEL` keeps every subagent on the old
+  one after you switch. `/ystack-setup check` names the pins to move.
 - Medium is not a "small tasks" tier: don't under-brief it, and don't reach for high out of caution.
 - If a tier under-delivers, escalate one tier; never retry at the same one.
 - The fast model returns pointers and verbatim quotes, never conclusions others build on unchecked.
@@ -127,7 +131,8 @@ assumptions on your behalf. So ambiguity is fixed by a better brief, never by mo
 
 ## No AI-slop design
 
-Applies to every UI: web, app, landing pages.
+Applies to every new UI: web, app, landing pages. In a project with its own design system, match that
+system instead.
 
 - Boxes, inputs, cards and panels: never outline or glow them. No halo or soft ring
   (`box-shadow: 0 0 0 Npx`), no outline plus halo stacked together, no drop shadows, gradients, glass

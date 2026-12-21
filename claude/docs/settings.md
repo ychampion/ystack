@@ -12,7 +12,7 @@ The figures come from one heavy user's own logs: 14 days of Claude Code on Opus,
 
 Older Claude Code versions let a conversation on a 1M window grow toward the limit before compacting it. Since 2.1.334, Claude Code's own default compacts most current 1M models near 400K, but that default is still rolling out and doesn't cover every model or provider, so set the key anyway: it pins the number whatever the default does next. `/autocompact`, and the Auto-compact window row in `/config`, save the same per-model setting. Every call re-reads the whole context, so the stretch near the limit is where a session spends the most per call. In the logs, compaction fired at a median of 365k, and the six sessions that made 91% of all usage sat there for days. 400k keeps the full window as headroom for a big file or log, without making a habit of it.
 
-When a new model ships, add the same key under its id. The setting is per model, so set it for **every model you run as the main loop**, including one you only switch to with `/model` for orchestration. In the logs, an orchestrator on a second model without the key grew to 968k; two-thirds of that session's usage came from calls above 400k, most of them wakeups from finished subagents re-reading the whole context.
+When a new model ships, add the same key under its id, and move any `ANTHROPIC_DEFAULT_*_MODEL` pins you set: a stale one keeps every `opus` subagent on the old model after your main session has moved. `/ystack-setup` lists both. The setting is per model, so set it for **every model you run as the main loop**, including one you only switch to with `/model` for orchestration. In the logs, an orchestrator on a second model without the key grew to 968k; two-thirds of that session's usage came from calls above 400k, most of them wakeups from finished subagents re-reading the whole context.
 
 ## 2. Subagents that compact at 250k
 
@@ -48,6 +48,8 @@ A subagent takes `effort:` from its agent file's frontmatter. If the file has no
 **Medium is the default** for building. In one day of logs, 40 of 52 subagents ran at high, mostly builds and fix rounds, and high made 59% of all usage. Moving those to medium is where effort saves. Keep high for the work where mistakes hide in edge cases: security, unknown bugs, concurrency, parsers.
 
 **Most reviews can run at medium too.** A 30-day study of 770 subagents found 56% of high-effort spend went to builds, fix rounds and known-cause fixes, with the same redo rate at either tier. In a blind test, two fresh reviewers got the same code and brief. The medium one caught 3 of 5 known bugs and wrote a full report in 12 minutes. The high one caught 2 of 5 in 24 minutes, though it went deeper on parser edge cases. That's one test, not proof, but it is why reviews of security, parser and concurrency code stay at high and the rest move to medium.
+
+Levels don't carry over between models. On Opus 5.6 one coding task came out perfect at every level, and `xhigh` cost about twice as much as `high` ([numbers](unhobble.md#on-opus-56)).
 
 The [`model-router`](../mods/model-router) mod enforces this at dispatch: `reviewTier: medium` for plain reviews, and `enforce` with your agent types in `genericTypes` so a build sent to `opus-high` still runs at medium.
 

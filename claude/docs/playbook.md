@@ -173,4 +173,4 @@ Agents are good at doing. They are poor at deciding what is worth doing, and wha
 
 Start with the `ystack-core` bundle (`/plugin install ystack-core --marketplace ychampion/ystack`) and [`CLAUDE.starter.md`](../CLAUDE.starter.md). Before installing everything, read [what changes when you install everything](../README.md#what-changes-when-you-install-everything).
 
-Which of this structure still pays on Opus 5.5, measured: [unhobble.md](unhobble.md).
+Which of this structure still pays on Opus 5.6, measured: [unhobble.md](unhobble.md).

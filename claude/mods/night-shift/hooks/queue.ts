@@ -26,7 +26,7 @@ export function wrap(task: Task, index: number, total: number, budgetUsd: number
     task.text,
     '',
     'How to run it:',
-    '- Work as the orchestrator (delegate, verify, review) at full scope; do not shrink the task to finish faster.',
+    '- Do the whole task at full scope; do not shrink it to finish faster. Delegate only independent slices that are worth a context of their own, and check the finished work once with a real run.',
     "- Don't ask the owner. For an owner decision call mcp__decision-inbox__ask (it returns at once), take your recommended default, and continue.",
     '- Nothing outward-facing or destructive (push to main, deploy, publish, send outreach, delete data): do everything up to it, then record it in the inbox.',
     '- Changing a repo: use a branch or worktree of its own for this task.',

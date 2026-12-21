@@ -1,7 +1,7 @@
 {
   "name": "brief-linter",
-  "version": "0.1.0",
-  "description": "Appends the missing standing requirements (real check, long output to a file, Assumptions I made, loop cap, decision inbox) to every subagent brief.",
+  "version": "0.1.1",
+  "description": "Appends the missing standing requirements (real check, long output to a file, Assumptions I made, loop cap, decision inbox) to every subagent brief, leaving out what the agent's own file already says.",
   "author": {
     "name": "ychampion"
   }

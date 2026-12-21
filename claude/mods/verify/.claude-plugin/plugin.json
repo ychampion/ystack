@@ -1,6 +1,6 @@
 {
   "name": "verify",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Verify gate for the main loop and every subagent: failing or missing tests block a success claim, and a \"ready, try it\" handoff is sent back unless the person's own path ran end to end (definition of done in every prompt). Plus a live runner of the tests related to each edit.",
   "author": {
     "name": "ychampion"

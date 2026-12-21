@@ -1,4 +1,4 @@
-# Unhobbling: which structure still pays on Opus 5.5
+# Unhobbling: which structure still pays on Opus 5.6
 
 Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
 (December 2026) argues that structure added for older models now often costs more than it returns:
@@ -10,14 +10,15 @@ the last tickets of a shift from 100% to 41% resolved. The guidance: give goals,
 completion criteria; check finished work once; let the model decide on delegation; show real time
 and token limits; keep hard limits as backstops; measure before and after.
 
-ystack is a harness made of hooks, so this applies to it directly. This release adds two pieces and
-audits ystack's own defaults.
+ystack is a harness made of hooks, so this applies to it directly. ystack 0.2.5 added two pieces and
+audited ystack's own defaults on Opus 5.5; the proposals from that audit were applied, and everything
+was measured again, when Opus 5.6 shipped ([below](#on-opus-56)).
 
 ## The `unhobble` skill
 
 `skills/unhobble` audits an agent setup (CLAUDE.md and AGENTS.md, hooks and plugins, subagent files,
-skills, briefs, headless run scripts) against nine patterns, with signals to grep, a keep list
-(facts, safety rules with reasons, hard limits, boundary-enforcing tools) and a report plus proposed
+skills, briefs, headless run scripts, model pins) against ten patterns, with signals to grep, a keep
+list (facts, safety rules with reasons, hard limits, boundary-enforcing tools) and a report plus proposed
 diff. Every change is a hypothesis to measure with and without. It covers the hook and brief layer
 between Claude Code's `/doctor prompt-audit` and `/claude-api harness-audit`, which stay the deep
 checks for prompt text and API harness code.
@@ -74,20 +75,52 @@ Measured with and without, 3 runs per arm, Opus 5.5:
 
 So on these cases the flagged re-check in `assumptions-ledger` cost nothing measurable, `verify`
 costs about 3% and scores the same (the model already checks its work on easy cases), and
-`brief-linter`'s 16% buys the assumptions section in every report. No default changed in this
-release. Findings left as proposals, each with an eval to run before changing it:
+`brief-linter`'s 16% buys the assumptions section in every report. No default changed then. These
+proposals were applied with Opus 5.6:
 
-- `night-shift`: unattended tasks are told to "work as the orchestrator (delegate, verify, review)":
-  required delegation plus a fixed review stage. Proposed: delegate only independent slices; check the
-  finished work once.
-- `assumptions-ledger`: check the assumptions that would change the result if wrong, not each one.
-- `loop-breaker`: say in the first note that repeating will stop the run.
-- `verify`'s definition of done lists "the PR merged": only when merging was what was asked.
-- `opus-high`: "careful", and "reproduce a bug, write a failing test" applied to every task; scope it
-  to bug fixes.
-- `brief-linter`: skip the verification footer for agent types whose file already says it.
-- `CLAUDE.starter.md` design rules: in a project with its own design system, match it.
-- `improve-codebase-architecture` and `grilling` skills: a required sub-agent for a lookup the lead
-  repeats anyway.
+- `night-shift`: unattended tasks were told to "work as the orchestrator (delegate, verify, review)":
+  required delegation plus a fixed review stage. Now: do the whole task, delegate only independent
+  slices, check the finished work once with a real run.
+- `assumptions-ledger`: checks the assumptions that would change the result if wrong, not each one.
+- `loop-breaker`: the first note says that repeating will stop the run.
+- `verify`'s definition of done lists "the PR merged" only when merging was the task.
+- `opus-high`: "careful" is gone, and "reproduce the bug, write a failing test" applies to bug fixes only.
+- `brief-linter`: skips a requirement the agent type's own file already states.
+- `CLAUDE.starter.md` design rules: a project's own design system comes first.
+- `improve-codebase-architecture` and `grilling` skills: the sub-agent for a small lookup is optional.
+
+## On Opus 5.6
+
+Two changes in 5.6 matter for a harness: it can be more cautious (it may treat another agent's warning or
+an old note as a rule), and it checks its own work more without being told. The proposals above were
+applied, and the suites run before and after, 3 runs per arm, score then cost per run:
+
+| Suite | Before: with / without | After: with / without |
+| --- | --- | --- |
+| `unhobble`, audit a planted setup | 0.83 $0.74 ¹ / 0.67 $1.49 ² | 1.00 $1.03 / 0.95 $1.37 |
+| `unhobble`, "how do we go through our setup?" | 1.00 $0.71 / 0.67 $1.06 | 1.00 $0.79 / 1.00 $1.05 |
+| `unhobble`, a fresh CLAUDE.md (must not fire) | 1.00 $0.11 / 1.00 $0.11 | 1.00 $0.11 / 1.00 $0.11 |
+| `brief-linter` | 1.00 $0.19 / 0.50 $0.19 | 1.00 $0.22 / 0.50 $0.18 |
+| `assumptions-ledger` | 1.00 $0.28 / 1.00 $0.26 | 1.00 $0.27 / 1.00 $0.27 |
+| `verify`, three cases | 1.00 $0.14 / 1.00 $0.13 | 1.00 $0.14 / 1.00 $0.14 |
+
+¹ Two runs missed the 6,000-token budget; the third lost a check to the suite's cost ceiling.
+² One run, for the same reason. The "after" audit case also plants a stale model pin.
+
+The skill is a smaller saving than it was on 5.5: the audit costs about a quarter less than without it,
+where it used to cost a fifth. Three runs are enough to catch a broken suite, not to rank close numbers.
+
+**Effort.** The same coding task (write an npm-compatible version-range matcher, graded on 40,000 generated
+pairs) at each level:
+
+| Effort | Runs | Wrong | Cost per run | Time per run |
+| --- | --- | --- | --- | --- |
+| low | 3 | 0 | $0.73 | 161 s |
+| medium | 3 | 0 | $0.86 | 186 s |
+| high | 3 | 0 | $0.98 | 233 s |
+| xhigh | 2 | 0 | $2.02 | 648 s |
+
+This task is too easy to rank the levels on quality. It does show the price: `xhigh` costs about twice what
+`high` does and takes nearly three times as long, so give it only to work where you have seen `high` fall short.
 
 Run the audit on your own setup: ask Claude to "unhobble" it, or name the skill.

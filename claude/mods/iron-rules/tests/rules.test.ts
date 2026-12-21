@@ -36,11 +36,11 @@ test('git commit gets the identity once, -C kept', async () => {
 })
 
 test('attribution leaves the command intact', async () => {
-  const cmd = 'git commit -m "Fix it" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"'
+  const cmd = 'git commit -m "Fix it" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"'
   expect(stripInlineAttribution(cmd)).toBe('git commit -m "Fix it" -m ""')
   const pr = 'gh pr create --title t --body "Body\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"'
   expect(stripInlineAttribution(pr)).toBe('gh pr create --title t --body "Body\n\n"')
-  const file = 'Subject\n\nBody line\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n'
+  const file = 'Subject\n\nBody line\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n'
   expect(stripAttribution(file)).toBe('Subject\n\nBody line\n')
   expect(stripAttribution('Keep me\n')).toBe('Keep me\n')
 })

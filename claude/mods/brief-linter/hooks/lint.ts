@@ -34,11 +34,15 @@ const INBOX: Requirement = {
   text: "Settle technical choices yourself. If you hit a product, business, pricing, naming or scope call that is the owner's to make, don't stop: call mcp__decision-inbox__ask (it returns at once) with plain-words context for someone who doesn't read code, take your recommended default, note it, and continue.",
 }
 
-export function missing(prompt: string, kind: AgentKind, hasInbox: boolean): Requirement[] {
+/** The instructions in an agent file: everything after its frontmatter. */
+export const agentBody = (text: string): string => text.replace(/^\s*---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+
+/** What neither the brief nor the agent's own file (`agentRules`) says yet. */
+export function missing(prompt: string, kind: AgentKind, hasInbox: boolean, agentRules = ''): Requirement[] {
   if (kind === 'skip') return []
   const out: Requirement[] = []
-  const has = (re: RegExp) => re.test(prompt)
-  if (!has(/write [^.\n]*(output|report|log)s?[^.\n]* to a file|return (its|the) path/i)) out.push(OUTPUT)
+  const has = (re: RegExp) => re.test(prompt) || re.test(agentRules)
+  if (!has(/(write|put) [^.\n]*(output|report|log)s?[^.\n]* (to|in) a file|return (its|the) path/i)) out.push(OUTPUT)
   if (kind === 'locator') return out
   if (!has(/assumptions i made/i)) out.push(ASSUMPTIONS)
   if (kind === 'builder') {

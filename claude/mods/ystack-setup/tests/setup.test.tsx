@@ -72,7 +72,8 @@ test('check reports what is already in place and what is not', async ($, on) => 
   expect(text).toMatch(/different value\s+Agent teams off: set to "1"/)
   expect(text).toMatch(/not set\s+Haiku compacts at 100k: not set \(claude-haiku-5-5\)/)
   expect(text).toContain('/plugin install context-meter --marketplace ychampion/ystack')
-  expect(text).toContain('1 of 5 in place.')
+  expect(text).toMatch(/in place\s+Model pins follow the model you run: none is older than claude-opus-9-9/)
+  expect(text).toContain('2 of 6 in place.')
   expect(writes).toEqual([])
 })
 
@@ -86,6 +87,39 @@ test('the model id comes from the session, not from settings or a fixed value', 
   const after = JSON.parse(fs.get(SETTINGS) ?? '')
   expect(after.modelSettings).toEqual({ 'claude-opus-7-1': { autoCompactWindow: 400000 } })
   expect(after.model).toBe('claude-sonnet-3-0')
+})
+
+test('a pin on an older model of the same family is named, and Apply moves it and nothing else', async ($, on) => {
+  const env = {
+    ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-9-8',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-3-0', // another family: a choice, not a leftover
+    CLAUDE_CODE_SUBAGENT_MODEL: 'claude-opus-8-10-20260101[1m]',
+  }
+  const { fs, press, check } = await setup($, on, { files: { [SETTINGS]: json({ env }) } })
+  expect(await check()).toMatch(/different value\s+Model pins follow the model you run: ANTHROPIC_DEFAULT_OPUS_MODEL still names claude-opus-9-8; CLAUDE_CODE_SUBAGENT_MODEL still names claude-opus-8-10-20260101\[1m\]/)
+  const ui = await $.ui.mount(PANE)
+  await press('tick-model-pins')
+  await press('apply')
+  await ui.unmount()
+  expect(JSON.parse(fs.get(SETTINGS) ?? '').env).toEqual({
+    ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-9-9',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-3-0',
+    CLAUDE_CODE_SUBAGENT_MODEL: 'claude-opus-9-9[1m]',
+  })
+})
+
+test('a newer pin, an alias and an unreadable id are left alone', async ($, on) => {
+  const { check } = await setup($, on, {
+    files: { [SETTINGS]: json({ env: { ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-10-0', ANTHROPIC_DEFAULT_SONNET_MODEL: 'gpt-9', CLAUDE_CODE_SUBAGENT_MODEL: 'opus[1m]' } }) },
+  })
+  expect(await check()).toMatch(/in place\s+Model pins follow the model you run/)
+})
+
+test('pins on another family than the main model are reported as unchecked, not in place', async ($, on) => {
+  const { check } = await setup($, on, { model: 'claude-fable-9-1', files: { [SETTINGS]: json({ env: { ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-9-8' } }) } })
+  const text = await check()
+  expect(text).toMatch(/Model pins follow the model you run: can't be checked from a claude-fable-9-1 session: ANTHROPIC_DEFAULT_OPUS_MODEL \(claude-opus-9-8\)/)
+  expect(text).not.toMatch(/in place\s+Model pins/)
 })
 
 test('a model alias resolves through its env var', async ($, on) => {

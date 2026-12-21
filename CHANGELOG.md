@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Opus 5.6. Numbers and method: [claude/docs/unhobble.md](claude/docs/unhobble.md#on-opus-56).
+
+- **Stale model pins.** `ANTHROPIC_DEFAULT_OPUS_MODEL` and its siblings keep every subagent on the old model after the main session moves to a new one, with no message. `ystack-setup` 0.1.8 lists the pins that lag and moves them on Apply; a pin on another model family than the one you run is reported as unchecked. `model-checkup` 0.1.2 says so once, the first time you use a new model. The `unhobble` skill looks for them as a tenth pattern.
+- `unhobble` covers what changed on Opus 5.6 (effort levels, caution, reading, long commands). On a planted setup it scored 1.00 at $1.03 per run against 0.95 at $1.37 without.
+- The proposals from the 0.2.5 audit are applied: `assumptions-ledger` 0.3.1 checks only assumptions that would change the result; `loop-breaker` 0.1.2 says in its first note that repeating ends the run; `night-shift` 0.1.2 no longer requires delegation; `verify` 0.3.1 asks for a merged PR only when merging was the task; `brief-linter` 0.1.1 leaves out what the agent's own file already says; `opus-high` keeps its reproduce-first steps for bug fixes. Scores held on every suite.
+- `grilling` and `improve-codebase-architecture`: a sub-agent for a small lookup is optional.
+- `CLAUDE.starter.md`: a project's own design system comes before the design rules; re-test effort levels on a new model.
+
 ## 0.2.7 (2026-12-12)
 
 - `prompt-diet` 0.2.0: three more listings shortened, and a fix that made its "unused lately" decisions follow the wrong sessions. Measured with `claude -p` on one setup with 51 agent types and about 400 deferred MCP tools: the first call went from 48,192 tokens to 41,936 (13% less) on the day of the update, and to 36,079 (25% less) with the agent listing shortened too, which starts once 20 sessions have recorded agent types. Every turn after it, and every subagent and workflow agent, starts from the smaller prompt.

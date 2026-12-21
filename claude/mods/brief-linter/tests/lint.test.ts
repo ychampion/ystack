@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { footer, kindOf, missing } from '../hooks/lint.ts'
+import { agentBody, footer, kindOf, missing } from '../hooks/lint.ts'
 
 test('agent kinds', async () => {
   expect(kindOf('opus-medium')).toBe('builder')
@@ -19,4 +19,12 @@ test('only the missing parts are added', async () => {
   expect(missing('Find foo.ts', 'locator', true).map(r => r.id)).toEqual(['output'])
   expect(missing('Review the diff', 'reviewer', true).map(r => r.id)).toEqual(['output', 'assumptions'])
   expect(footer(missing('x', 'locator', false))).toContain('Standing requirements:')
+})
+
+test("what the agent's own file says is not repeated in the brief", async () => {
+  const text = '---\nname: opus-medium\ndescription: builds and verification\n---\n\nVerify with a real check. Put long output (logs, listings) in a file. End with "Assumptions I made".'
+  expect(missing('Build X.', 'builder', false, agentBody(text)).map(r => r.id)).toEqual(['loop-cap'])
+  // "verification" in the description only says when to use the agent, so it does not count
+  const bare = '---\nname: x\ndescription: builds and verification\n---\nBuild things.'
+  expect(missing('Build X.', 'builder', false, agentBody(bare)).map(r => r.id)).toContain('verify')
 })

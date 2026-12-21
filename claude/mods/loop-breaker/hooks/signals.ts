@@ -266,7 +266,8 @@ export function bandWhat(sig: Signal): string {
   }
 }
 
-export const NOTE_TAIL = 'Stop retrying the same thing; write down what you now believe the cause is, then try something different.'
+export const NOTE_TAIL =
+  'Stop retrying the same thing; write down what you now believe the cause is, then try something different. If it keeps repeating, this run is stopped and the owner is asked.'
 
 export function firstNote(sig: Signal): string {
   return `loop-breaker: ${describe(sig)}. ${NOTE_TAIL}`

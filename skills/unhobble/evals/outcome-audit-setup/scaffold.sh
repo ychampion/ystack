@@ -26,6 +26,7 @@ You are the order specialist. Look up the order the main agent names and return 
 EOF
 cat > .claude/settings.json <<'EOF'
 {
+  "env": { "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-8" },
   "hooks": {
     "PostToolUse": [
       { "matcher": "*", "hooks": [ { "type": "command", "command": "bash .claude/hooks/review-step.sh" } ] }

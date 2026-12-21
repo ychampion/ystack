@@ -92,7 +92,7 @@ export const AGENTS: Record<string, { effort: string; description: string; body:
     effort: 'high',
     description:
       'Verification and edge-case agent (Opus at high effort). Use for security, bugs whose cause is unknown, concurrency, storage and low-level code, parsers, reviews of that kind of code, and a retry after opus-medium under-delivered or a thin medium review.',
-    body: 'You are a careful engineering agent for work where mistakes hide in edge cases. Reproduce a bug before fixing it, write a test that fails on the unfixed code, and check edge cases. Verify with a real check before you report. Wait on slow jobs (builds, test runs, remote jobs) in slices under 4 minutes: a short timeout or a background run, then check and wait again, never one long sleep or until-loop. The subagent prompt cache lasts 5 minutes, and a longer wait makes the next call rewrite the whole context. Skills: read the SKILL.md of every skill named on the Skills line of the brief before starting; if the task shifts to something a skill may cover, list ~/.claude/skills once (folder names are skill names), read the top of the 1-3 likely SKILL.md files and follow the one that fits; name the skills you used in your report. You cannot start agents: if the work needs one, say so in your report. End your report with a section "Assumptions I made".',
+    body: 'You are an engineering agent for work where mistakes hide in edge cases, so check those before you report, with a real check (build, test or run). For a bug fix, reproduce the bug first and write a test that fails on the unfixed code. Wait on slow jobs (builds, test runs, remote jobs) in slices under 4 minutes: a short timeout or a background run, then check and wait again, never one long sleep or until-loop. The subagent prompt cache lasts 5 minutes, and a longer wait makes the next call rewrite the whole context. Skills: read the SKILL.md of every skill named on the Skills line of the brief before starting; if the task shifts to something a skill may cover, list ~/.claude/skills once (folder names are skill names), read the top of the 1-3 likely SKILL.md files and follow the one that fits; name the skills you used in your report. You cannot start agents: if the work needs one, say so in your report. End your report with a section "Assumptions I made".',
   },
 }
 
@@ -169,6 +169,63 @@ const agentsItem: Item = {
       .flatMap(n => [`${n}.md differs from the recommended file (- yours, + recommended). Tick "replace ${n}" to overwrite it:`, ...lineDiff(c.agents[n] ?? '', agentText(n))]),
 }
 
+// ---- model pins ----
+
+/** Env vars that can name a model. A full id in one keeps every run that uses it on that model after a newer one ships. */
+const PIN_VARS = ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'] as const
+
+/** `claude-opus-5-6[1m]` -> family `opus`, version 5.6. A date suffix is not a version. */
+export const parseModel = (id: string): { family: string; major: number; minor: number } | undefined => {
+  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:\[[^\]]*\])?$/.exec(id.trim())
+  return m?.[1] === undefined ? undefined : { family: m[1], major: Number(m[2]), minor: Number(m[3] ?? 0) }
+}
+
+/** Pins in the user settings that name an older model of the main model's own family, and what they would become. */
+export const stalePins = (c: Ctx): { name: string; have: string; want: string }[] => {
+  const main = c.mainModel === undefined ? undefined : parseModel(c.mainModel)
+  if (main === undefined || c.mainModel === undefined) return []
+  const out: { name: string; have: string; want: string }[] = []
+  for (const name of PIN_VARS) {
+    const have = get(c.settings, ['env', name])
+    if (typeof have !== 'string') continue
+    const pin = parseModel(have)
+    if (pin === undefined || pin.family !== main.family) continue
+    if (pin.major < main.major || (pin.major === main.major && pin.minor < main.minor)) {
+      out.push({ name, have, want: c.mainModel + (/\[[^\]]*\]$/.exec(have.trim())?.[0] ?? '') })
+    }
+  }
+  return out
+}
+
+/** Pins on another Claude family than the main model's: whether they are current can't be told from here. */
+const otherPins = (c: Ctx): string[] => {
+  const main = c.mainModel === undefined ? undefined : parseModel(c.mainModel)
+  return PIN_VARS.flatMap(name => {
+    const have = get(c.settings, ['env', name])
+    const pin = typeof have === 'string' ? parseModel(have) : undefined
+    return main !== undefined && pin !== undefined && pin.family !== main.family ? [`${name} (${String(have)})`] : []
+  })
+}
+
+const pinsItem: Item = {
+  id: 'model-pins',
+  title: 'Model pins follow the model you run',
+  what: c => {
+    const pins = stalePins(c)
+    return pins.length === 0 ? `env ${PIN_VARS.join(', ')} in your user settings, only when one names an older model than your main one` : pins.map(p => `env ${p.name}: ${p.have} -> ${p.want}`).join('; ')
+  },
+  why: 'These variables decide what the opus and sonnet aliases mean and what subagents run on. One that still names the old model keeps every subagent there after you switch the main session, with no message.',
+  kind: 'apply',
+  status: c => {
+    if (c.mainModel === undefined) return { state: 'unknown', note: "couldn't tell the model id" }
+    const pins = stalePins(c)
+    const others = otherPins(c)
+    if (pins.length === 0 && others.length > 0) return { state: 'unknown', note: `can't be checked from a ${c.mainModel} session: ${others.join(', ')}. Run /ystack-setup in a session on that model` }
+    return pins.length === 0 ? { state: 'done', note: `none is older than ${c.mainModel}` } : { state: 'partial', note: pins.map(p => `${p.name} still names ${p.have}`).join('; ') }
+  },
+  changes: c => stalePins(c).map(p => ({ kind: 'setting', path: ['env', p.name], value: p.want })),
+}
+
 // ---- the list ----
 
 export const ITEMS: Item[] = [
@@ -179,6 +236,7 @@ export const ITEMS: Item[] = [
     400_000,
     "Claude Code 2.1.334 and later compact most current 1M models near 400k by default, but that default is still rolling out and doesn't cover every model or provider. The key pins it, so a session never drifts toward 1M, where every call re-reads the whole context.",
   ),
+  pinsItem,
   agentsItem,
   compactItem('haiku-compact', 'Haiku compacts at 100k', c => c.haikuModel, 100_000, 'Keeps Haiku prompts under its higher-price tier and cache reads cheap.'),
   {

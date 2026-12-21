@@ -6,7 +6,7 @@ export function triageNote(agent: string, found: readonly string[]): string {
   return [
     `assumptions-ledger: the agent "${agent}" reported these assumptions:`,
     ...found.map(a => `- ${a}`),
-    'Check each one yourself against the code, the brief and what the owner said. Settle technical ones without asking the owner: fix the work if a reading was wrong.',
+    'Check the ones that would change the result if wrong, against the code, the brief and what the owner said; the rest can stand. Settle technical ones without asking the owner: fix the work if a reading was wrong.',
     'Send only product, business, pricing, naming, scope or customer-facing calls to the owner, through mcp__decision-inbox__ask. The owner runs the business and does not read code, so its context must say in plain words what was assumed, what it changes for users or the business, and what changing it later would cost.',
     'Do not relay the rest to the owner.',
   ].join('\n')

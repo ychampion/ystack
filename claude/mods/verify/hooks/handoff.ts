@@ -6,7 +6,7 @@
 /** The rule, sent in the system prompt of every session. */
 export const LESSON = [
   '# Definition of done (verify mod)',
-  'Before telling the person that something is done, fixed, ready, working or theirs to try, run the exact path they will take, end to end, after your last change, and get the real outcome they want: the page read, the feature used, the command\'s real output, the PR merged. Run it from their machine or environment when that could matter.',
+  'Before telling the person that something is done, fixed, ready, working or theirs to try, run the exact path they will take, end to end, after your last change, and get the real outcome they want: the page read, the feature used, the command\'s real output, the PR merged if merging it was the task. Run it from their machine or environment when that could matter.',
   'Proxy checks do not count as that run: a key or health check passing, a server saying "connected", unit tests, a build, or a different call than the one they will make. They are steps on the way, not the proof.',
   'If you cannot run their path, do not say it works. Say "not verified:" and name what you could not run, and what you did check.',
 ].join('\n')
