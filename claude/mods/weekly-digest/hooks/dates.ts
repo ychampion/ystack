@@ -17,5 +17,6 @@ export function passedDate(text: string, now: number): { date: string; daysAgo: 
   return date === undefined ? undefined : { date, daysAgo: Math.round((today - Date.parse(date)) / DAY) }
 }
 
+/** Short: a toast shows four narrow lines. */
 export const passedText = (p: { date: string; daysAgo: number }): string =>
-  `The decision date in your bottleneck.md was ${p.date}, ${p.daysAgo === 1 ? 'yesterday' : `${p.daysAgo} days ago`}, and it is still there. /weekly settles it: commit, sharpen or kill.`
+  `Decision date passed: ${p.date}, ${p.daysAgo === 1 ? 'yesterday' : `${p.daysAgo} days ago`} (bottleneck.md). Settle it with /weekly.`

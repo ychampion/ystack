@@ -1,4 +1,4 @@
-import { type MockClock, expect, mock, test } from 'claude-code/testing'
+import { type Engine, type MockClock, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { passedDate, passedText } from '../hooks/dates'
@@ -15,40 +15,45 @@ test('decision dates that went by', async () => {
   expect(passedText({ date: '2026-12-21', daysAgo: 1 })).toContain('yesterday')
 })
 
-function engine(on: On, bottleneck?: string): { toasts: string[]; clock: MockClock } {
+function engine(on: On, bottleneck?: string, stored: Record<string, string> = {}): { toasts: string[]; clock: MockClock } {
   const toasts: string[] = []
   const clock = mock.clock(on, { now: NOW })
-  mock.store(on, {})
+  mock.store(on, stored)
   mock.env(on, { HOME: '/home/t' })
   on('fs.read' as never, ((_: unknown, e: { path: string }) => {
     if (bottleneck === undefined || !e.path.replace(/\\/g, '/').endsWith('/home/t/founder/bottleneck.md')) throw new Error('ENOENT')
     return { value: bottleneck }
   }) as never)
-  on('command.register' as never, (() => ({ value: undefined })) as never)
-  on('session.start', (_, e) => ({ cwd: (e as unknown as { cwd: string }).cwd }) as never)
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   on('ui.toast', (_, e) => {
     toasts.push((e as unknown as { text: string }).text)
     return { value: undefined }
   })
   return { toasts, clock }
 }
-const start = async (clock: MockClock, $: { session: { start: (e: never) => Promise<unknown> } }, isInteractive: boolean) => {
-  await $.session.start({ isInteractive, source: 'startup', cwd: '/work' } as never)
+const ask = async (clock: MockClock, $: Engine, kind: 'composer' | 'sdk') => {
+  await $.prompt.submit({ text: 'fix the build', origin: { kind }, wait: false } as Parameters<typeof $.prompt.submit>[0])
   await clock.settle()
 }
 
-test('the person hears it once a day, headless runs never do', async ($, on) => {
+test('the person hears it with the first prompt they type, headless runs never do', async ($, on) => {
   const { toasts, clock } = engine(on, 'Pass by 2026-12-16')
-  await start(clock, $ as never, false)
+  await ask(clock, $, 'sdk')
   expect(toasts).toEqual([])
-  await start(clock, $ as never, true)
-  await start(clock, $ as never, true)
+  await ask(clock, $, 'composer')
+  await ask(clock, $, 'composer')
   expect(toasts).toHaveLength(1)
   expect(toasts[0]).toContain('6 days ago')
 })
 
+test('once a day across sessions', async ($, on) => {
+  const { toasts, clock } = engine(on, 'Pass by 2026-12-16', { datesTold: '2026-12-22' })
+  await ask(clock, $, 'composer')
+  expect(toasts).toEqual([])
+})
+
 test('no hub, no word', async ($, on) => {
   const { toasts, clock } = engine(on)
-  await start(clock, $ as never, true)
+  await ask(clock, $, 'composer')
   expect(toasts).toEqual([])
 })

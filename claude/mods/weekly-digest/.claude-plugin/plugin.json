@@ -34,7 +34,7 @@
     "decisionDates": {
       "type": "boolean",
       "title": "Passed decision dates",
-      "description": "At session start, once a day, say when a 'pass by', 'kill by' or 'decide by' date in bottleneck.md of your founder hub (FOUNDER_HUB, default ~/founder) has gone by. Only you see it.",
+      "description": "Once a day, with your first prompt, say when a 'pass by', 'kill by' or 'decide by' date in bottleneck.md of your founder hub (FOUNDER_HUB, default ~/founder) has gone by. Only you see it.",
       "default": true
     }
   }

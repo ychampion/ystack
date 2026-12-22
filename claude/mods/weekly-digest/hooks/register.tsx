@@ -15,6 +15,7 @@ let EXTRA_REPOS: string[] = []
 let AUTHOR_EMAILS: string[] = []
 let POLISH = false
 let DECISION_DATES = true
+let datesChecked = false
 const POLISH_MODEL = 'haiku'
 const READ_WHOLE = 4_000_000 // $.fs.read takes files up to 4 MiB; bigger ones are streamed, filtered to reply rows
 
@@ -339,9 +340,16 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'digest', description: 'Plain-English digest of what shipped in the last N days (default 7), saved as markdown' })
-    const started = await next(e)
-    if (DECISION_DATES && e.isInteractive) $.clock.after(0, () => void checkDates($).catch(() => undefined))
-    return started
+    return next(e)
+  })
+
+  // With the first prompt someone types, not at session start: a start-up dialog would hide the message.
+  on('prompt.submit', async ($, e, next) => {
+    if (DECISION_DATES && !datesChecked && e.origin.kind === 'composer') {
+      datesChecked = true
+      $.clock.after(0, () => void checkDates($).catch(() => undefined))
+    }
+    return next(e)
   })
 
   on('command.run', { command: 'digest' }, async ($, e) => {
