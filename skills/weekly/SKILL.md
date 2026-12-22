@@ -38,6 +38,12 @@ count. **Default evidence rule:** only what real people said or did, dated and s
 
 Read `bottleneck.md`, `ideas.md` and every file in `evidence/`.
 
+**Dates that went by come first.** If a pass, sharpen or kill date in `bottleneck.md` has passed, that
+decision is this review's first result: apply the decision rule to the evidence as it stands and write
+commit, sharpen or kill with the count behind it. Zero conversations is a result too. It means the test
+wasn't run: say so, then shrink the test until it can run this week, or drop the bet. Don't move a date
+without writing down why.
+
 ## 1. Measure the week's attention from prompt history (optional)
 
 ```bash
@@ -64,6 +70,7 @@ none, skip this section and say so.
 
 ## 3. Update `bottleneck.md`
 
-Rewrite it to match: current bet, the new bottleneck, goal, deadline. Keep any scope note the founder
-wrote there (for example which projects the hub does not govern). Then show the user the page, briefly.
-Be direct and specific. Don't cushion a zero.
+Rewrite it to match: current bet, the new bottleneck, goal, deadline, and the next decision dates written as
+`Pass by YYYY-MM-DD` and `Kill by YYYY-MM-DD` (the `weekly-digest` mod reads that form and tells the
+founder when one goes by). Keep any scope note the founder wrote there (for example which projects the
+hub does not govern). Then show the user the page, briefly. Be direct and specific. Don't cushion a zero.

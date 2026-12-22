@@ -141,7 +141,8 @@ Change nothing else unless asked.
 For each change, or each group of changes that share a cause, compare with and without on 3-6 real
 tasks from this setup, looking at score and cost per task:
 - A plugin, hook or skill: `claude plugin eval <dir> --ablation with-without --runs 3 --no-publish`;
-  read `costUsd` and the scores in `aggregate-result.json`.
+  then `node <this skill>/scripts/earns-keep.mjs <results folder>` reads every result under a folder and says
+  per item and model: earns its place, no difference, hurts, or too few runs, with the change in cost.
 - A `CLAUDE.md` line, a brief or a rule: two variants of the same case, one per wording (see the
   `eval-loop` skill if installed).
 
@@ -149,6 +150,11 @@ Keep a change when the score holds and cost falls, or the score rises. Easy case
 difference, because the bare model already does the right thing. Include cases where it plausibly
 cuts a corner, since that is where a guard earns its cost. Write the numbers next to each change in
 the report.
+
+**On the day a new model ships,** run the same suites on it before changing anything, and put the two
+models' rows next to each other. An item that earned its place on the old model and shows no difference on
+the new one is the first candidate to go. "No difference" on an easy case is weak evidence, though: a guard
+against something rare needs a case where the rare thing happens, or a replay of real sessions.
 
 Done when the report and the diff exist, each proposed change has a result or a measurement plan,
 and nothing was applied without the owner's go-ahead.

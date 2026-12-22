@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Shown } from '../types'
 import { DAY, digestMarkdown, emptyUsage, isoDay, parseDays, polishPrompt, scanUsage } from './core.ts'
+import { passedDate, passedText } from './dates.ts'
 import type { Branch, Commit, Decision, PullRequest, RepoReport, Usage, UsageScan } from './core.ts'
 
 const PANE = 'weekly-digest'
@@ -13,6 +14,7 @@ let DIGEST_DIR = '~/.claude/digests'
 let EXTRA_REPOS: string[] = []
 let AUTHOR_EMAILS: string[] = []
 let POLISH = false
+let DECISION_DATES = true
 const POLISH_MODEL = 'haiku'
 const READ_WHOLE = 4_000_000 // $.fs.read takes files up to 4 MiB; bigger ones are streamed, filtered to reply rows
 
@@ -301,6 +303,18 @@ async function runDigest($: EngineInterface, days: number): Promise<string> {
   return saved ? `Digest saved to ${path}: ${summary}.` : `Digest written (${summary}) but it could not be saved to ${path}.`
 }
 
+/** Tells the person, once a day, that a decision date in their founder hub went by. No hub, no word. */
+async function checkDates($: EngineInterface): Promise<void> {
+  const hub = await expand($, (await $.env.get('FOUNDER_HUB').catch(() => undefined)) || '~/founder')
+  const text = await $.fs.read(`${hub}/bottleneck.md`).catch(() => undefined)
+  if (typeof text !== 'string') return
+  const now = await $.clock.now()
+  const passed = passedDate(text, now)
+  if (!passed || (await $.store.get('datesTold').catch(() => undefined)) === isoDay(now)) return
+  await $.store.set('datesTold', isoDay(now))
+  $.ui.toast(passedText(passed), { timeoutMs: 15_000 })
+}
+
 let building = false
 /** The heavy part, after the command has answered: reading transcripts and running git and gh. */
 async function build($: EngineInterface, days: number): Promise<void> {
@@ -321,10 +335,13 @@ export const register: Register = (on, options) => {
   EXTRA_REPOS = list(options.extraRepos)
   AUTHOR_EMAILS = list(options.authorEmails)
   POLISH = options.polish === true
+  DECISION_DATES = options.decisionDates !== false
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'digest', description: 'Plain-English digest of what shipped in the last N days (default 7), saved as markdown' })
-    return next(e)
+    const started = await next(e)
+    if (DECISION_DATES && e.isInteractive) $.clock.after(0, () => void checkDates($).catch(() => undefined))
+    return started
   })
 
   on('command.run', { command: 'digest' }, async ($, e) => {

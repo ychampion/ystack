@@ -20,7 +20,8 @@ Stop at a limit only when the person set one.
 
 Write one sentence before any code: what they will understand, or feel, that they didn't before. For an
 explanation, name the wrong picture most people have in their head and the moment it breaks. That moment
-is the centre of the piece; everything else is there to reach it.
+is the centre of the piece; everything else is there to reach it. Put a first taste of it in the opening
+view: many people judge from that and never press the button.
 
 Then decide what the viewer can change. An explanation works best when they move the one variable that
 matters and watch the consequences: the compression ratio, the angle of the wing, the cache size.

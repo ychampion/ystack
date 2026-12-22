@@ -1,7 +1,7 @@
 {
   "name": "weekly-digest",
-  "version": "0.1.1",
-  "description": "/digest [days] writes a plain-English digest of what shipped across the repos your sessions touched: merged PRs and pushed commits, work in flight, decisions waiting on you, and time and usage per repo. Saved as markdown and shown in a pane; never sent anywhere unless you turn on polish.",
+  "version": "0.2.0",
+  "description": "/digest [days] writes a plain-English digest of what shipped across the repos your sessions touched: merged PRs and pushed commits, work in flight, decisions waiting on you, and time and usage per repo. Saved as markdown and shown in a pane; never sent anywhere unless you turn on polish. With a founder hub, it also tells you once a day when a decision date in it has passed.",
   "author": {
     "name": "ychampion"
   },
@@ -30,6 +30,12 @@
       "title": "Polished update",
       "description": "Also ask a small model (haiku) to turn the digest into a 10-line team or investor update, shown under it. On: folder paths, commit and PR titles and open decisions go to that model. Off: no model call, nothing sent.",
       "default": false
+    },
+    "decisionDates": {
+      "type": "boolean",
+      "title": "Passed decision dates",
+      "description": "At session start, once a day, say when a 'pass by', 'kill by' or 'decide by' date in bottleneck.md of your founder hub (FOUNDER_HUB, default ~/founder) has gone by. Only you see it.",
+      "default": true
     }
   }
 }

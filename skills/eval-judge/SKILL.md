@@ -58,6 +58,16 @@ Run it on the working set with any model you can call headlessly, e.g. a CLI in 
 the rubric plus one case per call. Use a fixed prompt and temperature 0 if the tool allows. Save
 every raw verdict.
 
+Before you believe a verdict, open what the grader was given. It judges the evidence, not the work:
+
+- **Is all of the work in it?** Every state, step and page, not the first screen. In one comparison of two
+  interactive pages the same graders chose A 4 of 4 from the opening screens, then B 4 of 4 once they saw
+  every step.
+- **Did it arrive intact?** A cut-off log, a blank screenshot or a file the grader couldn't open still gets a
+  confident score.
+- **For A against B:** hide which is which, run both orders, and count a case only when the winner holds
+  after the swap.
+
 ### 6. Measure and fix
 
 Agreement = cases where grader and user match / labelled cases. Also list false passes and false

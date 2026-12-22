@@ -1,7 +1,7 @@
 {
   "name": "resource-signals",
-  "version": "0.1.0",
-  "description": "Shows Claude the clock, the time a run has left and how full the context is, so it can plan the work to fit: a short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
+  "version": "0.2.0",
+  "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
   "author": {
     "name": "ychampion"
   },
@@ -28,6 +28,12 @@
       "type": "boolean",
       "title": "Show the context fill",
       "description": "Add how many tokens of the context window the main conversation uses.",
+      "default": true
+    },
+    "showLanded": {
+      "type": "boolean",
+      "title": "Show time since anything landed",
+      "description": "After each full hour of work (five file edits or more) with no commit, push, PR or deploy, say so once.",
       "default": true
     }
   }

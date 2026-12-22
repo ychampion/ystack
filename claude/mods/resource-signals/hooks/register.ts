@@ -1,15 +1,17 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { type Unlanded, hoursUnlanded, isLanding, worked } from './run.ts'
 import { isDue, parseDeadline, signalLine } from './signal.ts'
 
-// Shows Claude the clock, the deadline and the context fill. Hidden limits make a model start work it
-// can't finish or stop with time left; a visible, real limit lets it plan. Nothing here enforces
-// anything: hard limits stay where they are, as backstops.
+// Shows Claude the clock, the deadline, the context fill and how long nothing has landed. Hidden limits
+// make a model start work it can't finish or stop with time left; a visible, real limit lets it plan.
+// Nothing here enforces anything: hard limits stay where they are, as backstops.
 
 let isEnabled = true
 let everyMinutes = 10
 let deadlineMinutes = 0
 let showContext = true
+let showLanded = true
 
 let deadline: number | undefined
 let deadlineSource = ''
@@ -19,15 +21,23 @@ const agentStart = new Map<string, number>() // subagent id -> its first turn
 // Prompts a person or a program sent as the task, not the engine's own messages.
 const TASK_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'scheduled-trigger'])
 
+let unlanded: Unlanded = { activeMs: 0, edits: 0 } // main conversation only
+let lastCallAt: number | undefined
+let toldHours = 0
+
 async function line($: EngineInterface, loop: string, now: number): Promise<string> {
   const usage = await $.session.usage().catch(() => undefined)
   const isSubagent = loop !== 'main'
+  const hours = showLanded && !isSubagent ? hoursUnlanded(unlanded) : 0
+  const isNews = hours > toldHours
+  if (isNews) toldHours = hours
   return signalLine({
     now,
     startedAt: isSubagent ? (agentStart.get(loop) ?? now) : (usage?.startedAt ?? now),
     isSubagent,
     ...(deadline !== undefined ? { deadline } : {}),
     ...(showContext && !isSubagent && usage ? { context: usage.context } : {}),
+    ...(isNews ? { unlanded } : {}),
   })
 }
 
@@ -43,6 +53,7 @@ export const register: Register = (on, options) => {
   if (typeof options.everyMinutes === 'number' && options.everyMinutes > 0) everyMinutes = options.everyMinutes
   if (typeof options.deadlineMinutes === 'number' && options.deadlineMinutes > 0) deadlineMinutes = options.deadlineMinutes
   if (options.showContext === false) showContext = false
+  if (options.showLanded === false) showLanded = false
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -100,8 +111,18 @@ export const register: Register = (on, options) => {
     const ran = await next(e)
     if (!isEnabled || ran.deny !== undefined) return ran
     const loop = e.agentId ?? 'main'
-    if (loop !== 'main' && deadline === undefined) return ran
     const now = await $.clock.now()
+    if (loop === 'main') {
+      const isOk = ran.isError !== true && !/^Exit code [1-9]/.test(ran.text ?? '')
+      unlanded = { ...unlanded, activeMs: worked(unlanded.activeMs, lastCallAt, now) }
+      lastCallAt = now
+      if (isOk && (e.tool === 'Bash' || e.tool === 'PowerShell') && isLanding(e.command)) {
+        unlanded = { activeMs: 0, edits: 0 }
+        toldHours = 0
+      } else if (isOk && (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit')) unlanded = { ...unlanded, edits: unlanded.edits + 1 }
+    }
+
+    if (loop !== 'main' && deadline === undefined) return ran
     if (!isDue(lastAt.get(loop), now, everyMinutes, deadline)) return ran
     lastAt.set(loop, now)
     return { ...ran, context: [...(ran.context ?? []), await line($, loop, now)] }

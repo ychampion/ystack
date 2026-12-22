@@ -9,7 +9,8 @@ description: >-
   review over time. Tested recipes for Go, TypeScript, Python, GitHub Actions and semgrep. Use after any
   review finding or escaped bug, for "ban this API", "make sure this never happens again", "does this
   PR need review", "can the agent merge this", "set up a repo for agent PRs", "bug-class ledger",
-  "revert rate", or "TLA+ for this flow".
+  "revert rate", "TLA+ for this flow", or when an agent keeps breaking the same instruction ("I already
+  told you", "how do I make this rule stick").
 ---
 
 # Guardrails
@@ -79,6 +80,24 @@ Recipes, each with a planted bad and good example under the repo's tests: `recip
 | Plaintext secrets in transit | gosec G402, ruff S501, eslint and semgrep `plaintext-url` / `tls-verification-off` |
 | Flaky shared-resource tests | semgrep `fixed-resource-in-test`, ruff S108 |
 | A state machine breaks its promise | TLA+/PlusCal model (`recipes/tla`, section 5) |
+
+### When the bug is the agent's behaviour
+
+A correction the person has had to repeat is a finding too. The note or instruction was read and still
+didn't hold, so writing it again, or in capitals, won't change the result. Move it somewhere that doesn't
+depend on being read, cheapest first:
+
+| The rule is about | Put it in |
+| --- | --- |
+| What the code may contain (an API, an import, a colour, a word) | A lint rule or a test in the repo |
+| What must be true before work counts as done | A check the build or CI runs |
+| Which commands, tools or files may be used | A permission rule (allow, ask, deny) in the agent's settings |
+| How the agent acts, whatever the repo | A hook or plugin that rewrites or refuses the call and names the right way |
+| Taste, tone, judgment | It stays a note: one good example and one bad one beat an adjective |
+
+Then test it like any guardrail: replay the exact action that was corrected and see it caught, and one
+that looks alike and must pass. Cut the note down to the reason and a pointer to the check. A rule that
+now lives in two places will drift.
 
 ## 3. Review by risk tier
 

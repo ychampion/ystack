@@ -46,6 +46,13 @@ It informs and never enforces; hard limits stay where they are.
   local time and "25 minutes left"; without, "unknown" for all three.
 - Eval, 3 runs per arm: asked the local time, 3/3 with the mod, 0/3 without. On a small edit task
   the extra line cost about $0.001 per run (2%), with the same result.
+- Since 0.2.0 the line also says, once per full hour of work, how long it has been since the last commit,
+  push, PR or deploy, with the number of file edits. In 30 days of one heavy user's logs, 17 of 108
+  sessions that edited files went over two working hours that way, the longest almost 24. Whether the line
+  changes that is not measured yet.
+- Tried and dropped: explaining when a failure came from the machine (memory, disk, a taken port). The same
+  logs held 54 such failures. In 16, files were edited before anyone looked at the machine, but reading them
+  showed Claude had already seen the cause and was carrying on with other work.
 - `claude plugin eval` does not pass the operator's environment to its runs, so the deadline itself
   is covered by the live run and the mod's tests rather than by an eval case.
 
@@ -109,6 +116,12 @@ applied, and the suites run before and after, 3 runs per arm, score then cost pe
 
 The skill is a smaller saving than it was on 5.5: the audit costs about a quarter less than without it,
 where it used to cost a fifth. Three runs are enough to catch a broken suite, not to rank close numbers.
+
+Read across every suite with `skills/unhobble/scripts/earns-keep.mjs`, which counts a case only when every run
+on one side beats every run on the other: `brief-linter` and `resource-signals` earn their place on 5.6.
+`verify`, `assumptions-ledger` and `fresh-look` show no difference on the cases they have. That is weak
+evidence in both directions: the cases are short and easy, and these three guard against things that go wrong
+in long sessions. They stay on until harder cases say otherwise.
 
 **Effort.** The same coding task (write an npm-compatible version-range matcher, graded on 40,000 generated
 pairs) at each level:

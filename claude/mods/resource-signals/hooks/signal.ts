@@ -1,5 +1,7 @@
 // Pure logic: reading a deadline, when to signal again, and the line Claude reads.
 
+import { type Unlanded } from './run.ts'
+
 const MIN = 60_000
 
 /**
@@ -62,6 +64,8 @@ export type Signal = {
   isSubagent?: boolean
   deadline?: number
   context?: { tokens?: number; window: number }
+  /** Work since the last landing, passed only when it is worth saying. */
+  unlanded?: Unlanded
 }
 
 /** The one line Claude reads. Facts first; the only advice is how to use a deadline. */
@@ -78,6 +82,9 @@ export function signalLine(s: Signal): string {
   }
   if (s.context?.tokens !== undefined && s.context.window > 0) {
     parts.push(`Context: ${kTokens(s.context.tokens)} of ${kTokens(s.context.window)} tokens.`)
+  }
+  if (s.unlanded) {
+    parts.push(`${duration(s.unlanded.activeMs)} of work and ${s.unlanded.edits} file edits since the last commit, push, PR or deploy: is there a finished part the person could already have?`)
   }
   return parts.join(' ')
 }
