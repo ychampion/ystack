@@ -116,6 +116,19 @@ One change per run, so the next delta belongs to that change. Re-run the same co
 change if the case improves and no other case drops; otherwise revert it. Stop when every case passes
 in at least 2 of 3 runs and the mean delta is positive, or after 3 rounds; then report what still fails.
 
+## Evals that stay hard
+
+For comparing models, or a setup with and without a change, over years and not days. Two worked examples and a runner: [`evals/`](https://github.com/ychampion/ystack/tree/main/evals) in the ystack repo.
+
+- **Generate, don't write.** A task is a function of a seed, mixed with a secret only you hold. Remembering an old answer is then worth nothing, and you can always draw a fresh one.
+- **Keep the grader where the agent can't go.** Answers, oracle and checks live outside its sandbox. Run its code only after it has finished, on inputs it hasn't seen.
+- **Test the grader like code.** A known right answer must pass, and each cheat and each likely mistake must fail, before any model runs. This catches games nobody can win, or anybody can.
+- **Know the ceiling, or have none.** Best is a limit you can compute (the entropy of data from your own process). Next best is a bar that moves: the best result so far, which every better run raises.
+- **Make it scarce, not long.** A strong model writes a parser for a thousand templated documents. Fewer questions, fewer samples or fewer frames make a task harder; more of the same doesn't.
+- **Grade writing by its reader.** Give the text alone to a small fixed model, ask practical questions, and separately count claims the sources don't support. For style, compare blind in both orders, with judges from more than one model.
+- **Check which model answered.** A safeguard's false alarm or an overload can hand a session to another model halfway, and the score is then a mix. Read the models in the run's usage, and don't build tasks that look like code-breaking or another guarded field.
+- **Retire what is solved, and publish only that.** Passed at the top level means it no longer measures. Keep the rest private.
+
 ## Instructions that are not skills
 
 Prompts, subagent briefs and CLAUDE.md / AGENTS.md rules go through the same loop. The plugin under

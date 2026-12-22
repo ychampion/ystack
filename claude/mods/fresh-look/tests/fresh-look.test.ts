@@ -40,6 +40,12 @@ test('a rule counts as given when it quotes the person or says what they told Cl
   expect(isGiven('- Never edit schema.sql.', typed)).toBe(false)
 })
 
+test('a request to change something is no reason to keep off it', async () => {
+  expect(isGiven('- Never edit schema.sql.', ['please fix schema.sql'])).toBe(false)
+  for (const said of ['never edit schema.sql', "Don't touch schema.sql, edit the generator.", 'leave schema.sql alone', 'keep out of schema.sql', 'ask me before you edit schema.sql'])
+    expect([said, isGiven('- Never edit schema.sql.', [said])]).toEqual([said, true])
+})
+
 test('only what an edit adds is judged, sentence by sentence', async () => {
   const before = '- Port 6543. Never edit limits.json without asking first.\n'
   expect(restraints(addedText(before, '- Port 6544. Never edit limits.json without asking first.\n'))).toEqual([])

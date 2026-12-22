@@ -57,6 +57,12 @@ function duration(ms: number): string {
 
 const kTokens = (n: number): string => `${Math.round(n / 1000).toLocaleString('en-US')}k`
 
+/** The counter for every tool result: the window minus what is used, or nothing while the use isn't known. */
+export function leftLine(context: { tokens?: number; window: number } | undefined): string | undefined {
+  if (context?.tokens === undefined || context.window <= 0) return undefined
+  return `tokens remaining: ${Math.max(0, context.window - context.tokens)}`
+}
+
 export type Signal = {
   now: number
   /** When this loop (the session, or a subagent) started. */

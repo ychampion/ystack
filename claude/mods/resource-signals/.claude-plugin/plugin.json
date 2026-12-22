@@ -1,6 +1,6 @@
 {
   "name": "resource-signals",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
   "author": {
     "name": "ychampion"
@@ -29,6 +29,12 @@
       "title": "Show the context fill",
       "description": "Add how many tokens of the context window the main conversation uses.",
       "default": true
+    },
+    "tokensLeft": {
+      "type": "boolean",
+      "title": "Count down the context on every tool result",
+      "description": "Add \"tokens remaining: N\" to each tool result of the main conversation, so Claude sees how much room it has left at every step.",
+      "default": false
     },
     "showLanded": {
       "type": "boolean",

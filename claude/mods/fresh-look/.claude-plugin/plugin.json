@@ -1,6 +1,6 @@
 {
   "name": "fresh-look",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /fresh-look lists the rules Claude has added.",
   "author": {
     "name": "ychampion"

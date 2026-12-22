@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { type Unlanded, hoursUnlanded, isLanding, worked } from './run.ts'
-import { isDue, parseDeadline, signalLine } from './signal.ts'
+import { isDue, leftLine, parseDeadline, signalLine } from './signal.ts'
 
 // Shows Claude the clock, the deadline, the context fill and how long nothing has landed. Hidden limits
 // make a model start work it can't finish or stop with time left; a visible, real limit lets it plan.
@@ -12,6 +12,7 @@ let everyMinutes = 10
 let deadlineMinutes = 0
 let showContext = true
 let showLanded = true
+let tokensLeft = false
 
 let deadline: number | undefined
 let deadlineSource = ''
@@ -54,6 +55,7 @@ export const register: Register = (on, options) => {
   if (typeof options.deadlineMinutes === 'number' && options.deadlineMinutes > 0) deadlineMinutes = options.deadlineMinutes
   if (options.showContext === false) showContext = false
   if (options.showLanded === false) showLanded = false
+  if (options.tokensLeft === true) tokensLeft = true
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -122,9 +124,15 @@ export const register: Register = (on, options) => {
       } else if (isOk && (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit')) unlanded = { ...unlanded, edits: unlanded.edits + 1 }
     }
 
-    if (loop !== 'main' && deadline === undefined) return ran
-    if (!isDue(lastAt.get(loop), now, everyMinutes, deadline)) return ran
-    lastAt.set(loop, now)
-    return { ...ran, context: [...(ran.context ?? []), await line($, loop, now)] }
+    const extra: string[] = []
+    if (tokensLeft && loop === 'main') {
+      const left = leftLine((await $.session.usage().catch(() => undefined))?.context)
+      if (left !== undefined) extra.push(left)
+    }
+    if ((loop === 'main' || deadline !== undefined) && isDue(lastAt.get(loop), now, everyMinutes, deadline)) {
+      lastAt.set(loop, now)
+      extra.push(await line($, loop, now))
+    }
+    return extra.length > 0 ? { ...ran, context: [...(ran.context ?? []), ...extra] } : ran
   }).catch(($, e, next) => next(e))
 }

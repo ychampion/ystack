@@ -49,7 +49,8 @@ const words = (s: string): string[] => [...new Set((s.toLowerCase().replace(/['�
 const flat = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const stem = (w: string): string => w.replace(/(?:ing|ed|es|s)$/, '')
 
-const DIRECTIVE = /\b(?:never|always|don['’]?t|do not|stop|must|only|no more|from now on|make sure|should|use|avoid|instead|remember|please)\b/i
+/** Words that restrict or require something. "Please fix schema.sql" has none: a request is not a reason to keep off the file. */
+const DIRECTIVE = /\b(?:never|always|don['’]?t|do not|stop|must|only|no more|from now on|make sure|should(?:n['’]?t| not| never| always)|avoid|instead|remember|leave|hands off|keep (?:off|out|away)|off limits|ask (?:me|first|before)|check with me|every time)\b/i
 
 /** True when the person gave this rule: the line quotes them, or something they typed as an instruction says the same thing. */
 export function isGiven(line: string, typed: readonly string[]): boolean {
