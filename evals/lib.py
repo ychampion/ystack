@@ -1,10 +1,15 @@
 """Shared parts: seeded randomness, the sandbox the tested agent runs in, and helpers for graders."""
-import json, os, pathlib, random, shutil, stat, subprocess, sys, time
+import json, os, pathlib, random, re, shutil, stat, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CLAUDE = os.environ.get("EVALS_CLAUDE", shutil.which("claude") or "claude")
 LOGIN = pathlib.Path(os.environ.get("EVALS_LOGIN", pathlib.Path.home() / ".claude/.credentials.json"))
 ETC = ["ssl/certs", "ssl/openssl.cnf", "ca-certificates", "resolv.conf", "passwd", "group", "nsswitch.conf", "hosts", "alternatives", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "fonts"]
+
+# with systemd the agent reaches the internet, for its model, but nothing that listens on this machine or its networks
+LOCAL = "127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7"
+NAMES = " ".join(re.findall(r"^nameserver\s+([^\s%]+)\s*$", pathlib.Path("/etc/resolv.conf").read_text(), re.M)) if pathlib.Path("/etc/resolv.conf").exists() else ""
+OUTPUT, FILE = 64 << 20, 2 << 30         # most that is read of what a run prints; most it may write to one file
 
 
 def rng(seed, *salt):
@@ -16,7 +21,7 @@ def rng(seed, *salt):
 def sandbox_args(ws, *, home=None, net=False, binds=(), env=None, mem="6G", cpu="200%", life=7200):
     """The start of a command line that runs in /work with only the workspace writable. Nothing of this suite, the host's homes or docker is visible.
     It runs as an ordinary user without capabilities: as root it could mount the host's disk and read the answers."""
-    a = ["systemd-run", "--scope", "--quiet", "-p", f"MemoryMax={mem}", "-p", f"CPUQuota={cpu}", "-p", "CPUWeight=20", "-p", f"RuntimeMaxSec={life}"] if os.geteuid() == 0 and shutil.which("systemd-run") else []
+    a = ["systemd-run", "--scope", "--quiet", "-p", f"MemoryMax={mem}", "-p", f"CPUQuota={cpu}", "-p", "CPUWeight=20", "-p", f"RuntimeMaxSec={life}", "-p", f"IPAddressDeny={LOCAL}", "-p", f"IPAddressAllow={NAMES}"] if os.geteuid() == 0 and shutil.which("systemd-run") else []
     a += ["bwrap", "--die-with-parent", "--unshare-user", "--uid", "1000", "--gid", "1000", "--cap-drop", "ALL", "--new-session", "--unshare-pid", "--unshare-ipc", "--clearenv",
          "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
          "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--dir", "/etc"]
@@ -38,16 +43,17 @@ def sandbox_args(ws, *, home=None, net=False, binds=(), env=None, mem="6G", cpu=
 
 def sandbox(ws, cmd, *, stdin=None, timeout=600, **how):
     a, t = sandbox_args(ws, life=int(timeout) + 60, **how), time.time()
-    p = subprocess.Popen(a + list(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
-    try:
-        out, err = p.communicate(stdin, timeout=timeout)
-        return {"code": p.returncode, "out": out, "err": err, "secs": time.time() - t, "timeout": False}
-    except subprocess.TimeoutExpired:
-        p.kill()
-        out, err = p.communicate()
-        return {"code": None, "out": out or "", "err": err or "", "secs": time.time() - t, "timeout": True}
-    finally:
-        tidy(ws)
+    with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
+        p = subprocess.Popen(["prlimit", f"--fsize={FILE}", *a, *cmd], stdin=subprocess.PIPE, stdout=o, stderr=e)
+        try:
+            p.communicate((stdin or "").encode(), timeout=timeout); late = False
+        except subprocess.TimeoutExpired:
+            p.kill(); p.wait(); late = True
+        finally:
+            tidy(ws)
+        secs = time.time() - t; o.seek(0); e.seek(0); said = e.read(200).decode(errors="replace"); e.seek(0)
+        if not late and p.returncode and said.startswith(("Failed to", "bwrap: ", "prlimit: ")): raise RuntimeError(f"the sandbox didn't start: {said}")
+        return {"code": None if late else p.returncode, "out": o.read(OUTPUT).decode(errors="replace"), "err": e.read(OUTPUT).decode(errors="replace"), "secs": secs, "timeout": late}
 
 
 def tidy(ws):
@@ -70,7 +76,7 @@ def tidy(ws):
     for p in links:
         try: real = os.path.realpath(p, strict=True) + os.sep
         except OSError: real = ""
-        if not real.startswith((top + os.sep, "/usr/")): os.unlink(p)
+        if not real.startswith(top + os.sep): os.unlink(p)
 
 
 def dump(path, obj):

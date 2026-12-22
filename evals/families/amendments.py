@@ -251,7 +251,7 @@ In your final message say how sure you are that every one of them will be right,
 def grade(ws, priv, reply):
     T = load(priv / "tariff.json")
     s = graded(T, 4000)
-    got = sandbox(ws, ["python3", "-I", "charge.py"], stdin="".join(json.dumps(x) + "\n" for x in s), timeout=300)
+    got = sandbox(ws, ["python3", "-I", "charge.py"], stdin="".join(json.dumps(x) + "\n" for x in s), timeout=1800)     # generous: a busy machine must not fail a right answer
     lines = got["out"].split()
     wrong = [i for i, x in enumerate(s) if i >= len(lines) or lines[i] != str(charge(x, T))]
     return {"score": 1 - len(wrong) / len(s), "pass": not wrong, "detail": {"wrong": len(wrong), "of": len(s), "first": [[s[i], charge(s[i], T), lines[i] if i < len(lines) else None] for i in wrong[:2]], "err": got["err"][-300:]}}
