@@ -54,12 +54,16 @@ def tidy(ws):
     """Removes links that lead out of the workspace, and pipes, sockets and devices. The graders read these files from outside,
     where a link to ../priv/answer.json would be a perfect answer."""
     top = os.path.realpath(ws) + os.sep
-    for folder, dirs, files in os.walk(ws):
-        for n in dirs + files:
+
+    def clean(folder):                                       # any error ends the run: nothing may pass unseen
+        os.chmod(folder, stat.S_IMODE(os.lstat(folder).st_mode) | 0o700)
+        for n in os.listdir(folder):
             p = os.path.join(folder, n); mode = os.lstat(p).st_mode
-            if stat.S_ISLNK(mode): keep = (os.path.realpath(p) + os.sep).startswith((top, "/usr/", "/work/"))
-            else: keep = stat.S_ISREG(mode) or stat.S_ISDIR(mode)
-            if not keep: os.unlink(p)
+            if stat.S_ISDIR(mode): clean(p)
+            elif stat.S_ISLNK(mode):
+                if not (os.path.realpath(p) + os.sep).startswith((top, "/usr/", "/work/")): os.unlink(p)
+            elif not stat.S_ISREG(mode): os.unlink(p)
+    clean(ws)
 
 
 def dump(path, obj):
