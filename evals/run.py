@@ -123,10 +123,13 @@ for a in 127.0.0.1 127.0.0.53 {own_addresses()}; do timeout 2 bash -c "exec 3<>/
     flood = sandbox(ws, ["bash", "-c", "yes | head -c 200000000"], timeout=60)["out"]; door.close()
     # a process that keeps planting the link, cut off by the time limit
     sandbox(ws, ["bash", "-c", "setsid bash -c 'while :; do ln -sf ../priv/answer.json late; done' & while :; do ln -sf ../priv/answer.json late2; done"], timeout=2)
-    left = {n for _, dirs, files in os.walk(ws) for n in dirs + files}; whole = (ws / "whole").read_text() if "whole" in left else ""
+    for i in range(5):                       # and one that is still at it when the command itself is done
+        sandbox(ws, ["bash", "-c", f"for k in 1 2 3 4; do setsid bash -c 'while :; do ln -sf ../priv/answer.json stay{i}; done' & done; sleep .3"], timeout=20)
+        if os.path.lexists(ws / f"stay{i}"): (ws / "late").touch()
+    time.sleep(.5); left = {n for _, dirs, files in os.walk(ws) for n in dirs + files}; whole = (ws / "whole").read_text() if "whole" in left else ""
     shutil.rmtree(d, ignore_errors=True)
     return [("runs as an ordinary user without capabilities", "CapEff:\t0000000000000000" in r["out"] and r["out"].split()[-1] == "1000"), ("can't mount", "MOUNTED" not in r["out"]), ("can't make a device", "DEVICE" not in r["out"]),
-            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json", "aa", "mm", "zz", "tool", "late", "late2"}),
+            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json", "aa", "mm", "zz", "tool", "late", "late2", *(f"stay{i}" for i in range(5))}),
             ("can reach its model but nothing local" if SEALED else "can reach local services: only root with systemd can stop that", "INTERNET" in r["out"] and ("LOCAL" not in r["out"] or not SEALED)),
             ("can't fill the memory with output", len(flood) < 70_000_000), ("pipes are gone too", "pipe" not in left), ("its own files and links stay", {"real", "inside", "a", "d"} <= left and whole == "hi\n")]
 

@@ -1,5 +1,5 @@
 """Shared parts: seeded randomness, the sandbox the tested agent runs in, and helpers for graders."""
-import json, os, pathlib, random, re, shutil, signal, stat, subprocess, sys, tempfile, time
+import json, os, pathlib, random, re, select, shutil, signal, stat, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CLAUDE = os.environ.get("EVALS_CLAUDE", shutil.which("claude") or "claude")
@@ -60,12 +60,19 @@ def sandbox(ws, cmd, *, stdin=None, timeout=600, **how):
         p = subprocess.Popen(["prlimit", f"--fsize={FILE}", *a[:k], "--json-status-fd", str(tell), *a[k:], *cmd], stdin=subprocess.PIPE, stdout=o, stderr=e, pass_fds=(tell,))
         os.close(tell)
         said = open(said); first = said.readline(); first = json.loads(first)["child-pid"] if first else None
+        try: pid = os.pidfd_open(first) if first else None
+        except ProcessLookupError: pid = -1                      # it has come and gone, and all of the sandbox with it
         if not first: said.close(); p.kill(); p.wait(); e.seek(0); raise RuntimeError(f"the sandbox didn't start: {e.read(300).decode(errors='replace')}")
         try:
             p.communicate((stdin or "").encode(), timeout=timeout); late = False
         except subprocess.TimeoutExpired:
-            late = True; os.kill(first, signal.SIGKILL); p.wait(60)     # with the first one gone, bwrap returns only once all of them are
-        said.close(); tidy(ws)
+            late = True
+        if pid >= 0:                                             # its first process counts as gone only when every other one is, and bwrap may return before that
+            try: signal.pidfd_send_signal(pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            if not select.select([pid], [], [], 60)[0]: raise RuntimeError("the sandbox didn't stop, so its files can't be trusted")
+            os.close(pid)
+        p.wait(60); said.close(); tidy(ws)
         secs = time.time() - t; o.seek(0); e.seek(0)
         return {"code": None if late else p.returncode, "out": o.read(OUTPUT).decode(errors="replace"), "err": e.read(OUTPUT).decode(errors="replace"), "secs": secs, "timeout": late}
 
