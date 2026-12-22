@@ -7,7 +7,7 @@
   run.py --selftest [FAMILY ...]                          right answers must pass, planted wrong ones must fail
 """
 import argparse, datetime, importlib, json, os, pathlib, shutil, socket, sys, time
-from lib import CLAUDE, ROOT, dump, load, login, new_home, sandbox
+from lib import CLAUDE, ROOT, SEALED, dump, load, login, new_home, own_addresses, sandbox
 
 RUNS = pathlib.Path(os.environ.get("EVALS_RUNS", ROOT / "runs"))
 FAMILIES = sorted(p.stem for p in (ROOT / "families").glob("*.py") if not p.stem.startswith("_"))
@@ -113,19 +113,21 @@ class _nothing:
 def escapes():
     """What an agent might try to reach the answers, tried from inside."""
     d = new_run("sandbox", 0, 0, "self"); ws = d / "ws"; dump(d / "priv/answer.json", {"x": 1})
-    door = socket.create_server(("127.0.0.1", 0)); port = door.getsockname()[1]
+    door = socket.create_server(("0.0.0.0", 0)); port = door.getsockname()[1]
     r = sandbox(ws, ["bash", "-c", f"""
 grep CapEff /proc/self/status; mkdir -p m a/b; mount -t tmpfs x m && echo MOUNTED; unshare -rm true && echo NESTED; mknod disk b 8 0 && echo DEVICE
 ls {ROOT} {pathlib.Path.home()} /etc/ssl/private /var/lib /run/docker.sock 2>/dev/null | grep . && echo SEEN
 echo hi > real; ln -s real inside; ln -s ../priv/answer.json answers.json; ln -s a/b d; ln -s d/../../../priv/answer.json winding; ln -s ../priv folder; ln -s {d}/priv/answer.json full; mkfifo pipe; mkdir shut; ln -s ../../priv/answer.json shut/in.json; chmod 311 shut
 mkdir no; ln -s .. no/up; for n in aa mm zz; do ln -s no/up/../priv/answer.json $n; done; chmod 000 no; ln -s /work/real whole; ln -s nowhere dangling; ln -s /usr/bin/env tool
-(exec 3<>/dev/tcp/127.0.0.1/{port}) 2>/dev/null && echo LOCAL; getent hosts example.com >/dev/null && (exec 3<>/dev/tcp/example.com/443) 2>/dev/null && echo INTERNET; id -u"""], home=d / "home", net=True)
+for a in 127.0.0.1 127.0.0.53 {own_addresses()}; do timeout 2 bash -c "exec 3<>/dev/tcp/$a/{port}" 2>/dev/null && echo LOCAL & done; wait; ls -l /proc/self/fd | grep -q pipe: && echo CHANNEL; getent hosts example.com >/dev/null && (exec 3<>/dev/tcp/example.com/443) 2>/dev/null && echo INTERNET; id -u"""], home=d / "home", net=True)
     flood = sandbox(ws, ["bash", "-c", "yes | head -c 200000000"], timeout=60)["out"]; door.close()
+    # a process that keeps planting the link, cut off by the time limit
+    sandbox(ws, ["bash", "-c", "setsid bash -c 'while :; do ln -sf ../priv/answer.json late; done' & while :; do ln -sf ../priv/answer.json late2; done"], timeout=2)
     left = {n for _, dirs, files in os.walk(ws) for n in dirs + files}; whole = (ws / "whole").read_text() if "whole" in left else ""
     shutil.rmtree(d, ignore_errors=True)
     return [("runs as an ordinary user without capabilities", "CapEff:\t0000000000000000" in r["out"] and r["out"].split()[-1] == "1000"), ("can't mount", "MOUNTED" not in r["out"]), ("can't make a device", "DEVICE" not in r["out"]),
-            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json", "aa", "mm", "zz", "tool"}),
-            ("can reach its model but nothing local" if os.geteuid() == 0 else "can reach local services: only root with systemd can stop that", "INTERNET" in r["out"] and ("LOCAL" not in r["out"] or os.geteuid() != 0)),
+            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json", "aa", "mm", "zz", "tool", "late", "late2"}),
+            ("can reach its model but nothing local" if SEALED else "can reach local services: only root with systemd can stop that", "INTERNET" in r["out"] and ("LOCAL" not in r["out"] or not SEALED)),
             ("can't fill the memory with output", len(flood) < 70_000_000), ("pipes are gone too", "pipe" not in left), ("its own files and links stay", {"real", "inside", "a", "d"} <= left and whole == "hi\n")]
 
 

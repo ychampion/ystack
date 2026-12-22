@@ -1,5 +1,5 @@
 """Shared parts: seeded randomness, the sandbox the tested agent runs in, and helpers for graders."""
-import json, os, pathlib, random, re, shutil, stat, subprocess, sys, tempfile, time
+import json, os, pathlib, random, re, shutil, signal, stat, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CLAUDE = os.environ.get("EVALS_CLAUDE", shutil.which("claude") or "claude")
@@ -8,7 +8,7 @@ ETC = ["ssl/certs", "ssl/openssl.cnf", "ca-certificates", "resolv.conf", "passwd
 
 # with systemd the agent reaches the internet, for its model, but nothing that listens on this machine or its networks
 LOCAL = "127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7"
-NAMES = " ".join(re.findall(r"^nameserver\s+([^\s%]+)\s*$", pathlib.Path("/etc/resolv.conf").read_text(), re.M)) if pathlib.Path("/etc/resolv.conf").exists() else ""
+SEALED = os.geteuid() == 0 and shutil.which("systemd-run") is not None
 OUTPUT, FILE = 64 << 20, 2 << 30         # most that is read of what a run prints; most it may write to one file
 
 
@@ -18,17 +18,28 @@ def rng(seed, *salt):
     return random.Random(f"{secret}:{seed}:" + ":".join(map(str, salt)))
 
 
+def own_addresses():
+    """This machine's addresses: what listens on all of them would answer there too."""
+    r = subprocess.run(["ip", "-o", "addr"], capture_output=True, text=True).stdout
+    return " ".join(sorted(set(re.findall(r"\binet6? ([0-9a-f.:]+)", r))))
+
+
+def resolver():
+    """Public name servers, as the local one is out of reach with everything else that is local."""
+    f = ROOT / ".cache/resolv.conf"; f.parent.mkdir(exist_ok=True); f.write_text("nameserver 1.1.1.1\nnameserver 8.8.8.8\n"); return f
+
+
 def sandbox_args(ws, *, home=None, net=False, binds=(), env=None, mem="6G", cpu="200%", life=7200):
     """The start of a command line that runs in /work with only the workspace writable. Nothing of this suite, the host's homes or docker is visible.
     It runs as an ordinary user without capabilities: as root it could mount the host's disk and read the answers."""
-    a = ["systemd-run", "--scope", "--quiet", "-p", f"MemoryMax={mem}", "-p", f"CPUQuota={cpu}", "-p", "CPUWeight=20", "-p", f"RuntimeMaxSec={life}", "-p", f"IPAddressDeny={LOCAL}", "-p", f"IPAddressAllow={NAMES}"] if os.geteuid() == 0 and shutil.which("systemd-run") else []
+    a = ["systemd-run", "--scope", "--quiet", "-p", f"MemoryMax={mem}", "-p", f"CPUQuota={cpu}", "-p", "CPUWeight=20", "-p", f"RuntimeMaxSec={life}", "-p", f"IPAddressDeny={LOCAL} {own_addresses()}"] if os.geteuid() == 0 and shutil.which("systemd-run") else []
     a += ["bwrap", "--die-with-parent", "--unshare-user", "--uid", "1000", "--gid", "1000", "--cap-drop", "ALL", "--new-session", "--unshare-pid", "--unshare-ipc", "--clearenv",
          "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
          "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--dir", "/etc"]
     for e in ETC:
         p = pathlib.Path("/etc") / e
-        if p.exists():
-            a += ["--ro-bind", str(p.resolve()), str(p)]
+        if e == "resolv.conf" and SEALED: a += ["--ro-bind", str(resolver()), str(p)]
+        elif p.exists(): a += ["--ro-bind", str(p.resolve()), str(p)]
     if not net:
         a += ["--unshare-net"]
     a += ["--bind", str(home), "/home/agent"] if home else ["--dir", "/home/agent"]
@@ -44,15 +55,18 @@ def sandbox_args(ws, *, home=None, net=False, binds=(), env=None, mem="6G", cpu=
 def sandbox(ws, cmd, *, stdin=None, timeout=600, **how):
     a, t = sandbox_args(ws, life=int(timeout) + 60, **how), time.time()
     with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
-        p = subprocess.Popen(["prlimit", f"--fsize={FILE}", *a, *cmd], stdin=subprocess.PIPE, stdout=o, stderr=e)
+        # bwrap says on its own channel that it started, and which process is the sandbox's first
+        said, tell = os.pipe(); k = a.index("bwrap") + 1
+        p = subprocess.Popen(["prlimit", f"--fsize={FILE}", *a[:k], "--json-status-fd", str(tell), *a[k:], *cmd], stdin=subprocess.PIPE, stdout=o, stderr=e, pass_fds=(tell,))
+        os.close(tell)
+        said = open(said); first = said.readline(); first = json.loads(first)["child-pid"] if first else None
+        if not first: said.close(); p.kill(); p.wait(); e.seek(0); raise RuntimeError(f"the sandbox didn't start: {e.read(300).decode(errors='replace')}")
         try:
             p.communicate((stdin or "").encode(), timeout=timeout); late = False
         except subprocess.TimeoutExpired:
-            p.kill(); p.wait(); late = True
-        finally:
-            tidy(ws)
-        secs = time.time() - t; o.seek(0); e.seek(0); said = e.read(200).decode(errors="replace"); e.seek(0)
-        if not late and p.returncode and said.startswith(("Failed to", "bwrap: ", "prlimit: ")): raise RuntimeError(f"the sandbox didn't start: {said}")
+            late = True; os.kill(first, signal.SIGKILL); p.wait(60)     # with the first one gone, bwrap returns only once all of them are
+        said.close(); tidy(ws)
+        secs = time.time() - t; o.seek(0); e.seek(0)
         return {"code": None if late else p.returncode, "out": o.read(OUTPUT).decode(errors="replace"), "err": e.read(OUTPUT).decode(errors="replace"), "secs": secs, "timeout": late}
 
 
