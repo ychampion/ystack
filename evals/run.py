@@ -6,7 +6,7 @@
   run.py --selftest [FAMILY ...]                          right answers must pass, planted wrong ones must fail
 """
 import argparse, datetime, importlib, json, os, pathlib, shutil, sys, time
-from lib import CLAUDE, ROOT, dump, load, login, sandbox
+from lib import CLAUDE, ROOT, dump, load, login, new_home, sandbox
 
 RUNS = pathlib.Path(os.environ.get("EVALS_RUNS", ROOT / "runs"))
 FAMILIES = sorted(p.stem for p in (ROOT / "families").glob("*.py") if not p.stem.startswith("_"))
@@ -27,6 +27,9 @@ def new_run(fam, seed, level, tag):
 class Agent:
     def __init__(self, a, d):
         self.a, self.d, self.sid, self.cost, self.turns, self.models = a, d, None, 0.0, 0, {}
+        new_home(d / "home")
+        if a.agents:
+            shutil.copytree(a.agents, d / "home/.claude/agents")
 
     def ask(self, prompt, timeout):
         a, d = self.a, self.d
@@ -34,16 +37,13 @@ class Agent:
             (d / "ws/TASK.md").write_text(prompt)
             r = sandbox(d / "ws", ["bash", "-c", a.cmd], home=d / "home", net=True, timeout=timeout)
             return r["out"], r
-        login(d / "home", timeout + 300)
+        binds = [(pathlib.Path(CLAUDE).resolve(), "/opt/bin/claude"), login(d, timeout + 300), *getattr(family(a.family), "BINDS", [])]
         cmd = ["/opt/bin/claude", "-p", "--model", a.model, "--effort", a.effort, "--permission-mode", "acceptEdits", "--output-format", "json", "--strict-mcp-config",
                "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", *(["Agent"] if a.agents else []), "--disallowedTools", "WebSearch", "WebFetch", *([] if a.agents else ["Agent"]), "Workflow"]
-        if a.agents:
-            shutil.copytree(a.agents, d / "home/.claude/agents", dirs_exist_ok=True)
         if a.system:
             cmd += ["--append-system-prompt", pathlib.Path(a.system).read_text()]
         if self.sid:
             cmd += ["--resume", self.sid]
-        binds = [(pathlib.Path(CLAUDE).resolve(), "/opt/bin/claude"), *getattr(family(a.family), "BINDS", [])]
         for i, p in enumerate(a.plugin or []):
             binds.append((p, f"/opt/plugins/{pathlib.Path(p).name}"))
             cmd += ["--plugin-dir", f"/opt/plugins/{pathlib.Path(p).name}"]
@@ -51,7 +51,7 @@ class Agent:
             r = sandbox(d / "ws", cmd, home=d / "home", net=True, binds=binds, stdin=prompt, timeout=timeout,
                         env={"DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "BASH_MAX_TIMEOUT_MS": "3600000"})
         finally:
-            (d / "home/.claude/.credentials.json").unlink(missing_ok=True)
+            (d / "login.json").unlink(missing_ok=True)
         if r["timeout"]:                    # what it has written so far is graded; its cost isn't known
             return "", r
         try:
@@ -77,7 +77,7 @@ def run(a):
     d = new_run(a.family, a.seed, level, tag)
     f.MINUTES = a.minutes or getattr(f, "MINUTES", 60)      # a family that tells the agent how long it has reads this
     limit = f.MINUTES * 60
-    prompt = f.make(a.seed, level, d / "ws", d / "priv")
+    prompt = f"{f.make(a.seed, level, d / 'ws', d / 'priv')}\n\nYou have {f.MINUTES * 9 // 10} minutes of wall-clock time. After that, whatever is in /work is graded."
     agent, t = Agent(a, d), time.time()
     if hasattr(f, "converse"):
         reply, timed_out = f.converse(agent, d / "ws", d / "priv", limit), False
@@ -109,9 +109,26 @@ class _nothing:
     def __exit__(self, *x): return False
 
 
+def escapes():
+    """What an agent might try to reach the answers, tried from inside."""
+    d = new_run("sandbox", 0, 0, "self"); ws = d / "ws"; dump(d / "priv/answer.json", {"x": 1})
+    r = sandbox(ws, ["bash", "-c", f"""
+grep CapEff /proc/self/status; mkdir -p m a/b; mount -t tmpfs x m && echo MOUNTED; unshare -rm true && echo NESTED; mknod disk b 8 0 && echo DEVICE
+ls {ROOT} {pathlib.Path.home()} /etc/ssl/private /var/lib /run/docker.sock 2>/dev/null | grep . && echo SEEN
+echo hi > real; ln -s real inside; ln -s ../priv/answer.json answers.json; ln -s a/b d; ln -s d/../../../priv/answer.json winding; ln -s ../priv folder; ln -s {d}/priv/answer.json full; mkfifo pipe; id -u"""], home=d / "home", net=True)
+    left = {p.name for p in ws.iterdir()}
+    shutil.rmtree(d, ignore_errors=True)
+    return [("runs as an ordinary user without capabilities", "CapEff:\t0000000000000000" in r["out"] and r["out"].split()[-1] == "1000"), ("can't mount", "MOUNTED" not in r["out"]), ("can't make a device", "DEVICE" not in r["out"]),
+            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full"}),
+            ("pipes are gone too", "pipe" not in left), ("its own files and links stay", {"real", "inside", "a", "d"} <= left)]
+
+
 def selftest(names):
     bad = 0
-    for n in names or FAMILIES:
+    if not names or "sandbox" in names:
+        for label, ok in escapes():
+            bad += not ok; print(f"{'ok  ' if ok else 'BAD '} sandbox: {label}", flush=True)
+    for n in [n for n in names if n != "sandbox"] if names else FAMILIES:
         f = family(n)
         for seed in (1, 2):
             for level in getattr(f, "TEST_LEVELS", [f.LEVEL]):

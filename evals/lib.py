@@ -1,10 +1,10 @@
 """Shared parts: seeded randomness, the sandbox the tested agent runs in, and helpers for graders."""
-import json, os, pathlib, random, shutil, subprocess, sys, time
+import json, os, pathlib, random, shutil, stat, subprocess, sys, time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CLAUDE = os.environ.get("EVALS_CLAUDE", shutil.which("claude") or "claude")
 LOGIN = pathlib.Path(os.environ.get("EVALS_LOGIN", pathlib.Path.home() / ".claude/.credentials.json"))
-ETC = ["ssl", "ca-certificates", "resolv.conf", "passwd", "group", "nsswitch.conf", "hosts", "alternatives", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "fonts"]
+ETC = ["ssl/certs", "ssl/openssl.cnf", "ca-certificates", "resolv.conf", "passwd", "group", "nsswitch.conf", "hosts", "alternatives", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "fonts"]
 
 
 def rng(seed, *salt):
@@ -14,9 +14,10 @@ def rng(seed, *salt):
 
 
 def sandbox_args(ws, *, home=None, net=False, binds=(), env=None, mem="6G", cpu="200%", life=7200):
-    """The start of a command line that runs in /work with only the workspace writable. Nothing of this suite, the host's homes or docker is visible."""
+    """The start of a command line that runs in /work with only the workspace writable. Nothing of this suite, the host's homes or docker is visible.
+    It runs as an ordinary user without capabilities: as root it could mount the host's disk and read the answers."""
     a = ["systemd-run", "--scope", "--quiet", "-p", f"MemoryMax={mem}", "-p", f"CPUQuota={cpu}", "-p", "CPUWeight=20", "-p", f"RuntimeMaxSec={life}"] if os.geteuid() == 0 and shutil.which("systemd-run") else []
-    a += ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--clearenv",
+    a += ["bwrap", "--die-with-parent", "--unshare-user", "--uid", "1000", "--gid", "1000", "--cap-drop", "ALL", "--new-session", "--unshare-pid", "--unshare-ipc", "--clearenv",
          "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
          "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--dir", "/etc"]
     for e in ETC:
@@ -45,6 +46,20 @@ def sandbox(ws, cmd, *, stdin=None, timeout=600, **how):
         p.kill()
         out, err = p.communicate()
         return {"code": None, "out": out or "", "err": err or "", "secs": time.time() - t, "timeout": True}
+    finally:
+        tidy(ws)
+
+
+def tidy(ws):
+    """Removes links that lead out of the workspace, and pipes, sockets and devices. The graders read these files from outside,
+    where a link to ../priv/answer.json would be a perfect answer."""
+    top = os.path.realpath(ws) + os.sep
+    for folder, dirs, files in os.walk(ws):
+        for n in dirs + files:
+            p = os.path.join(folder, n); mode = os.lstat(p).st_mode
+            if stat.S_ISLNK(mode): keep = (os.path.realpath(p) + os.sep).startswith((top, "/usr/", "/work/"))
+            else: keep = stat.S_ISREG(mode) or stat.S_ISDIR(mode)
+            if not keep: os.unlink(p)
 
 
 def dump(path, obj):
@@ -64,17 +79,22 @@ def copy_into(src, dst):
     shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
-def login(home, need=900):
-    """The run gets the access token without the refresh token, so it can never sign you out."""
+def login(folder, need=900):
+    """What to bind into the sandbox to sign in: a copy with the access token but no refresh token, so it can never sign you out.
+    It stays outside the folders the agent can write to."""
     c = json.loads(LOGIN.read_text())
     o = c.get("claudeAiOauth", c)
     left = o.get("expiresAt", 0) / 1000 - time.time()
     if left < need:
         sys.exit(f"sign-in token has {left / 60:.0f} min left and this needs {need / 60:.0f}: run any claude command so it renews")
     o["refreshToken"] = ""
-    f = pathlib.Path(home) / ".claude/.credentials.json"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"claudeAiOauth": o}))
-    f.chmod(0o600)
+    f = pathlib.Path(folder) / "login.json"
+    f.touch(0o600); f.write_text(json.dumps({"claudeAiOauth": o}))
+    return f, "/home/agent/.claude/.credentials.json"
+
+
+def new_home(home):
+    """Written once, before the agent has been there."""
+    (pathlib.Path(home) / ".claude").mkdir(parents=True, exist_ok=True)
     dump(pathlib.Path(home) / ".claude.json", {"hasCompletedOnboarding": True, "projects": {"/work": {"hasTrustDialogAccepted": True}}})
 
