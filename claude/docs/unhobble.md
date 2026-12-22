@@ -50,6 +50,12 @@ It informs and never enforces; hard limits stay where they are.
   push, PR or deploy, with the number of file edits. In 30 days of one heavy user's logs, 17 of 108
   sessions that edited files went over two working hours that way, the longest almost 24. Whether the line
   changes that is not measured yet.
+- `tokensLeft` (0.3.0, off by default) puts `tokens remaining: N` on every tool result, after a report that this lifted
+  Opus 5.6 a lot on a benchmark of large programs. We found no gain. Five pairs on Opus 5.6 at `high`, same task and seed
+  with and without it: three scheduling problems came out 1.7%, 0.0% and 0.8% cheaper, two compressors at 98.2% against
+  98.2% and 95.7% against 98.0% of the theoretical limit. All five together cost $10.92 against $10.06. No run came near its
+  token limit and every prompt stated a time limit, which may already do the counter's job. Try it if your long runs stop
+  with work left and room to spare.
 - Tried and dropped: explaining when a failure came from the machine (memory, disk, a taken port). The same
   logs held 54 such failures. In 16, files were edited before anyone looked at the machine, but reading them
   showed Claude had already seen the cause and was carrying on with other work.
