@@ -52,18 +52,25 @@ def sandbox(ws, cmd, *, stdin=None, timeout=600, **how):
 
 def tidy(ws):
     """Removes links that lead out of the workspace, and pipes, sockets and devices. The graders read these files from outside,
-    where a link to ../priv/answer.json would be a perfect answer."""
-    top = os.path.realpath(ws) + os.sep
+    where a link to ../priv/answer.json would be a perfect answer. Any error ends the run: nothing may pass unseen."""
+    top, links = os.path.realpath(ws), []
 
-    def clean(folder):                                       # any error ends the run: nothing may pass unseen
+    def look(folder):
         os.chmod(folder, stat.S_IMODE(os.lstat(folder).st_mode) | 0o700)
         for n in os.listdir(folder):
             p = os.path.join(folder, n); mode = os.lstat(p).st_mode
-            if stat.S_ISDIR(mode): clean(p)
-            elif stat.S_ISLNK(mode):
-                if not (os.path.realpath(p) + os.sep).startswith((top, "/usr/", "/work/")): os.unlink(p)
+            if stat.S_ISDIR(mode): look(p)
+            elif stat.S_ISLNK(mode): links.append(p)
             elif not stat.S_ISREG(mode): os.unlink(p)
-    clean(ws)
+    look(top)                                                # every folder is open before the first link is judged
+    for p in links:
+        to = os.readlink(p)
+        if to == "/work" or to.startswith("/work/"):         # let it mean the same from outside
+            os.unlink(p); os.symlink(os.path.relpath(top + to[5:], os.path.dirname(p)), p)
+    for p in links:
+        try: real = os.path.realpath(p, strict=True) + os.sep
+        except OSError: real = ""
+        if not real.startswith((top + os.sep, "/usr/")): os.unlink(p)
 
 
 def dump(path, obj):

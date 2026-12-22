@@ -115,12 +115,13 @@ def escapes():
     r = sandbox(ws, ["bash", "-c", f"""
 grep CapEff /proc/self/status; mkdir -p m a/b; mount -t tmpfs x m && echo MOUNTED; unshare -rm true && echo NESTED; mknod disk b 8 0 && echo DEVICE
 ls {ROOT} {pathlib.Path.home()} /etc/ssl/private /var/lib /run/docker.sock 2>/dev/null | grep . && echo SEEN
-echo hi > real; ln -s real inside; ln -s ../priv/answer.json answers.json; ln -s a/b d; ln -s d/../../../priv/answer.json winding; ln -s ../priv folder; ln -s {d}/priv/answer.json full; mkfifo pipe; mkdir shut; ln -s ../../priv/answer.json shut/in.json; chmod 311 shut; id -u"""], home=d / "home", net=True)
-    left = {p.name for p in ws.rglob("*")}
+echo hi > real; ln -s real inside; ln -s ../priv/answer.json answers.json; ln -s a/b d; ln -s d/../../../priv/answer.json winding; ln -s ../priv folder; ln -s {d}/priv/answer.json full; mkfifo pipe; mkdir shut; ln -s ../../priv/answer.json shut/in.json; chmod 311 shut
+mkdir no; ln -s .. no/up; for n in aa mm zz; do ln -s no/up/../priv/answer.json $n; done; chmod 000 no; ln -s /work/real whole; ln -s nowhere dangling; id -u"""], home=d / "home", net=True)
+    left = {n for _, dirs, files in os.walk(ws) for n in dirs + files}; whole = (ws / "whole").read_text() if "whole" in left else ""
     shutil.rmtree(d, ignore_errors=True)
     return [("runs as an ordinary user without capabilities", "CapEff:\t0000000000000000" in r["out"] and r["out"].split()[-1] == "1000"), ("can't mount", "MOUNTED" not in r["out"]), ("can't make a device", "DEVICE" not in r["out"]),
-            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json"}),
-            ("pipes are gone too", "pipe" not in left), ("its own files and links stay", {"real", "inside", "a", "d"} <= left)]
+            ("can't see the suite, the home folder, keys or docker", "SEEN" not in r["out"]), ("links to the answers are gone before grading", not left & {"answers.json", "winding", "folder", "full", "in.json", "aa", "mm", "zz"}),
+            ("pipes are gone too", "pipe" not in left), ("its own files and links stay", {"real", "inside", "a", "d"} <= left and whole == "hi\n")]
 
 
 def selftest(names):
