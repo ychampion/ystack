@@ -6,7 +6,7 @@ On one heavy user's logs, it cut usage about 78% per hour of work and 39% per AP
 
 How that user runs agents, and which mods and skills carry each habit: [the playbook](claude/docs/playbook.md). It covers delegation, prompting, memory, writing your own skills and eval loops, each with its numbers, and scores ystack's own mods and skills with and without them.
 
-> **Early version (0.2).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
+> **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
 
 ## Install for Claude Code: start with the core
 
