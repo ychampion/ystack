@@ -110,6 +110,9 @@ function tableText(cfg: Config): string {
   return lines.join('\n')
 }
 
+/** The person's own words: typed, through Remote Control, or the prompt of a `claude -p` run. */
+const isPerson = (o: { kind: string }): boolean => o.kind === 'composer' || o.kind === 'bridge' || o.kind === 'sdk'
+
 export const register: Register = (on, options) => {
   const cfg = configFrom(options)
   cap = capFrom(options.maxAgents)
@@ -129,6 +132,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'model-router' }, async ($, e) => {
     const set = /^\s*agents\s+(\S+)\s*$/i.exec(e.args ?? '')
     if (!set) return { text: tableText(cfg) }
+    if (!isPerson(e.origin)) return { text: 'model-router: only the user can change the limit (type the command yourself).' }
     const n = capFrom(set[1], -1)
     if (n < 0) return { text: 'Give a whole number from 0 to 64, for example: /model-router agents 8' }
     cap = n
@@ -137,7 +141,7 @@ export const register: Register = (on, options) => {
 
   // "Use 8 agents" from the person is their yes to that many, for this session.
   on('prompt.submit', async ($, e, next) => {
-    if (cap > 0 && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk')) {
+    if (cap > 0 && !e.command && isPerson(e.origin)) {
       const n = askedFor(e.text)
       if (n !== undefined && n > cap) {
         cap = n
@@ -183,7 +187,13 @@ export const register: Register = (on, options) => {
   // Every spawn: applies the model (any alias or full id). Spawns with no Agent tool call (workflow agents,
   // other plugins) are decided here. The effort their caller chose isn't visible, so it is left alone.
   on('agent.spawn', async ($, e, next) => {
-    if (e.fork || e.resume) return next(e)
+    if (e.resume) return next(e)
+    if (e.fork) {
+      const ran = await next(e)
+      // A fork is never routed, but it carries the whole context: it counts like any other agent.
+      if (ran.deny === undefined && ran.agentId && launching.delete(e.tool_use_id)) started.add(ran.agentId)
+      return ran
+    }
     let d = pending.get(e.tool_use_id) ?? pending.get(keyOf(e.description, e.prompt))
     if (!d) {
       const req: Request = { description: e.description, prompt: e.prompt, subagentType: e.subagentType, ...(e.model !== undefined ? { model: e.model } : {}) }

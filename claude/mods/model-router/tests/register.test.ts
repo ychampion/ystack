@@ -18,7 +18,7 @@ function host($: Engine, on: On, classifyAnswer?: string): Seen {
   on('tool.call', async (_, e) => {
     if (e.tool !== 'Agent') return { result: 'ok' }
     seen.tool.push({ model: e.model, effort: e.effort, subagent_type: e.subagent_type })
-    const s = await $.agent.spawn({ tool_use_id: e.tool_use_id, prompt: e.prompt, description: e.description, subagentType: e.subagent_type ?? 'general-purpose', ...(e.model ? { model: e.model } : {}) } as never)
+    const s = await $.agent.spawn({ tool_use_id: e.tool_use_id, prompt: e.prompt, description: e.description, subagentType: e.subagent_type ?? 'general-purpose', ...(e.subagent_type === 'fork' ? { fork: true } : {}), ...(e.model ? { model: e.model } : {}) } as never)
     if (s.deny !== undefined) return { deny: s.deny }
     for await (const c of $.turn.step({ turnId: 't1', index: 0, model: 'm', effort: e.effort ?? OWN, messageCount: 1, agentId: s.agentId } as never)) void c
     return { result: 'started' }
@@ -223,6 +223,12 @@ test('a fifth agent is refused while four run, and starts once one has finished'
   expect((await $.tool.call(agent('Implement part 6', 'part 6'))).deny).toBeDefined()
 })
 
+test('a fork counts too: it carries the whole context', { options: { maxAgents: 2 } }, async ($, on) => {
+  host($ as never, on)
+  for (const i of [1, 2]) expect((await $.tool.call(agent(`Fork ${i}`, 'x', { subagent_type: 'fork' }))).deny).toBeUndefined()
+  expect((await $.tool.call(agent('Fork 3', 'x', { subagent_type: 'fork' }))).deny).toBeDefined()
+})
+
 test('a call that never started an agent gives its place back', { options: { maxAgents: 1 } }, async ($, on) => {
   on('tool.call', () => ({ deny: 'not allowed' }))
   await $.tool.call(agent('Implement A', 'a'))
@@ -238,11 +244,14 @@ test('the person raises the limit, by asking for a number or with the command; a
   expect(await go()).toBe(false)
   await $.prompt.submit({ text: 'use 9 agents', origin: { kind: 'plugin', name: 'other' } } as never)
   expect(await go()).toBe(false)
-  await $.command.run({ command: 'model-router', args: 'agents 2' } as never)
+  const typed = (args: string, origin: object = { kind: 'composer' }) => $.command.run({ command: 'model-router', args, origin } as never) as Promise<{ text?: string }>
+  expect((await typed('agents 9', { kind: 'plugin', name: 'other' })).text).toContain('only the user')
+  expect(await go()).toBe(false)
+  await typed('agents 2')
   expect(await go()).toBe(true)
   expect(await go()).toBe(false)
   await $.prompt.submit({ text: 'ok, use up to 3 agents', origin: { kind: 'composer' } } as never)
   expect(await go()).toBe(true)
   expect(await go()).toBe(false)
-  expect((await $.command.run({ command: 'model-router', args: 'agents lots' } as never) as { text?: string }).text).toContain('whole number')
+  expect((await typed('agents lots')).text).toContain('whole number')
 })
