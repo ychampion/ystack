@@ -38,6 +38,15 @@ The reviewer wrote a test that reproduced each confirmed bug. All were fixed and
 
 **The lesson isn't that tests are useless.** Tests check what the author thought of. A reviewer who didn't write the code thinks of the rest.
 
+## A second case: the timer that never waited
+
+A mod that watched browser sessions had a timer that asked an MCP server for a link every 5 seconds and noted the time only when it got an answer. One evening the server stopped answering, and the session filled up with 999 waiting calls. A timer doesn't wait for its last tick, so any timer that calls something slow (an MCP tool, a process, the network) needs four things:
+
+- one call in flight per target: skip the tick while the last one is out;
+- the time of the last *attempt* recorded, failed ones included;
+- a small limit on failures in a row, then stop until something changes;
+- a test with a call that never answers. Read the time from `$.clock.now()`, not `Date.now()`: under a simulated clock a timer that checks `Date.now()` never comes due, and the test says nothing.
+
 ## Briefs that work
 
 Agents only know what's in the brief. A good one says:
