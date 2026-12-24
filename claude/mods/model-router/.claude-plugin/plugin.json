@@ -1,11 +1,17 @@
 {
   "name": "model-router",
-  "version": "0.1.1",
-  "description": "Gives every subagent the right model and effort from a routing table you control: reviews, security and hard bugs on the strong model at high effort, builds and fixes at medium, lookups and log triage on the small fast model. Replaces banned models and keeps explicit choices.",
+  "version": "0.2.0",
+  "description": "Gives every subagent the right model and effort from a routing table you control: reviews, security and hard bugs on the strong model at high effort, builds and fixes at medium, lookups and log triage on the small fast model. Replaces banned models, keeps explicit choices, and holds how many subagents run at once to 4 unless you ask for more.",
   "author": {
     "name": "ychampion"
   },
   "userConfig": {
+    "maxAgents": {
+      "type": "number",
+      "title": "Subagents at once",
+      "description": "How many subagents may run at the same time. Asking for a number (use 8 agents) or /model-router agents 8 raises it for the session. 0: no limit.",
+      "default": 4
+    },
     "strongModel": {
       "type": "string",
       "title": "Strong model",

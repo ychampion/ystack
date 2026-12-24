@@ -37,7 +37,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 | `loop-breaker` | When an agent repeats the same failure, it adds a note, then gets a second opinion from the same model (one extra call), then stops the agent and leaves you a decision in the inbox. | `secondOpinion` off, or raise `repeats` |
 | `brief-linter` | Adds missing requirements to every subagent brief: a real check, long output to a file, an "Assumptions I made" section, a loop cap. | disable the mod |
 | `assumptions-ledger` | Hands each subagent's assumptions to the main Claude to check. | disable the mod |
-| `model-router` | Sets the effort for `general-purpose` subagents that don't name their own (high for reviews, security and hard bugs, medium for builds) and puts lookups and log triage on the fast model (`haiku`). It picks no other model until you set `strongModel`. A model or effort you set yourself is kept unless you turn on `enforce`. | disable the mod |
+| `model-router` | Sets the effort for `general-purpose` subagents that don't name their own (high for reviews, security and hard bugs, medium for builds) and puts lookups and log triage on the fast model (`haiku`). It picks no other model until you set `strongModel`. A model or effort you set yourself is kept unless you turn on `enforce`. Holds subagents to 4 at once; asking for a number ("use 8 agents") raises it for the session. | `maxAgents: 0` lifts the limit; or disable the mod |
 
 **Stops or holds back commands**
 
@@ -99,7 +99,7 @@ Also in this folder: [`agents/`](agents/) holds the `opus-medium`, `opus-high` a
 | `decision-inbox` | A non-blocking `ask` tool: an agent records a decision that is yours, takes its recommended default and keeps working. `/inbox` lists them with plain-language context, from every session; answer in any of them, or press **✕** to keep the default and send nothing. Only the session that asked receives the answer: it collects it itself, so nothing is sent between sessions, a different permission mode doesn't hold it up, and a closed session gets it when resumed. | — |
 | `spec-sharpener` | On a large, open-ended build request, has Claude ask 3-4 pointed questions before it starts. `/sharpen on\|off`. | — |
 | `review-panel` | `/review-panel` picks specialist reviewers from the diff and runs them in parallel, then verifies their findings. | the `pr-review-toolkit` and `compound-engineering` plugins |
-| `model-router` | Gives every subagent the model and effort your rules call for: reviews, security and hard bugs on the strong model at high effort, builds at medium, lookups and log triage on the fast model. Swaps out models you've banned, respects explicit choices unless you set `enforce`. `/model-router` shows the last 20 decisions and why. | `strongModel`, `fastModel`, `reviewTier`, `bannedModels`, `enforce`, `classifier` |
+| `model-router` | Gives every subagent the model and effort your rules call for: reviews, security and hard bugs on the strong model at high effort, builds at medium, lookups and log triage on the fast model. Swaps out models you've banned, respects explicit choices unless you set `enforce`. Holds subagents to `maxAgents` at once (4) until you ask for more. `/model-router` shows the last 20 decisions and why. | `maxAgents`, `strongModel`, `fastModel`, `reviewTier`, `bannedModels`, `enforce`, `classifier` |
 
 ## Long sessions
 

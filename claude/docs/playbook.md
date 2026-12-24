@@ -12,8 +12,9 @@ One fact sits under almost everything below: **every API call re-reads the whole
 
 **Practice.**
 
-- Do the work in the main session when it takes a handful of tool calls. Delegate genuinely parallel, sizeable tracks.
-- Run at most about 4 subagents at once. Queue the rest and start the next when one reports.
+- The main session keeps the goal, the plan and the edits that build on each other. It starts an agent on its own for four things: a side job that would pull it off the task, noisy digging where only the answer matters, one review by fresh eyes of a risky change, and separate slices that need little from each other.
+- Do the work in the main session when it takes a handful of tool calls or the steps share the same context.
+- Up to 4 subagents at once without asking; more when the person names a number. `model-router` holds the limit.
 - One agent, one slice, with a DONE line, sized to finish before its first compaction. Give the next slice to a fresh agent with a short handoff (state, files, what's verified), not a message to the old one.
 - Message only an agent that is still running or finished in the last few minutes. A finished subagent's cache lapses after 5 minutes, so a late message rewrites its whole context.
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, stop and report.
@@ -34,6 +35,8 @@ One fact sits under almost everything below: **every API call re-reads the whole
 | Agent-team idle pings, one 9-day session | 360 pings, 32% of the session's usage, no new work in them | long-sessions.md |
 | Subagents blocking on one long wait, one week | 6% of all usage; switching subagents to the 1-hour cache came out 2% worse | long-sessions.md |
 | Sessions that hit merge conflicts in six weeks | 35 of 40 were subagents | CHANGELOG.md |
+
+**What others found in 2026.** Anthropic's [October article](https://claude.com/blog/building-agents-when-to-fold-subagents-into-your-main-agent-loop) says a single loop with skills often beat a design split into subagents on quality, and often on cost and latency, across several enterprise deployments. It keeps subagents for context bloat, for parallel tasks whose context can be thrown away, and for verification, and says to divide by context rather than by job title. A Codex developer at OpenAI [puts the useful number at two](https://the-decoder.com/ai-agent-swarms-are-a-massive-waste-of-tokens-with-zero-quality-gain-says-openai-codex-developer/): beyond that, agents mostly check each other's work. [The Orchestrator's Tax](https://martinfowler.com/articles/orchestrator-tax.html) (one session, no token counts) argues that the point of an agent is what it keeps out of the main context, not the time it saves.
 
 **In ystack.** [`model-router`](../mods/model-router) gives every subagent the model and effort for its kind of work. [`lanes`](../mods/lanes) warns parallel sessions and subagents before they change the same file. `./setup --agents` installs the `opus-medium`, `opus-high` and `haiku-max` agent types ([`agents/`](../agents/)). The "Orchestrating subagents" and "Delegate by effort" sections of [`CLAUDE.starter.md`](../CLAUDE.starter.md) hold the rules. For trying several approaches at once on purpose, see the [`arena`](../../skills/arena) skill. Mod list: [Delegation](../README.md#delegation) and [Long sessions](../README.md#long-sessions).
 

@@ -75,10 +75,22 @@ headroom, not a target.
 
 ## Orchestrating subagents
 
+The main session keeps the goal, the plan and the edits that build on each other. Start an agent on your own,
+without asking, when a piece of work would crowd that out:
+- **A side job** that turned up on the way (a second bug, a question worth looking into) and would pull you off
+  what was asked.
+- **Noisy digging**, a wide search or a long log, where you need the answer and not the output.
+- **A review by fresh eyes** of a risky change, once, not after every fix round.
+- **Separate slices** that touch different files and need little from each other.
+
+Do it yourself when it takes a handful of tool calls, when the steps share what you already know, or when the brief
+would take as long as the work. Usually one agent is enough. Up to 4 at once is your call; more only when the user
+asks for a number. While they run, carry on with the main task instead of checking on them. When one reports, use
+the result and go back to what the user asked for.
+
 What makes an orchestrator expensive is usually not how many agents it starts but how long they live. In one
 user's logs, two orchestrator sessions made 83% of a week's usage: their agents ran 21 to 48 hours at about
 200k context and kept receiving new work by message.
-- Run at most about 4 subagents at once; queue the rest and start the next when one reports.
 - One agent, one slice, with a DONE line, sized to finish before its first compaction. Give the next slice to
   a fresh agent with a short handoff (state, files, what's verified) instead of messaging the old one.
 - Message only an agent that is still running or finished within the last few minutes. A finished
@@ -89,6 +101,9 @@ user's logs, two orchestrator sessions made 83% of a week's usage: their agents 
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, report
   to the user instead of inventing new work.
 - Inside an agent, wait on slow jobs in slices under 4 minutes (the agent files say so).
+
+- `model-router` holds the limit of 4. Asking for a number ("use 8 agents") or `/model-router agents 8` raises it
+  for the session.
 
 ## Delegate by effort, not by size
 

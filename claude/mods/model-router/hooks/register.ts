@@ -1,5 +1,6 @@
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
+import { askedFor, capDenial, capFrom } from './cap.ts'
 import { DEFAULT_KEYWORDS, EFFORTS, REVIEW_WORDS, classify, decide, type Classified, type Config, type Decision, type Effort, type Request, type Tier } from './route.ts'
 
 function list(v: unknown, d = ''): string[] {
@@ -36,14 +37,21 @@ function configFrom(o: PluginOptions): Config {
   }
 }
 
-/** The values the Agent tool's `model` parameter accepts in this engine build (its input schema). */
-const AGENT_TOOL_MODELS = ['sonnet', 'opus', 'haiku', 'fable'] as const
-
 type Logged ={ task: string; model: string; effort: string; why: string }
 
 // Per session. `pending` carries the decision made at the Agent tool call to the spawn it starts.
 let log: Logged[] = []
 let pending = new Map<string, Decision>()
+
+// The effort of each agent, applied to its own model requests: by id once its spawn has answered, and by
+// prompt until then, since its first request can come before that answer.
+let efforts = new Map<string, Effort>()
+let starting = new Set<{ prompt: string; effort: Effort }>()
+
+// Agent calls let through whose agent hasn't started yet, and the ids of those that have.
+let cap = 4
+let launching = new Set<string>()
+let started = new Set<string>()
 
 const keyOf = (description: string, prompt: string) => `${description}\u0000${prompt}`
 
@@ -66,6 +74,12 @@ async function classifyTask($: EngineInterface, req: Request, cfg: Config): Prom
   return c
 }
 
+/** The ids of the agents that are alive now, or undefined when the engine doesn't say. */
+async function aliveNow($: EngineInterface): Promise<Set<string> | undefined> {
+  const all = await $.agent.list().catch(() => undefined)
+  return all && new Set<string>(all.filter(a => a.status === 'pending' || a.status === 'running' || a.status === 'waiting').map(a => a.id))
+}
+
 async function noteMain($: EngineInterface, text: string) {
   try {
     await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } } as never)
@@ -85,6 +99,7 @@ function tableText(cfg: Config): string {
     `- no rule matched: ${cfg.unmatched === 'medium' ? 'medium' : 'left as asked'}`,
     `Banned models: ${cfg.bannedModels.join(', ') || 'none'} (replaced with ${cfg.strongModel || 'the first allowed of'} ${cfg.strongModel ? `or, if banned, the first allowed of ` : ''}${cfg.fallbackModels.join(', ')}). Routed agent types: ${cfg.genericTypes.join(', ') || 'none'} (others keep their own model and effort${cfg.enforce ? ', except that enforce is on' : ''}).`,
     `Explicit choices: ${cfg.enforce ? 'overridden (enforce is on)' : 'kept'}. Classifier: ${cfg.classifier === 'off' ? 'off, keyword rules only, nothing is sent anywhere' : `${cfg.fastModel}, for tasks no rule matched`}.`,
+    `Subagents at once: ${cap === 0 ? 'no limit' : `up to ${cap}`} this session (/model-router agents <number> changes it, 0 lifts it).`,
     '',
   ]
   if (log.length === 0) lines.push('No subagents routed this session yet.')
@@ -97,17 +112,44 @@ function tableText(cfg: Config): string {
 
 export const register: Register = (on, options) => {
   const cfg = configFrom(options)
+  cap = capFrom(options.maxAgents)
 
   on('session.start', async ($, e, next) => {
     log = []
     pending = new Map()
-    await $.command.register({ name: 'model-router', description: 'Show the subagent routing table and the last 20 decisions' })
+    efforts = new Map()
+    starting = new Set()
+    launching = new Set()
+    started = new Set()
+    cap = capFrom(options.maxAgents)
+    await $.command.register({ name: 'model-router', description: 'Show the subagent routing table and recent decisions; "agents 8" sets how many may run at once' })
     return next(e)
   })
 
-  on('command.run', { command: 'model-router' }, async () => ({ text: tableText(cfg) }))
+  on('command.run', { command: 'model-router' }, async ($, e) => {
+    const set = /^\s*agents\s+(\S+)\s*$/i.exec(e.args ?? '')
+    if (!set) return { text: tableText(cfg) }
+    const n = capFrom(set[1], -1)
+    if (n < 0) return { text: 'Give a whole number from 0 to 64, for example: /model-router agents 8' }
+    cap = n
+    return { text: cap === 0 ? 'No limit on subagents this session.' : `Up to ${cap} subagents at once this session.` }
+  })
 
-  // The Agent tool call: the one place the caller's effort is visible and can be set.
+  // "Use 8 agents" from the person is their yes to that many, for this session.
+  on('prompt.submit', async ($, e, next) => {
+    if (cap > 0 && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk')) {
+      const n = askedFor(e.text)
+      if (n !== undefined && n > cap) {
+        cap = n
+        $.ui.toast(`model-router: up to ${cap} subagents at once this session, as you asked`)
+      }
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // The Agent tool call: decided here, never rewritten. Auto mode has reviewed the call as Claude wrote it, and
+  // refuses one a hook changed since ("that check does not cover this call"). What the router picks is applied
+  // after that review instead: the model at the spawn, the effort on the agent's own requests.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     if (e.tool !== 'Agent') return next(e)
     const req: Request = {
@@ -119,23 +161,27 @@ export const register: Register = (on, options) => {
       fork: e.subagent_type === 'fork',
     }
     const d = decide(req, await classifyTask($, req, cfg), cfg)
+    const alive = cap > 0 && started.size > 0 ? await aliveNow($) : undefined
+    // Counted and taken in one step, with nothing awaited between: several calls can arrive at once.
+    const busy = [...started].filter(id => alive?.has(id) ?? true).length + launching.size
+    if (cap > 0 && busy >= cap) return { deny: capDenial(cap) }
+    launching.add(e.tool_use_id)
     remember(e.description, d)
     pending.set(e.tool_use_id, d)
     pending.set(keyOf(e.description, e.prompt), d)
-    // The Agent tool's schema takes only these aliases; a full id is applied at agent.spawn instead.
-    const toolModel = d.model && (AGENT_TOOL_MODELS as readonly string[]).includes(d.model) ? (d.model as (typeof AGENT_TOOL_MODELS)[number]) : undefined
     try {
-      const ran = await next({ ...e, ...(d.effort ? { effort: d.effort } : {}), ...(toolModel ? { model: toolModel } : {}) })
+      const ran = await next(e)
       if (!d.note || ran.deny !== undefined) return ran
       return { ...ran, context: [...(ran.context ?? []), d.note] }
     } finally {
+      launching.delete(e.tool_use_id)
       pending.delete(e.tool_use_id)
       pending.delete(keyOf(e.description, e.prompt))
     }
   })
 
-  // Every spawn: applies the model (any alias or full id). Spawns with no Agent tool call
-  // (workflow agents, other plugins) are decided here; their effort can't be set.
+  // Every spawn: applies the model (any alias or full id). Spawns with no Agent tool call (workflow agents,
+  // other plugins) are decided here. The effort their caller chose isn't visible, so it is left alone.
   on('agent.spawn', async ($, e, next) => {
     if (e.fork || e.resume) return next(e)
     let d = pending.get(e.tool_use_id) ?? pending.get(keyOf(e.description, e.prompt))
@@ -143,10 +189,36 @@ export const register: Register = (on, options) => {
       const req: Request = { description: e.description, prompt: e.prompt, subagentType: e.subagentType, ...(e.model !== undefined ? { model: e.model } : {}) }
       d = decide(req, await classifyTask($, req, cfg), cfg)
       const { effort: _unsettable, ...rest } = d
-      d = { ...rest, why: d.effort ? `${d.why}; effort can't be set on this kind of spawn` : d.why }
+      d = { ...rest, why: d.effort ? `${d.why}; effort left as the caller set it` : d.why }
       remember(e.description, d)
       if (d.note) await noteMain($, d.note)
     }
-    return next(d.model && d.model !== e.model ? { ...e, model: d.model } : e)
+    const mine = d.effort ? { prompt: e.prompt, effort: d.effort } : undefined
+    if (mine) starting.add(mine)
+    try {
+      const ran = await next(d.model && d.model !== e.model ? { ...e, model: d.model } : e)
+      if (ran.deny === undefined && ran.agentId) {
+        if (d.effort) efforts.set(ran.agentId, d.effort)
+        // From here the agent counts by its id, not by its call.
+        if (launching.delete(e.tool_use_id)) started.add(ran.agentId)
+      }
+      return ran
+    } finally {
+      if (mine) starting.delete(mine)
+    }
+  })
+
+  // Other plugins add to a brief but keep its text, so an agent whose spawn hasn't answered is known by it.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined && !efforts.has(e.agentId)) {
+      for (const s of starting) if (e.text.includes(s.prompt)) efforts.set(e.agentId, s.effort)
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('turn.step', async function* ($, e, next) {
+    const effort = e.agentId === undefined ? undefined : efforts.get(e.agentId)
+    // A model without effort levels has none on the request, and gets none.
+    return yield* next(effort !== undefined && e.effort !== undefined && e.effort !== effort ? { ...e, effort } : e)
   })
 }

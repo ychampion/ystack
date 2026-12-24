@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (2026-12-24)
+
+- `model-router` 0.2.0 fixes subagents being refused in auto mode ("This Agent call was NOT run ... that check does not cover this call"). The mod wrote its model and effort into the Agent call after auto mode had reviewed it, so the call no longer matched what was reviewed. It now leaves the call as it was sent, sets the model when the agent starts and the effort on the agent's own requests. In a real auto-mode Code Mode session, the same prompt had both of its agents refused with 0.1.1 and both started with 0.2.0; a build sent to `opus-high` still ran at medium, and a security review sent to `opus-medium` at high.
+- `model-router` holds subagents to 4 at once (`maxAgents`). Claude starts them on its own up to that; asking for a number ("use 8 agents") or `/model-router agents 8` raises it for the session. Agents that have finished don't count, since long-lived agents, not many short ones, are what cost.
+- `CLAUDE.starter.md` and the playbook say when to start an agent unasked: a side job that would pull the main session off the task, noisy digging, one review by fresh eyes of a risky change, and separate slices. The main session keeps the goal, the plan and the edits that build on each other. This text is advice drawn from published 2026 sources and has not been measured here.
+
 ## 0.3.0 (2026-12-23)
 
 Tuned for Opus 5.6 and measured on it. Numbers and method: [claude/docs/unhobble.md](claude/docs/unhobble.md#on-opus-56).
