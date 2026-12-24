@@ -1,6 +1,6 @@
 {
   "name": "resource-signals",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. On Windows it also warns when memory runs low enough that programs and hooks fail to start. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
   "author": {
     "name": "ychampion"

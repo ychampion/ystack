@@ -21,8 +21,11 @@ const SIGNS =
 /** A failed command whose text says a program could not be started. */
 export const isStartFailure = (text: string): boolean => SIGNS.test(text)
 
-/** One PowerShell line, single quotes only so it survives argument quoting. Lists programs only when something is wrong. */
-export function checkArgv(lowGB: number): string[] {
+/**
+ * One PowerShell line, single quotes only so it survives argument quoting. Lists programs only when something is wrong.
+ * By full path: a bare name could start a powershell.exe lying in the project folder, and this runs unasked.
+ */
+export function checkArgv(lowGB: number, systemRoot = 'C:\\Windows'): string[] {
   const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     '$o=Get-CimInstance Win32_OperatingSystem -Property FreeVirtualMemory,TotalVirtualMemorySize',
@@ -33,7 +36,7 @@ export function checkArgv(lowGB: number): string[] {
     `if($big -or $o.FreeVirtualMemory*1KB -lt ${lowGB}GB){$r.top=@(Get-Process | Group-Object Name | ForEach-Object {@{name=$_.Name;count=$_.Count;bytes=($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum}} | Sort-Object {$_.bytes} -Descending | Select-Object -First 4)}`,
     'ConvertTo-Json $r -Compress -Depth 4',
   ].join('; ')
-  return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
+  return [`${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, '-NoProfile', '-NonInteractive', '-Command', script]
 }
 
 const GB = 1024 ** 3

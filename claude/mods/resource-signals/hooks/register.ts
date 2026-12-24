@@ -41,7 +41,8 @@ async function checkMemory($: EngineInterface, isAfterFailure: boolean): Promise
   if (memoryAt !== undefined && now - memoryAt < AGAIN_MS) return
   memoryAt = now
   if ((await $.session.info()).platform !== 'windows') return
-  const ran = await $.process.run(checkArgv(lowMemoryGB), { timeoutMs: 20_000 }).catch(() => undefined)
+  const root = (await $.env.get('SystemRoot')) || undefined
+  const ran = await $.process.run(checkArgv(lowMemoryGB, root), { timeoutMs: 20_000 }).catch(() => undefined)
   const memory = ran && readCheck(ran.stdout)
   const warning = memory ? memoryWarning(memory, lowMemoryGB) : isAfterFailure ? CHECK_FAILED : undefined
   if (!warning) return

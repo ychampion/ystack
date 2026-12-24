@@ -32,6 +32,9 @@ test('which failures look like a program that could not start', async () => {
     expect([t, isStartFailure(t)]).toEqual([t, true])
   for (const t of ['Exit code 1\n2 tests failed', 'command not found: foo', 'Exit code 127']) expect([t, isStartFailure(t)]).toEqual([t, false])
   expect(checkArgv(6).at(-1)!.includes('"')).toBe(false)
+  // Never a bare name: that could start a powershell.exe lying in the project folder.
+  expect(checkArgv(6)[0]).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+  expect(checkArgv(6, 'D:\\Win')[0]).toBe('D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
 })
 
 function engine(on: On, answer: () => string, platform = 'windows') {
