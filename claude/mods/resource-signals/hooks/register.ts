@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { AGAIN_MS, CHECK_FAILED, checkArgv, isStartFailure, memoryWarning, readCheck } from './memory.ts'
 import { type Unlanded, hoursUnlanded, isLanding, worked } from './run.ts'
 import { isDue, leftLine, parseDeadline, signalLine } from './signal.ts'
 
@@ -13,6 +14,7 @@ let deadlineMinutes = 0
 let showContext = true
 let showLanded = true
 let tokensLeft = false
+let lowMemoryGB = 6 // 0: no memory checks
 
 let deadline: number | undefined
 let deadlineSource = ''
@@ -25,6 +27,33 @@ const TASK_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'scheduled-trigger'])
 let unlanded: Unlanded = { activeMs: 0, edits: 0 } // main conversation only
 let lastCallAt: number | undefined
 let toldHours = 0
+
+let memoryAt: number | undefined // when memory was last checked
+let memoryNote: string | undefined // what Claude has yet to read about it
+
+/**
+ * One look at Windows' memory: once after a session opens, then only when something failed to start. Never on a
+ * timer, so the check can't become the load it looks for.
+ */
+async function checkMemory($: EngineInterface, isAfterFailure: boolean): Promise<void> {
+  if (!isEnabled || lowMemoryGB <= 0) return
+  const now = await $.clock.now()
+  if (memoryAt !== undefined && now - memoryAt < AGAIN_MS) return
+  memoryAt = now
+  if ((await $.session.info()).platform !== 'windows') return
+  const ran = await $.process.run(checkArgv(lowMemoryGB), { timeoutMs: 20_000 }).catch(() => undefined)
+  const memory = ran && readCheck(ran.stdout)
+  const warning = memory ? memoryWarning(memory, lowMemoryGB) : isAfterFailure ? CHECK_FAILED : undefined
+  if (!warning) return
+  memoryNote = warning.claude
+  $.ui.toast(warning.person, { timeoutMs: 15_000 })
+}
+
+function takeMemoryNote(): string[] {
+  const note = memoryNote
+  memoryNote = undefined
+  return note === undefined ? [] : [note]
+}
 
 async function line($: EngineInterface, loop: string, now: number): Promise<string> {
   const usage = await $.session.usage().catch(() => undefined)
@@ -56,6 +85,7 @@ export const register: Register = (on, options) => {
   if (options.showContext === false) showContext = false
   if (options.showLanded === false) showLanded = false
   if (options.tokensLeft === true) tokensLeft = true
+  if (typeof options.lowMemoryGB === 'number' && options.lowMemoryGB >= 0) lowMemoryGB = options.lowMemoryGB
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -71,8 +101,16 @@ export const register: Register = (on, options) => {
       deadline = (usage?.startedAt ?? now) + deadlineMinutes * 60_000
       deadlineSource = 'the deadlineMinutes setting'
     }
+    // After the opening rush of hooks and servers, and only where a person can act on it.
+    if (e.isInteractive) $.clock.after(20_000, () => void checkMemory($, false).catch(() => {}))
     return started
   })
+
+  // A settings hook that failed: the row Claude Code keeps for it.
+  on('session.append', { door: 'hook-context' }, ($, e, next) => {
+    if (e.message.name === 'hook_non_blocking_error') void checkMemory($, true).catch(() => {})
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'deadline' }, async ($, e) => {
     const now = await $.clock.now()
@@ -91,7 +129,7 @@ export const register: Register = (on, options) => {
     if (!isEnabled || e.isMeta || e.command !== undefined || !TASK_ORIGINS.has(e.origin.kind)) return next(e)
     const now = await $.clock.now()
     lastAt.set('main', now)
-    return next({ ...e, context: [...(e.context ?? []), await line($, 'main', now)] })
+    return next({ ...e, context: [...(e.context ?? []), await line($, 'main', now), ...takeMemoryNote()] })
   }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
@@ -124,7 +162,9 @@ export const register: Register = (on, options) => {
       } else if (isOk && (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit')) unlanded = { ...unlanded, edits: unlanded.edits + 1 }
     }
 
-    const extra: string[] = []
+    if ((ran.isError === true || /^Exit code [1-9]/.test(ran.text ?? '')) && isStartFailure(ran.text ?? '')) await checkMemory($, true).catch(() => {})
+
+    const extra: string[] = loop === 'main' ? takeMemoryNote() : []
     if (tokensLeft && loop === 'main') {
       const left = leftLine((await $.session.usage().catch(() => undefined))?.context)
       if (left !== undefined) extra.push(left)

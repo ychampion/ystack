@@ -1,7 +1,7 @@
 {
   "name": "resource-signals",
-  "version": "0.3.0",
-  "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
+  "version": "0.4.0",
+  "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. On Windows it also warns when memory runs low enough that programs and hooks fail to start. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
   "author": {
     "name": "ychampion"
   },
@@ -41,6 +41,12 @@
       "title": "Show time since anything landed",
       "description": "After each full hour of work (five file edits or more) with no commit, push, PR or deploy, say so once.",
       "default": true
+    },
+    "lowMemoryGB": {
+      "type": "number",
+      "title": "Warn when Windows has less memory left than this (GB)",
+      "description": "Checked once after a session opens and when a program or hook fails to start, never on a timer. Also warns when one Windows service holds over 3 GB. 0 turns it off.",
+      "default": 6
     }
   }
 }
