@@ -79,7 +79,7 @@ export function scanLayout(text: string, isMarkup: boolean, add: (rule: RuleId, 
     return text.length
   }
 
-  const isUtilityCss = tokensOf(text).filter(w => UTILITY.test(w)).length >= 5
+  const isUtilityCss = tokensOf(text).filter(w => /^(p|px|py|m|mt|mb|mx|gap)-\d/.test(w)).length >= 5
   // A page that brings all its CSS and never sizes images there.
   const isWhole = /<style\b/.test(text) && !/<link\b[^>]*stylesheet|<script\b[^>]*type=["']module/.test(text) && !/\bimg\b[^{}<>]*\{/.test(text)
 

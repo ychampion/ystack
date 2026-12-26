@@ -43,7 +43,7 @@ function names(text: string, path: string): boolean {
   const parts = path.split('/')
   const stem = (parts.pop() ?? '').replace(/\.\w+$/, '')
   const folder = parts.pop()
-  const needle = COMMON.test(stem) || stem.length < 4 ? (folder ? `${escape(folder)}/${escape(stem)}` : undefined) : escape(stem)
+  const needle = COMMON.test(stem) || stem.length < 3 ? (folder ? `${escape(folder)}/${escape(stem)}` : undefined) : escape(stem)
   return needle !== undefined && new RegExp(`(^|[^\\w-])(?:test[_-])?${needle}(?:[._-](?:test|spec))?(?=[^\\w-]|$)`, 'i').test(flat)
 }
 

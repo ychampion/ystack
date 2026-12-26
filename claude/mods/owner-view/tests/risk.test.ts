@@ -15,6 +15,7 @@ test('kinds: hard to undo ones, and names that only look like them', () => {
 test('proof: only a run after the last change that names the file', () => {
   const at = (r: Run[]) => proofOf(f('src/billing/charge.ts'), r).level
   expect(at([run('bun test tests/charge.test.ts')])).toBe('used')
+  expect(proofOf(f('src/billing/fee.js'), [run('node --test tests/fee.test.js')]).level).toBe('used')
   expect(at([run('pytest', { output: 'src/billing/charge.ts ok' })])).toBe('used')
   expect(at([run('bun test charge', { isOk: false })])).toBe('failed')
   expect(at([run('bun test')])).toBe('suite')
