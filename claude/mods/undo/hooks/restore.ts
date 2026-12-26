@@ -8,7 +8,7 @@ import { besideEnv, ensureSide, git, must, nul, sideArgs, split0, type Clock, ty
 import { buildTree, linkAbove, scratch, take, type Skipped, type Snapshot } from './snapshot.ts'
 
 export type Change = { path: string; kind: 'changed' | 'deleted' | 'added'; mode: string; oid: string; now: string }
-export type Comparison = { changes: Change[]; tree: string; unread: Skipped[] }
+export type Comparison = { changes: Change[]; tree: string; unread: Skipped[]; /** compared although git ignores them now */ ignored: string[] }
 
 /** The mode of a submodule's entry. */
 const GITLINK = '160000'
@@ -63,7 +63,7 @@ export async function compare($: EngineInterface, repo: Repo, snap: Snapshot, cl
     now = await buildTree($, repo, { ...init, extras })
     changes = await diffTrees($, repo, snap, now.tree, clock)
   }
-  return { changes, tree: now.tree, unread: await unread($, repo, snap, now.skipped, clock) }
+  return { changes, tree: now.tree, ignored: extras, unread: await unread($, repo, snap, now.skipped, clock) }
 }
 
 /** Files the snapshot holds whose present content is too big or locked, so they can't be compared or saved. */

@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { readCommand, type Threat } from './danger.ts'
 import { TooSlow, budget, git, repoAt, split0, type Clock, type Repo } from './git.ts'
-import { apply, compare, type Change } from './restore.ts'
+import { apply, compare, type Change, type Comparison } from './restore.ts'
 import { buildTree, list, prune, take, type Cache, type Skipped, type Snapshot } from './snapshot.ts'
 
 /** What a snapshot may take before the turn's first change, and before a command that destroys files. */
@@ -170,18 +170,32 @@ async function listText($: EngineInterface, repo: Repo, all: Snapshot[], clock: 
   ].join('\n')
 }
 
-/** Each hidden file is an argument of the diff command, and a command line has room for only so many. */
-const MAX_HIDDEN = 200
+/** Room for file names on one command line: Windows stops at 32,767 characters. */
+const MAX_ARGS = 20_000
 const KEYS = /(^|\/)(\.env[^/]*|[^/]*\.(env|pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa)|credentials[^/]*|secrets?\.[^/]*)$/i
+
+/**
+ * The files whose content may go into the transcript, which Claude reads. The diff is asked for these by name, so a
+ * file nobody thought of stays out of it.
+ */
+function showable(c: Comparison, s: Snapshot): { shown: string[]; hidden: string[] } {
+  const skipped = s.meta.skipped.map(x => x.path)
+  const secret = new Set([...s.meta.ignored, ...c.ignored, ...skipped])
+  const paths = c.changes.map(x => x.path)
+  // A name also stands for everything below it: a file that is a folder on the other side would bring that along.
+  const folders = new Set([...paths, ...skipped].flatMap(p => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+  const isShown = (p: string) => !secret.has(p) && !KEYS.test(p) && !folders.has(p)
+  return { shown: paths.filter(isShown), hidden: paths.filter(p => !isShown(p)) }
+}
 
 async function showText($: EngineInterface, repo: Repo, s: Snapshot, clock: Clock): Promise<string> {
   const c = await compare($, repo, s, clock)
   if (c.changes.length === 0 && c.unread.length === 0) return `Nothing has changed since snapshot ${s.n}.`
-  // The listing names files that tend to hold keys; their content stays out of the transcript.
-  const hidden = c.changes.map(x => x.path).filter(p => s.meta.ignored.includes(p) || KEYS.test(p))
-  const canHide = hidden.length <= MAX_HIDDEN
-  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree, '--', '.', ...hidden.map(p => `:(exclude,top,literal)${p}`)]
-  const patch = canHide ? (await git($, args, { cwd: repo.top, env: { GIT_LITERAL_PATHSPECS: '0' }, clock })).out.split('\n') : [`The diff is left out: ${hidden.length} files may hold keys, too many to take out of it.`]
+  const { shown, hidden } = showable(c, s)
+  const room = shown.reduce((n, p) => n + p.length + 3, 0) <= MAX_ARGS
+  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree, '--', ...shown]
+  const patch =
+    shown.length === 0 ? ['No diff: none of these files can be shown.'] : room ? (await git($, args, { cwd: repo.top, clock })).out.split('\n') : ['No diff: too many files for one. Ask about a snapshot closer to now, or look at the files.']
   const mark = { changed: 'M', deleted: 'D', added: '+' } as const
   return [
     `Since snapshot ${s.n} (${s.meta.why}): ${summary(c.changes)}`,

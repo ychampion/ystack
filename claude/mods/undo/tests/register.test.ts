@@ -118,34 +118,41 @@ test('/undo-files with nothing saved says so, and that the setting is off', asyn
   expect((await run($, '')).text).toContain('Snapshots are off')
 })
 
-// A snapshot in which this many .env files were deleted since, and what /undo-files 1 asks git for.
-function manyEnvs(count: number) {
-  const meta = { v: 1, at: 1000, top: '/work/app', why: 'before rm', raw: [], modes: {}, skipped: [], ignored: [] }
+// Snapshot 1, the changes since (status and path), and what /undo-files 1 asks git to print.
+function since(changes: [string, string][], meta: object = {}) {
+  const all = { v: 1, at: 1000, top: '/work/app', why: 'before rm', raw: [], modes: {}, skipped: [], ignored: [], ...meta }
   const diffs: string[][] = []
   const reply = (a: string[]) => {
-    if (a[0] === 'for-each-ref' && a.join(' ').includes('contents:body')) return `${'2'.repeat(40)} ${TREE} refs/ystack/undo/sess-1/1 ${JSON.stringify(meta)}\0`
-    if (a[0] === 'diff-tree') return Array.from({ length: count }, (_, i) => `:100644 000000 ${'3'.repeat(40)} ${'0'.repeat(40)} D\0svc${i}/.env\0`).join('')
+    if (a[0] === 'for-each-ref' && a.join(' ').includes('contents:body')) return `${'2'.repeat(40)} ${TREE} refs/ystack/undo/sess-1/1 ${JSON.stringify(all)}\0`
+    if (a[0] === 'diff-tree') return changes.map(([s, p]) => `:100644 100644 ${'3'.repeat(40)} ${'4'.repeat(40)} ${s}\0${p}\0`).join('')
     if (a[0] === 'diff') {
-      diffs.push(a)
-      return '-KEY=the patch'
+      diffs.push(a.slice(a.indexOf('--') + 1))
+      return '+the patch'
     }
     return undefined
   }
   return { diffs, reply }
 }
 
-test('files that may hold keys are taken out of the diff; with too many to name, there is no diff', async ($, on) => {
-  const many = manyEnvs(201)
-  host(on, { reply: many.reply })
+test('the diff is asked for by name: no key file, ignored file, skipped file, or folder that holds one', async ($, on) => {
+  const f = since([['A', 'src/a.ts'], ['A', 'conf'], ['A', 'conf/.env'], ['A', 'web/.env.local'], ['A', 'out/data.txt']], { skipped: [{ path: '.env', why: 'too big' }, { path: 'big/dump', why: 'too big' }], ignored: ['out/data.txt'] })
+  host(on, { reply: f.reply })
   const text = (await run($, '1')).text ?? ''
-  expect(many.diffs).toEqual([])
-  expect(text).not.toContain('the patch')
-  expect(text).toContain('201 files may hold keys')
+  expect(f.diffs).toEqual([['src/a.ts']])
+  expect(text).toContain('the patch')
+  expect(text).toContain('Content not shown')
 })
 
-test('up to that many are each excluded by name', async ($, on) => {
-  const few = manyEnvs(200)
-  host(on, { reply: few.reply })
-  await run($, '1')
-  expect(few.diffs[0]?.filter(a => a.startsWith(':(exclude')).length).toBe(200)
+test('nothing left to show, or more names than a command line holds: no diff, and it says so', async ($, on) => {
+  const none = since([['A', '.env']])
+  host(on, { reply: none.reply })
+  expect((await run($, '1')).text).toContain('No diff: none of these files can be shown')
+  expect(none.diffs).toEqual([])
+})
+
+test('too many names for one command line', async ($, on) => {
+  const many = since(Array.from({ length: 2000 }, (_, i) => ['A', `src/module-${i}.ts`]))
+  host(on, { reply: many.reply })
+  expect((await run($, '1')).text).toContain('No diff: too many files')
+  expect(many.diffs).toEqual([])
 })
