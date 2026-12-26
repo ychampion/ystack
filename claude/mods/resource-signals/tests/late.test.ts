@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
 
-import { isOpenEnded, lateLine, stepOf } from '../hooks/left.ts'
+import { Fill, isOpenEnded, lateLine, stepOf } from '../hooks/left.ts'
 
 const COMPACTS = { at: 200_000, isCompacted: true }
 const ENDS = { at: 200_000, isCompacted: false }
@@ -53,6 +53,17 @@ test('on: silent below 60% of the compaction size, one line per step, and again 
   u.tokens = 245_000
   expect((await run($)).length).toBe(1)
   expect(e.asked()).toBe(1)
+})
+
+test('files read since the last reply count too, and a script counts by what it hands back', async () => {
+  const f = new Fill()
+  expect(f.now(100_000, 30_000, 'Read')).toBe(110_000)
+  expect(f.now(100_000, 30_000, 'Read')).toBe(120_000)
+  expect(f.now(121_000, 300, 'Read')).toBe(121_100)
+  const s = new Fill()
+  s.add('REPL', 0)
+  expect(s.now(100_000, 90_000, 'Read')).toBe(100_000)
+  expect(s.now(100_000, 3_000, 'REPL')).toBe(101_000)
 })
 
 const LONG = Array.from({ length: 260 }, () => 'word').join(' ')

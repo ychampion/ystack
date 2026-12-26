@@ -21,6 +21,28 @@ export function lateLine(tokens: number, limit: Limit, step: number): string {
     : `${facts} Write the results you have to where they belong now, then go on with what still fits.`
 }
 
+/**
+ * What the context holds now. The engine's figure is from the last reply, so it leaves out everything read since:
+ * after eight files at once it can be 60k behind, just when the room matters. Results that came in since are added
+ * at 3 characters a token, on the high side so the warning comes early rather than late.
+ */
+export class Fill {
+  private since = 0
+  private last: number | undefined
+  private isScripted = false
+  /** Counts one tool result. In Code Mode only what the script hands back is read, not each call inside it. */
+  add(tool: string, chars: number): void {
+    if (tool === 'REPL') this.isScripted = true
+    if (!this.isScripted || tool === 'REPL' || tool === 'Poll') this.since += chars
+  }
+  now(tokens: number, chars: number, tool: string): number {
+    if (tokens !== this.last) this.since = 0 // a new reply: it counted what came before it
+    this.last = tokens
+    this.add(tool, chars)
+    return tokens + Math.floor(this.since / 3)
+  }
+}
+
 const OPEN = /\b(overnight|all night|while i (?:sleep|am away|'m away)|as long as it takes|(?:keep|don'?t stop) (?:going|working)?\s*until|from scratch|end[- ]to[- ]end|(?:the )?(?:whole|entire|full|complete) (?:thing|app|product|site|codebase|repo|system|project|platform|rewrite))\b/i
 const MAKES = /\b(build|implement|create|write|rewrite|redesign|refactor|migrate|research|audit|port|ship|develop|make)\b/i
 const HAS_TIME = /\b(?:\d+(?:\.\d+)?|an?|one|two|three|half an?)\s*-?\s*(?:m|min|mins|minutes?|h|hrs?|hours?|days?)\b|\b(?:by|before|until|till)\s+(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b|noon|midnight|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|\bdeadline\b|\bquick(?:ly)?\b/i

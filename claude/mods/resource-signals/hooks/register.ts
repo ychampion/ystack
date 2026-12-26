@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { AGAIN_MS, CHECK_FAILED, checkArgv, isStartFailure, memoryWarning, readCheck } from './memory.ts'
-import { type Limit, isOpenEnded, lateLine, stepOf } from './left.ts'
+import { Fill, type Limit, isOpenEnded, lateLine, stepOf } from './left.ts'
 import { type Unlanded, hoursUnlanded, isLanding, worked } from './run.ts'
 import { isDue, leftLine, parseDeadline, signalLine } from './signal.ts'
 
@@ -33,6 +33,8 @@ let toldHours = 0
 
 let limit: (Limit & { window: number }) | undefined // asked for once per window size
 let toldStep = 0
+const REPLY_ROOM = 20_000
+const fill = new Fill()
 let hasAsked = false
 
 let memoryAt: number | undefined // when memory was last checked
@@ -58,14 +60,14 @@ async function checkMemory($: EngineInterface, isAfterFailure: boolean): Promise
 }
 
 /** The late counter: nothing until the context passes 60% of its limit, then one line per step. */
-async function roomLeft($: EngineInterface): Promise<string | undefined> {
-  const context = (await $.session.usage()).context
-  if (context.tokens === undefined || context.window <= 0) return undefined
+async function roomLeft($: EngineInterface, context: { tokens?: number; window: number } | undefined): Promise<string | undefined> {
+  if (context?.tokens === undefined || context.window <= 0) return undefined
   if (limit?.window !== context.window) {
     if (context.tokens < 20_000) return undefined
     const parts = (await $.session.usage({ breakdown: 'summary' })).context.breakdown // counted on this machine, no request
     const at = parts?.isAutoCompactEnabled ? parts.autoCompactThreshold : undefined
-    limit = { at: Math.min(at ?? Infinity, parts?.rawMaxTokens ?? Infinity, context.window), isCompacted: at !== undefined, window: context.window }
+    // With compaction off, Claude Code still keeps about 20k for the reply: a 200k window stops at about 180k.
+    limit = { at: Math.min(at ?? Infinity, parts?.rawMaxTokens ?? Infinity, context.window - REPLY_ROOM), isCompacted: at !== undefined, window: context.window }
   }
   const step = stepOf(context.tokens, limit)
   const isNews = step > toldStep
@@ -195,11 +197,10 @@ export const register: Register = (on, options) => {
     if ((ran.isError === true || /^Exit code [1-9]/.test(ran.text ?? '')) && isStartFailure(ran.text ?? '')) await checkMemory($, true).catch(() => {})
 
     const extra: string[] = loop === 'main' ? takeMemoryNote() : []
-    if (tokensLeft && loop === 'main') {
-      const left = leftLine((await $.session.usage().catch(() => undefined))?.context)
-      if (left !== undefined) extra.push(left)
-    } else if (tokensLeftLate && loop === 'main') {
-      const left = await roomLeft($).catch(() => undefined)
+    if ((tokensLeft || tokensLeftLate) && loop === 'main') {
+      const said = (await $.session.usage().catch(() => undefined))?.context
+      const context = said?.tokens === undefined ? said : { window: said.window, tokens: fill.now(said.tokens, (ran.text ?? '').length, e.tool) }
+      const left = tokensLeft ? leftLine(context) : await roomLeft($, context).catch(() => undefined)
       if (left !== undefined) extra.push(left)
     }
     if ((loop === 'main' || deadline !== undefined) && isDue(lastAt.get(loop), now, everyMinutes, deadline)) {

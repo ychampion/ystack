@@ -1,0 +1,98 @@
+[
+  {
+    "id": "diet-after-compaction",
+    "mod": "prompt-diet",
+    "option": null,
+    "value": null,
+    "title": "Short lists stay short after a compaction",
+    "line": "Update prompt-diet: once its store was full, every session got the long lists again.",
+    "cost": "no extra tokens",
+    "status": "tested",
+    "measured": "Same machine, before and after the fix: first call after a real compaction 74.5k tokens, then 43.0k; a new session 73.4k, then 42.6k.",
+    "changelog": "prompt-diet 0.3.0: when its store reached the 4 MB limit, the mod stopped shortening the skill, agent and tool lists, in new sessions and after every compaction. A failed write no longer stops it, and the store cleans itself (4.9 MB became 0.7 MB)."
+  },
+  {
+    "id": "stats-cache",
+    "mod": "ystack-stats",
+    "option": null,
+    "value": null,
+    "title": "What made Claude pay twice for the same text",
+    "line": "Type /ystack-stats cache to see each cause of a cache miss, its cost and the sessions behind it.",
+    "cost": "no extra tokens",
+    "status": "tested",
+    "measured": "21 days of real logs, 6.3 GB, counted in 71 seconds; misses were 11% of the bill.",
+    "changelog": "ystack-stats 0.2.0: /ystack-stats cache sorts cache misses by cause, lists the fixed text every session carries, and shows what handoffs and compactions saved or lost. Cached reads now use each model's own price; the old figure was twice too high on Opus 5.5 and 5.6."
+  },
+  {
+    "id": "stats-mods",
+    "mod": "ystack-stats",
+    "option": null,
+    "value": null,
+    "title": "What the mods themselves cost",
+    "line": "Type /ystack-stats mods for tokens per mod per day, and /ystack-stats bare to run a day without ystack.",
+    "cost": "no extra tokens",
+    "status": "tested",
+    "measured": "About 17k tokens a day from all mods together, under 1% of the bill, on one person's logs.",
+    "changelog": "/ystack-stats mods counts the text each mod adds. /ystack-stats bare writes a settings file that turns every ystack mod off for one session, without touching your own settings."
+  },
+  {
+    "id": "stats-models",
+    "mod": "ystack-stats",
+    "option": null,
+    "value": null,
+    "title": "Two models compared on your own work",
+    "line": "Type /ystack-stats models to compare tokens, price, time and calls for tasks of similar size.",
+    "cost": "no extra tokens",
+    "status": "tested",
+    "measured": "458 and 188 real tasks. Not the same tasks, so it is a hint, not a benchmark.",
+    "changelog": "/ystack-stats models [a b] compares two models per task, grouped by size, and says when there are too few tasks to tell."
+  },
+  {
+    "id": "tokens-left-late",
+    "mod": "resource-signals",
+    "option": "tokensLeftLate",
+    "value": true,
+    "title": "Tell Claude when the context is nearly full",
+    "line": "Turn it on if you run with auto-compact off: Claude saves its results before the window is full.",
+    "cost": "one short line per step from 60% full, at most six",
+    "status": "tested",
+    "measured": "A job too big for a 200k window, compaction off, 3 runs each: 23 of 48 answers saved in every run with it, 0 of 48 without. With compaction on, both got 48 of 48 (one run each): not measured, too easy.",
+    "changelog": "resource-signals 0.5.0: tokensLeftLate tells Claude how much room is left, only from 60% of the window or of the compaction size. The count now includes files read since the last reply, for the older tokensLeft option too."
+  },
+  {
+    "id": "ask-deadline",
+    "mod": "resource-signals",
+    "option": "askDeadline",
+    "value": true,
+    "title": "A reminder to name a deadline",
+    "line": "On a big open task with no time named, you see one line about /deadline, once per session.",
+    "cost": "no extra tokens, only you see it",
+    "status": "experimental",
+    "measured": "30 days of real prompts: 7 of 1,270 flagged, 6 of the 7 right. Whether it leads to better runs was not measured.",
+    "changelog": "resource-signals 0.5.0: askDeadline reminds you once per session that /deadline exists, when a large task names no time."
+  },
+  {
+    "id": "too-hard",
+    "mod": "model-checkup",
+    "option": "tooHard",
+    "value": true,
+    "title": "Keep the tasks a model could not do",
+    "line": "Type /too-hard and a few words when Claude fails a task; the next model reminds you to try it again.",
+    "cost": "no extra tokens",
+    "status": "experimental",
+    "measured": "Commands ran live. The reminder waits for a newer model, so only tests have seen it.",
+    "changelog": "model-checkup 0.2.0: /too-hard keeps a task on your machine and offers it again the first time a newer model of the same family runs."
+  },
+  {
+    "id": "upgrade-check",
+    "mod": "model-checkup",
+    "option": null,
+    "value": null,
+    "title": "Everything to do after a new model, in one list",
+    "line": "Type /model-checkup upgrade to see pins, agent files and settings that still name the old model.",
+    "cost": "no extra tokens",
+    "status": "tested",
+    "measured": "Live run: found a planted old pin, an old agent file and a missing model setting.",
+    "changelog": "model-checkup 0.2.0: /model-checkup upgrade lists what is still set for the old model and what to run next, including a short plan for finding the effort you need."
+  }
+]
