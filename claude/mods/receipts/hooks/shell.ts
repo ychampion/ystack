@@ -8,6 +8,14 @@ export type Named = { dir: string; deletes: string[]; files: string[] }
 const slash = (p: string): string => p.replace(/\\/g, '/')
 export const isAbs = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:/.test(p)
 
+/** `//host/share` or `\\host\share`: looking at one signs in to that host, before anyone allowed the call. */
+export const isNetwork = (p: string): boolean => /^[\\/]{2}/.test(p)
+
+/** Git's arguments with nothing a repo's own .git/config names being run, and no lock taken. */
+export const safeGit = (dir: string, args: readonly string[]): string[] => [
+  'git', '--no-optional-locks', '-c', 'core.fsmonitor=', '-c', `core.hooksPath=${/^[A-Za-z]:/.test(dir) ? 'NUL' : '/dev/null'}`, '-c', 'core.quotepath=off', ...args,
+]
+
 /** An absolute path with forward slashes; Git Bash's `/c/x` becomes `C:/x` where the folder is a Windows one. */
 export function absolute(path: string, dir: string): string {
   let p = slash(path)
@@ -31,11 +39,13 @@ export function named(command: string, cwd: string): Named {
   for (const part of command.slice(0, 20_000).split(/&&|\|\||[;\n|]/)) {
     const s = part.trim()
     const cd = /^(?:cd|pushd|Set-Location)\s+("[^"]+"|'[^']+'|\S+)/i.exec(s)
-    if (cd) dir = absolute(cd[1]!.replace(/^["']|["']$/g, ''), dir)
+    const to = cd?.[1]?.replace(/^["']|["']$/g, '')
+    if (isNetwork(to ?? dir)) return { dir, deletes: [], files: [] }
+    if (to) dir = absolute(to, dir)
     if (!DELETES.test(s)) continue
-    const args = words(s.replace(DELETES, '')).filter(w => !w.startsWith('-') && !/[$`<>]/.test(w) && !/^(2>|\/dev)/.test(w))
+    const args = words(s.replace(DELETES, '')).filter(w => !w.startsWith('-') && !isNetwork(w) && !/[$`<>]/.test(w) && !/^(2>|\/dev)/.test(w))
     deletes.push(...args.map(a => (/[*?[]/.test(a) ? `${dir}/${slash(a)}` : absolute(a, dir))))
   }
-  const files = [...new Set((command.slice(0, 20_000).match(NAMED) ?? []).filter(f => !/^https?:|^\/\//.test(f)).map(f => absolute(f, dir)))]
+  const files = [...new Set((command.slice(0, 20_000).match(NAMED) ?? []).filter(f => !/^https?:/.test(f) && !isNetwork(f)).map(f => absolute(f, dir)))]
   return { dir, deletes, files: files.slice(0, 12) }
 }

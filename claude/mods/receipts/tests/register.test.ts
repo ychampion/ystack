@@ -3,9 +3,12 @@ import type { On } from 'claude-code'
 
 const NOW = Date.parse('2026-12-26T12:00:00Z')
 type Disk = Map<string, string>
+const looked: string[] = [] // paths read or looked at
+const gits: string[][] = []
 
 function engine(on: On, disk: Disk = new Map(), outputs: Record<string, string> = {}): void {
   mock.clock(on, { now: NOW })
+  looked.length = gits.length = 0
   on('session.start', () => ({}) as never)
   on('session.cwd' as never, (() => ({ value: '/r' })) as never)
   on('session.messages' as never, (() => ({ value: [] })) as never)
@@ -14,12 +17,13 @@ function engine(on: On, disk: Disk = new Map(), outputs: Record<string, string> 
   on('classic.Stop', () => ({}))
   on('classic.SubagentStop', () => ({}))
   on('fs.stat' as never, ((_: unknown, e: { path: string }) => {
+    looked.push(e.path)
     if (!disk.has(e.path)) throw new Error('ENOENT')
     return { value: { kind: 'file', size: disk.get(e.path)!.length, mtimeMs: NOW - 1000, isLink: false, version: 1 } }
   }) as never)
   on('fs.read' as never, ((_: unknown, e: { path: string }) => ({ value: disk.get(e.path) })) as never)
   on('fs.exists' as never, ((_: unknown, e: { path: string }) => ({ value: disk.has(e.path) })) as never)
-  on('process.run' as never, ((_: unknown, e: { argv: string[] }) => ({
+  on('process.run' as never, ((_: unknown, e: { argv: string[] }) => (gits.push(e.argv), {
     value: { exitCode: 0, stdout: e.argv.includes('ls-files') ? [...disk.keys()].filter(k => e.argv.includes(k)).map(k => k.slice(3)).join('\n') : '/r\n', stderr: '' },
   })) as never)
   on('tool.call', (_, e) => {
@@ -78,4 +82,23 @@ test('a silent deletion is sent back once, a told one is not', { options: { disc
   await say($, 'and the time bug')
   await run($, 'rm src/b.ts')
   expect(await stop($, 'Fixed. Deleted src/b.ts, unused.')).toBe(undefined)
+})
+
+test('git runs nothing the repo configures', { options: { disclose: true } }, async ($, on) => {
+  engine(on, new Map([['/r/src/old.ts', 'x']]))
+  await run($, 'rm src/old.ts')
+  expect(gits.length).toBe(2)
+  for (const argv of gits) expect(argv.slice(0, 6)).toEqual(['git', '--no-optional-locks', '-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null'])
+})
+
+test('a network path is never looked at before the call is allowed', { options: { disclose: true } }, async ($, on) => {
+  engine(on)
+  await say($, 'fix it')
+  for (const file_path of ['//host/share/a.ts', '\\\\host\\share\\a.ts']) await $.tool.call({ tool: 'Write', file_path, content: 'x' } as never)
+  await run($, 'rm //host/share/b.ts && cat //host/share/c.ts')
+  await run($, 'cd //host/share && rm d.ts')
+  expect(looked).toEqual([])
+  expect(gits).toEqual([])
+  await $.tool.call({ tool: 'Write', file_path: '/r/a.ts', content: 'x' } as never)
+  expect(looked.map(p => p.replace(/^C:/, '').replace(/\\/g, '/'))).toEqual(['/r/a.ts'])
 })

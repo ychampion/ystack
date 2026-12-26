@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { type Change, type Work, discloseNote, undisclosed } from './disclose.ts'
 import { Seen, claims, numbersNote, unsourced } from './numbers.ts'
-import { absolute, named } from './shell.ts'
+import { absolute, isNetwork, named, safeGit } from './shell.ts'
 
 // Both checks read what already passed by: outputs for the numbers, edits and deletions for the list. Nothing runs
 // while Claude works except a before-and-after look at files a shell command names.
@@ -39,6 +39,7 @@ const see = (id: string, text: string, about = '', isCode = false): void => {
 }
 
 async function fileText($: EngineInterface, path: string): Promise<string | undefined> {
+  if (isNetwork(path)) return undefined
   const stat = await $.fs.stat(path).catch(() => undefined)
   if (!stat || stat.kind !== 'file' || stat.size > MAX_FILE) return undefined
   const text = await $.fs.read(path).catch(() => undefined)
@@ -47,9 +48,9 @@ async function fileText($: EngineInterface, path: string): Promise<string | unde
 
 async function tracked($: EngineInterface, dir: string, paths: readonly string[]): Promise<string[]> {
   if (paths.length === 0) return []
-  const r = await $.process.run(['git', '-c', 'core.quotepath=off', 'ls-files', '--full-name', '--', ...paths.slice(0, 50)], { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
+  const r = await $.process.run(safeGit(dir, ['ls-files', '--full-name', '--', ...paths.slice(0, 50)]), { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
   if (!r || r.exitCode !== 0 || r.stdout === '') return []
-  const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
+  const top = await $.process.run(safeGit(dir, ['rev-parse', '--show-toplevel']), { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
   return top?.exitCode === 0 ? r.stdout.split('\n').filter(Boolean).map(f => `${top.stdout.trim()}/${f}`) : []
 }
 
@@ -153,7 +154,7 @@ export const register: Register = (on, options) => {
     loopOf(id).tools += 1
     await after?.().catch(() => undefined)
 
-    if (isDisclose && ran.isError !== true && (e.tool === 'Edit' || e.tool === 'Write')) {
+    if (isDisclose && ran.isError !== true && (e.tool === 'Edit' || e.tool === 'Write') && !isNetwork(e.file_path)) {
       const path = absolute(e.file_path, await $.session.cwd())
       if (e.tool === 'Write' && before === undefined) made.add(path.toLowerCase())
       const change: Change = e.tool === 'Edit' ? { path, before: e.old_string, after: e.new_string } : { path, before: before ?? '', after: e.content }
