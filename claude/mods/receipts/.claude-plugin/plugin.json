@@ -1,0 +1,22 @@
+{
+  "name": "receipts",
+  "version": "0.1.0",
+  "description": "Checks the final message against the work, once, when a turn ends. Numbers: a measured-looking number that no output this session shows is sent back for its source. Disclose: files deleted, release config changed, errors swallowed or checks removed that you didn't ask for and the message leaves out are sent back for one short list. Both off until you turn them on.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "numbers": {
+      "type": "boolean",
+      "title": "Ask where a number came from",
+      "description": "When a final message gives a measured-looking number (\"40 ms\", \"83%\", \"3x faster\") that no output this session shows, send it back once: name the source, measure it, or drop it. No extra model call; about one more reply when it fires.",
+      "default": false
+    },
+    "disclose": {
+      "type": "boolean",
+      "title": "Ask for what was left out",
+      "description": "When a turn deleted files, changed CI, release or deploy config, began swallowing errors or removed a check, you didn't ask for it and the message doesn't say so, send it back once for a short list. No extra model call; about one more reply when it fires.",
+      "default": false
+    }
+  }
+}
