@@ -1,6 +1,8 @@
 // The recommended settings, as data. Add an item by adding one entry to ITEMS.
 // Nothing here touches a file: it reads a Ctx and says what is in place and what Apply would write.
 
+import { missingDefaults } from './doctor.ts'
+
 export type Settings = Record<string, unknown>
 
 export type Ctx = {
@@ -226,6 +228,25 @@ const pinsItem: Item = {
   changes: c => stalePins(c).map(p => ({ kind: 'setting', path: ['env', p.name], value: p.want })),
 }
 
+// ---- auto mode ----
+
+const autoItem: Item = {
+  id: 'auto-defaults',
+  title: 'Auto mode keeps its built-in rules',
+  what: c => {
+    const lists = missingDefaults(c.settings.autoMode)
+    return lists.length === 0 ? 'autoMode lists in your user settings, only when one lacks "$defaults"' : `adds "$defaults" to ${lists.map(l => `autoMode.${l}`).join(', ')}`
+  },
+  why: 'An autoMode list without "$defaults" replaces the built-in rules instead of adding to them, with no message. Skip this if you meant to replace them.',
+  kind: 'apply',
+  status: c => {
+    const lists = missingDefaults(c.settings.autoMode)
+    return lists.length === 0 ? { state: 'done', note: 'no list replaces them' } : { state: 'partial', note: `${lists.join(', ')} replace(s) the built-in rules` }
+  },
+  changes: c =>
+    missingDefaults(c.settings.autoMode).map(l => ({ kind: 'setting', path: ['autoMode', l], value: ['$defaults', ...(get(c.settings, ['autoMode', l]) as unknown[])] })),
+}
+
 // ---- the list ----
 
 export const ITEMS: Item[] = [
@@ -237,6 +258,7 @@ export const ITEMS: Item[] = [
     "Claude Code 2.1.334 and later compact most current 1M models near 400k by default, but that default is still rolling out and doesn't cover every model or provider. The key pins it, so a session never drifts toward 1M, where every call re-reads the whole context.",
   ),
   pinsItem,
+  autoItem,
   agentsItem,
   compactItem('haiku-compact', 'Haiku compacts at 100k', c => c.haikuModel, 100_000, 'Keeps Haiku prompts under its higher-price tier and cache reads cheap.'),
   {

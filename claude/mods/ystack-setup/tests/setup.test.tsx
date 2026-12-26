@@ -73,7 +73,7 @@ test('check reports what is already in place and what is not', async ($, on) => 
   expect(text).toMatch(/not set\s+Haiku compacts at 100k: not set \(claude-haiku-5-5\)/)
   expect(text).toContain('/plugin install context-meter --marketplace ychampion/ystack')
   expect(text).toMatch(/in place\s+Model pins follow the model you run: none is older than claude-opus-9-9/)
-  expect(text).toContain('2 of 6 in place.')
+  expect(text).toContain('3 of 7 in place.')
   expect(writes).toEqual([])
 })
 

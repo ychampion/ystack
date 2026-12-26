@@ -2,7 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentEdit, ApplyRecord, SettingEdit } from '../types'
+import { hub, startHub } from './hub.ts'
 import { AGENTS, type Ctx, ITEMS, KEEP, type Settings, type State, SUBAGENT_MODELS, agentState, effectivePick, get, modelId } from './items.ts'
+import { BOM, claudeDir, freeBackup, norm, parseSettings, readOrUndefined } from './files.ts'
 import { isEmptyObject, rawAt, removeAt, sameJson, setAt } from './jsonedit.ts'
 import { autoUpdate, type Io } from './autoupdate.ts'
 
@@ -17,38 +19,9 @@ const undoable = atom({ plugin: 'ystack-setup', key: 'undoable' } as const, 0 as
 type Options = { haikuModel?: string; autoUpdate?: boolean }
 type Loaded = { ctx: Ctx; dir: string; settingsPath: string; raw?: string; text?: string; bom: string; error?: string }
 
-const BOM = '﻿'
-const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
 const lf = (t: string) => t.replace(/\r\n/g, '\n')
 
-async function claudeDir($: EngineInterface): Promise<string> {
-  const cfg = await $.env.get('CLAUDE_CONFIG_DIR')
-  if (cfg) return norm(cfg)
-  const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
-  return `${norm(home)}/.claude`
-}
-
 const agentPath = (dir: string, name: string) => `${dir}/agents/${name}.md`
-
-async function readOrUndefined($: EngineInterface, path: string): Promise<string | undefined> {
-  if (!(await $.fs.exists(path).catch(() => false))) return undefined
-  const text = await $.fs.read(path)
-  return typeof text === 'string' ? text : undefined
-}
-
-/** Settings text without its byte-order mark, parsed; an error when it isn't a JSON object. */
-function parseSettings(raw: string | undefined, where: string): { text?: string; bom: string; settings: Settings; error?: string } {
-  if (raw === undefined || raw.trim() === '' || raw.trim() === BOM) return { bom: '', settings: {} }
-  const bom = raw.startsWith(BOM) ? BOM : ''
-  const text = raw.slice(bom.length)
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { text, bom, settings: {}, error: `${where} is not a JSON object` }
-    return { text, bom, settings: parsed as Settings }
-  } catch (err) {
-    return { text, bom, settings: {}, error: `${where} is not valid JSON (${err instanceof Error ? err.message : String(err)})` }
-  }
-}
 
 /** Reads the user settings, the agent files and the model ids. A settings file that does not parse comes back as `error`. */
 async function load($: EngineInterface, opts: Options): Promise<Loaded> {
@@ -104,13 +77,6 @@ async function writeStack($: EngineInterface, stack: ApplyRecord[]) {
   const kept = stack.slice(-20)
   await $.store.set(STACK, kept)
   await update($, undoable, () => kept.length)
-}
-
-async function freeBackup($: EngineInterface, file: string, date: string): Promise<string> {
-  const base = `${file}.bak-ystack-${date}`
-  let path = base
-  for (let n = 2; await $.fs.exists(path); n++) path = `${base}-${n}`
-  return path
 }
 
 async function say($: EngineInterface, text: string): Promise<string> {
@@ -341,9 +307,11 @@ async function runAutoUpdate($: EngineInterface, force: boolean): Promise<string
 
 export const register: Register = (on, options) => {
   const opts = options as Options
+  hub(on, options)
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'ystack-setup', description: 'Recommended Claude Code settings: tick, Apply, Undo. "/ystack-setup check" prints a report; "/ystack-setup update" updates ystack now' })
+    await startHub($, e.isInteractive).catch(() => undefined)
     // In the background, so the session never waits on git or the network. A reload runs this again.
     if (opts.autoUpdate !== false && e.isInteractive) void runAutoUpdate($, false)
     return next(e)
