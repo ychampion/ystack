@@ -109,6 +109,13 @@ export const swapIn = (s: { path: string; doc: string; last: string }) => [
   { role: 'assistant' as const, text: s.last || 'Handoff loaded; ready to continue.', toolUses: [] },
 ]
 
+/** spec-sharpener's `notes` keeps the departures from the plan in this file; a handoff that forgets it loses them. */
+const PLAN_NOTES = 'implementation-notes.md'
+async function checkpointText($: EngineInterface): Promise<string> {
+  const has = await $.fs.exists(`${(await $.session.root()).replace(/\\/g, '/').replace(/\/$/, '')}/${PLAN_NOTES}`).catch(() => false)
+  return has === true ? `${CHECKPOINT}\nName ${PLAN_NOTES} under Key files: it holds every departure from the plan.` : CHECKPOINT
+}
+
 /**
  * Starts a checkpoint turn: one read of the context, while its cache is warm, whose answer is the handoff.
  * Its turn.complete writes the file and swaps it in (the engine compacts only from there, between turns).
@@ -119,9 +126,10 @@ async function checkpoint($: EngineInterface, why: string, fromCommand = false):
   const msgs = await $.session.messages()
   const last = [...msgs].reverse().find(m => m.role === 'assistant' && m.text.trim() !== '')?.text.trim() ?? ''
   asking = { last, before, why, waited: 0, arrived: false }
+  const text = await checkpointText($)
   // A command's hook holds the prompt: submit once it has returned.
-  if (fromCommand) $.clock.after(0, () => void $.prompt.submit({ text: CHECKPOINT }))
-  else await $.prompt.submit({ text: CHECKPOINT })
+  if (fromCommand) $.clock.after(0, () => void $.prompt.submit({ text }))
+  else await $.prompt.submit({ text })
   return undefined
 }
 

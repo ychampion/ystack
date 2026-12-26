@@ -1,7 +1,7 @@
 {
   "name": "memory-recall",
-  "version": "0.4.0",
-  "description": "Points the model at the memory notes that matter: when a tool call fails (error matched against notes and skills) and when a typed request clearly matches a note's name and description (at most 3 notes, nothing on weak matches). A note that names files which are gone is marked as possibly out of date, and when you repeat a correction a note already covers, Claude is told the note didn't hold and to propose a test, hook or rule that will. /memory-audit reports broken [[links]], index problems, likely duplicates, stale paths and, after 30 days, notes nothing ever used. It changes nothing.",
+  "version": "0.5.0",
+  "description": "Points the model at the memory notes that matter: when a tool call fails (error matched against notes and skills) and when a typed request clearly matches a note's name and description (at most 3 notes, nothing on weak matches). A note that names files which are gone is marked as possibly out of date, and when you repeat a correction a note already covers, Claude is told the note didn't hold and to propose a test, hook or rule that will. Optionally drafts a CLAUDE.md line when no note covers it. /memory-audit reports broken [[links]], index problems, likely duplicates, stale paths and, after 30 days, notes nothing ever used. It changes nothing.",
   "author": {
     "name": "ychampion"
   },
@@ -11,6 +11,12 @@
       "title": "Recall notes at the start of a task",
       "description": "When a typed request strongly matches a memory note's name and description, adds a short pointer to at most 3 notes (about 140 tokens at most) so Claude reads them before acting. Weak matches add nothing. On by default.",
       "default": true
+    },
+    "draftRule": {
+      "type": "boolean",
+      "title": "Draft a rule when you repeat yourself",
+      "description": "When you give the same correction a second time and no note or instruction file covers it, draft one CLAUDE.md line in your words with the date and offer it as your next prompt; nothing is written until you send it. Keeps your last 100 corrections per folder on this machine. One short model call when a prompt looks like a repeat.",
+      "default": false
     }
   }
 }

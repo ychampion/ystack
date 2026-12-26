@@ -1,7 +1,7 @@
 {
   "name": "review-panel",
-  "version": "0.1.1",
-  "description": "/review-panel: picks the specialist reviewers from the diff and has the orchestrator dispatch them on Opus in parallel, then verify findings. On demand only.",
+  "version": "0.2.0",
+  "description": "/review-panel: picks the specialist reviewers from the diff and has the orchestrator dispatch them on Opus in parallel, then verify findings. With --disprove, each finding goes to a fresh agent that has to reproduce it, and only proven ones are shown. --writing <file> lists the claims in a document that nothing supports. On demand only.",
   "author": {
     "name": "ychampion"
   }
