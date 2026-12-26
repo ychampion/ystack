@@ -1,0 +1,35 @@
+import { expect, test } from 'claude-code/testing'
+
+import { apply, changedLines, mutants, spread } from '../hooks/mutate.ts'
+import { runner } from '../hooks/trial.ts'
+
+const of = (text: string): string[] => mutants(text, new Set(text.split('\n').map((_, i) => i + 1))).map(m => m.after.trim())
+
+test('what is changed', async () => {
+  expect(of('  if (n >= 10) return n * 2')).toEqual(['if (n > 10) return n * 2', 'if (n >= 10) return n / 2'])
+  expect(of('ok = a and b')).toEqual(['ok = a or b'])
+  expect(of('  return total')).toEqual(['return null'])
+  expect(of('def f(x):\n    return total')).toEqual(['return None'])
+})
+
+test('what is left alone', async () => {
+  for (const t of ["import a from './a1'", '// n > 10', "const s = 'a && b > 3'", 'type A = B<C>', "throw new Error('x > 1')", 'const f = (a) => g(a)']) expect([t, of(t)]).toEqual([t, []])
+})
+
+test('only changed lines, and the file comes back as it was', async () => {
+  const before = 'a\nif (x > 1) y()\nb'
+  const after = 'a\nif (x > 1) y()\nif (z < 2) w()\nb'
+  const lines = changedLines(before, after)
+  expect([...lines]).toEqual([3])
+  const [m] = mutants(after, lines)
+  expect(apply(after, m!)).toBe('a\nif (x > 1) y()\nif (z <= 2) w()\nb')
+  expect(spread([1, 2, 3, 4, 5, 6], 3)).toEqual([1, 3, 5])
+})
+
+test('only the new test files are run', async () => {
+  expect(runner('{"devDependencies":{"vitest":"4"}}', ['a.test.ts'], 'python')).toEqual(['bun', 'x', 'vitest', 'run', '--bail=1', '--reporter=dot', 'a.test.ts'])
+  expect(runner('{}', ['a.test.ts'], 'python')).toEqual(['bun', 'test', '--bail', './a.test.ts'])
+  expect(runner(undefined, ['tests/test_a.py'], 'python')?.slice(0, 3)).toEqual(['python', '-m', 'pytest'])
+  expect(runner(undefined, ['a.test.ts'], 'python')).toBe(undefined)
+  expect(runner('{"devDependencies":{"@playwright/test":"1"}}', ['e2e/a.spec.ts'], 'python')).toBe(undefined)
+})
