@@ -1,7 +1,7 @@
 // /ystack: the extras that ship switched off, one-line ideas about them for those who want them, and the doctor.
 import type { EngineInterface, Register } from 'claude-code'
 
-import { type SettingsFile, checkAuto, checkHook, checkRules, doctorText, hookCommands, scriptOf } from './doctor.ts'
+import { type Found, type SettingsFile, checkAuto, checkHook, checkRules, doctorText, hookCommands, scriptOf } from './doctor.ts'
 import { EXTRAS, type Trigger, ideaText, isOn, listText, optionPath, pickIdea, pluginKey, readSaid } from './extras.ts'
 import { claudeDir, freeBackup, norm, parseSettings, readOrUndefined } from './files.ts'
 import type { Settings } from './items.ts'
@@ -47,23 +47,30 @@ async function doctor($: EngineInterface): Promise<string> {
   const home = norm((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '')
   const user = await userSettings($)
   const files: SettingsFile[] = [{ path: user.path, scope: 'user', json: user.settings }]
+  // Claude Code skips a settings file it can't parse, so nothing in it holds.
+  const broken = user.error === undefined ? [] : [user.error]
   for (const [name, scope] of [['settings.json', 'project'], ['settings.local.json', 'local']] as const) {
     const path = `${root}/.claude/${name}`
-    if (path !== user.path) files.push({ path, scope, json: parseSettings(await readOrUndefined($, path), path).settings })
+    if (path === user.path) continue
+    const raw = await readOrUndefined($, path)
+    if (raw === undefined) continue
+    const { settings, error } = parseSettings(raw, path)
+    files.push({ path, scope, json: settings })
+    if (error !== undefined) broken.push(error)
   }
   const claude: { path: string; text: string }[] = []
   const agents: { path: string; text: string }[] = []
   for (let dir = root; ; dir = dir.slice(0, dir.lastIndexOf('/'))) {
     for (const [name, list] of [['CLAUDE.md', claude], ['.claude/CLAUDE.md', claude], ['CLAUDE.local.md', claude], ['AGENTS.md', agents], ['.claude/AGENTS.md', agents]] as const) {
       const path = `${dir}/${name}`
-      // The user's own ~/.claude/CLAUDE.md loads beside AGENTS.md and doesn't replace it.
-      const text = path === `${home}/.claude/CLAUDE.md` ? undefined : await readOrUndefined($, path).catch(() => undefined)
+      // The user's own files in ~/.claude are no project's instructions: ~/.claude/CLAUDE.md loads beside any AGENTS.md.
+      const text = path.startsWith(`${home}/.claude/`) ? undefined : await readOrUndefined($, path).catch(() => undefined)
       if (text !== undefined) list.push({ path, text })
     }
     if (!/[^/:]\//.test(dir)) break
   }
   const hooks = hookCommands(files)
-  const found = [...checkRules(claude, agents), ...checkAuto(files)]
+  const found: Found[] = [...broken.map(what => ({ area: 'settings' as const, what: `${what}.`, fix: 'Correct the JSON; until then none of its settings are checked here.' })), ...checkRules(claude, agents), ...checkAuto(files)]
   for (const h of hooks) {
     const script = scriptOf(h.command, root, home)
     if (script !== undefined) found.push(...checkHook(h, script, (await readOrUndefined($, script).catch(() => undefined)) ?? null))

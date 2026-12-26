@@ -2,7 +2,7 @@
 // Pure: it gets the files and says what is wrong.
 
 type Json = Record<string, unknown>
-export type Found = { area: 'rules' | 'hooks' | 'auto mode'; what: string; fix: string }
+export type Found = { area: 'rules' | 'hooks' | 'auto mode' | 'settings'; what: string; fix: string }
 export type SettingsFile = { path: string; scope: 'user' | 'project' | 'local'; json: Json }
 
 const obj = (v: unknown): Json => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {})

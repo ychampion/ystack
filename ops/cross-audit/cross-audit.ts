@@ -18,7 +18,9 @@ export const DEFAULTS = {
   remoteDir: '/tmp/cross-audit',
   model: 'gemini-4-neon-high',
   maxDiffChars: 240_000,
-  /** Audits per run, newest first; the rest are logged as skipped. */
+  /** A trial that ends by itself, as a date (2027-01-03): later runs only refresh the report. */
+  until: '',
+  /** Audits per run, newest first; the rest wait for the next run. */
   maxPerRun: 25,
   /** Folders whose code must not go to the other provider: any path that contains one of these. */
   skip: ['/Temp/', '/tmp/', 'scratchpad'],
@@ -51,9 +53,11 @@ export async function audit(c: Config, input: Input): Promise<Result> {
   try {
     for (const [n, t] of Object.entries({ ...files, 'settings.json': settings })) writeFileSync(join(local, n), t)
     const run = `cd ${q(dir)} && ${q(c.agy)} -p ${q(PROMPT)} --model ${q(c.model)} --output-format json --settings settings.json --json-schema schema.json --add-dir ${q(dir)} --print-timeout 12m`
-    let r: { out: string; code: number }
+    let r = { out: '', code: 255 }
     if (c.host === '') r = await sh(['bash', '-c', run])
-    else {
+    // ssh ends with 255 when the connection fails: worth another try. A model's failure is not.
+    else for (let i = 0; i < 3 && r.code === 255; i++) {
+      if (i > 0) await Bun.sleep(20_000)
       const up = Bun.spawn(['tar', '-C', local, '-czf', '-', '.'], { stdout: 'pipe' })
       const tar = await new Response(up.stdout).arrayBuffer()
       const p = Bun.spawn(['ssh', '-o', 'BatchMode=yes', c.host, `mkdir -p ${q(dir)} && tar -C ${q(dir)} -xzf - && ${run}; s=$?; rm -rf ${q(dir)}; exit $s`], { stdin: new Blob([tar]), stdout: 'pipe', stderr: 'pipe', timeout: 900_000 })
@@ -82,7 +86,7 @@ const git = async (repo: string, ...a: string[]): Promise<string | undefined> =>
 
 const sessionFile = (c: Config, id: string): string | undefined => readdirSync(c.projects).map(p => join(c.projects, p, `${id}.jsonl`)).find(f => existsSync(f))
 
-async function inputFor(c: Config, g: Thread[]): Promise<Input | undefined> {
+export async function inputFor(c: Config, g: Thread[]): Promise<Input | undefined> {
   const repo = g[0]!.repo
   if (!existsSync(repo)) return undefined
   const patches: string[] = []
@@ -103,6 +107,11 @@ type Row = { at: number; repo: string; shas: string[]; session: string; model: s
 
 async function run(c: Config): Promise<void> {
   mkdirSync(c.out, { recursive: true })
+  if (c.until !== '' && Date.now() > Date.parse(c.until) + 24 * 3600_000) {
+    writeFileSync(join(c.out, 'report.md'), report(readRows(c), 30))
+    console.log(`The trial ended on ${c.until}. Report: ${join(c.out, 'report.md')}`)
+    return
+  }
   const log = join(c.out, 'log.jsonl')
   const rows = readRows(c)
   const done = new Set(rows.filter(r => r.error === undefined).flatMap(r => r.shas))
@@ -121,15 +130,14 @@ async function run(c: Config): Promise<void> {
   })
   // A session still at work hasn't reported yet: wait until its newest commit is half an hour old.
   const groups = group(threads).filter(g => Date.now() - g.at(-1)!.at > 1800_000).reverse()
-  let left = c.maxPerRun
-  for (const g of groups) {
+  for (const g of groups.slice(0, c.maxPerRun)) {
     const base = { at: Date.now(), repo: g[0]!.repo, shas: g.map(t => t.sha), session: g[0]!.sessionId, model: c.model }
-    const input = left > 0 ? await inputFor(c, g) : undefined
-    const row: Row = input === undefined ? { ...base, findings: [], dropped: 0, tokens: 0, seconds: 0, ...(left > 0 ? { note: 'commits or repo gone' } : { error: 'over maxPerRun' }) } : { ...base, ...(await audit(c, input)) }
-    if (input !== undefined) left--
+    const input = await inputFor(c, g)
+    const row: Row = input === undefined ? { ...base, findings: [], dropped: 0, tokens: 0, seconds: 0, note: 'commits or repo gone' } : { ...base, ...(await audit(c, input)) }
     appendFileSync(log, `${JSON.stringify(row)}\n`)
     console.log(`${row.repo.split('/').at(-1)} ${row.shas.length} commit(s): ${row.error ?? row.note ?? `${row.findings.length} finding(s)`} · ${row.tokens} tokens · ${row.seconds} s`)
   }
+  if (groups.length > c.maxPerRun) console.log(`${groups.length - c.maxPerRun} more wait for the next run.`)
   writeFileSync(join(c.out, 'report.md'), report(readRows(c), 7))
 }
 
@@ -146,7 +154,7 @@ export function report(rows: readonly Row[], days: number): string {
   return [
     `# Cross-audit, last ${days} days`,
     '',
-    `${ok.length} pieces of work audited (${ok.reduce((n, r) => n + r.shas.length, 0)} commits), ${found.length} with findings, ${recent.length - ok.length} failed or left for later. ${Math.round(sum(r => r.tokens) / 1000)}k tokens on ${[...new Set(recent.map(r => r.model))].join(', ') || 'no model'}, ${Math.round(sum(r => r.seconds) / 60)} minutes. ${sum(r => r.dropped)} finding(s) dropped because their quote was not in the diff.`,
+    `${ok.length} pieces of work audited (${ok.reduce((n, r) => n + r.shas.length, 0)} commits), ${found.length} with findings, ${recent.length - ok.length} failed. ${Math.round(sum(r => r.tokens) / 1000)}k tokens on ${[...new Set(recent.map(r => r.model))].join(', ') || 'no model'}, ${Math.round(sum(r => r.seconds) / 60)} minutes. ${sum(r => r.dropped)} finding(s) dropped because their quote was not in the diff.`,
     ...found.flatMap(r => ['', `## ${r.repo.split('/').at(-1)} · ${r.shas.map(s => s.slice(0, 7)).join(' ')}`, ...r.findings.map(f => `- **${f.kind}** (${f.severity}) \`${f.file}\`: ${f.what} ${f.why}\n  \`${f.quote.slice(0, 160)}\``)]),
     '',
   ].join('\n')

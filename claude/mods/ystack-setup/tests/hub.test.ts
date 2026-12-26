@@ -99,9 +99,11 @@ test('only the person changes extras; turning one on and off leaves the settings
 test('the doctor reads the folder, the folders above it and the settings', async ($, on) => {
   engine(on, {
     '/home/u/.claude/settings.json': JSON.stringify({ autoMode: { allow: ['x'] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: '/home/u/gone.sh' }] }] } }),
+    '/home/u/.claude/AGENTS.md': 'Not a project file.',
+    '/work/site/.claude/settings.json': '{ "hooks": ',
     '/work/CLAUDE.md': 'Be brief.',
     '/work/site/AGENTS.md': 'Use bun here.',
   })
   const said = await run($, 'doctor')
-  for (const part of ['never reads /work/site/AGENTS.md', 'gone.sh', 'autoMode.allow', '3 thing(s)']) expect(said).toContain(part)
+  for (const part of ['never reads /work/site/AGENTS.md', 'gone.sh', 'autoMode.allow', 'settings.json is not valid JSON', '4 thing(s)']) expect(said).toContain(part)
 })
