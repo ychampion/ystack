@@ -1,7 +1,7 @@
 import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { askedSteps, isPlainYes, offerText, parseGoArgs, readYeses, repeatedSteps, standingText } from '../hooks/goahead'
+import { askedSteps, isPlainYes, mayLimit, offerText, parseGoArgs, readYeses, repeatedSteps, standingText } from '../hooks/goahead'
 
 const NOW = Date.parse('2026-12-26T12:00:00Z')
 const DAY = 24 * 3600 * 1000
@@ -46,16 +46,22 @@ test('arguments, damaged stores and the words Claude gets', async () => {
   expect(said).toContain('nothing more')
 })
 
-type Seen = { asked: string[]; toasts: string[]; offers: string[]; contexts: string[][] }
+type Seen = { briefs: string[]; asked: string[]; toasts: string[]; offers: string[]; contexts: string[][] }
 
-function engine(on: On, verdict = 'CAUTION\nThey approved it.'): Seen {
-  const seen: Seen = { asked: [], toasts: [], offers: [], contexts: [] }
+type Past = { role: string; text: string }[]
+function engine(on: On, verdict = 'CAUTION\nThey approved it.', past: Past | 'broken' = []): Seen {
+  const seen: Seen = { briefs: [], asked: [], toasts: [], offers: [], contexts: [] }
   const kept = new Map<string, unknown>()
   mock.clock(on, { now: NOW })
   on('store.get' as never, ((_: unknown, e: { key: string }) => ({ value: kept.get(e.key) })) as never)
   on('store.set' as never, ((_: unknown, e: { key: string; value: unknown }) => (kept.set(e.key, e.value), { value: undefined })) as never)
   on('session.root' as never, (() => ({ value: 'C:\\work\\site' })) as never)
-  on('session.messages' as never, (() => ({ value: [] })) as never)
+  on('session.messages' as never, (() => {
+    if (past === 'broken') throw new Error('no transcript')
+    return { value: past }
+  }) as never)
+  on('agent.spawn' as never, ((_: unknown, e: { prompt: string }) => (seen.briefs.push(e.prompt), { model: 'opus', agentId: `a${seen.briefs.length}` })) as never)
+  on('classic.SubagentStop', () => ({}))
   on('session.model' as never, (() => ({ value: 'claude-opus-5-6' })) as never)
   on('model.complete', (_, e) => {
     seen.asked.push(String((e as unknown as { prompt: string }).prompt))
@@ -146,6 +152,50 @@ test('a yes with a condition is not counted', async ($, on) => {
   }
   await stop($, 'Committed.')
   expect(seen.offers).toEqual([])
+})
+
+const spawn = ($: Engine, prompt: string, more = {}) => $.agent.spawn({ prompt, description: 'x', subagentType: 'general-purpose', ...more } as never)
+
+test('every new subagent is told how careful to be, and gets the standing yes', async ($, on) => {
+  const seen = engine(on)
+  await say($, 'fix the bug')
+  await spawn($, 'Fix it.')
+  expect(seen.briefs[0]).toContain('Fix it.\n\nHow to work: act on what you know')
+  expect(seen.briefs[0]).not.toContain('standing yes')
+  await go($, 'commit and push my work')
+  await spawn($, 'Fix the other one.')
+  expect(seen.briefs[1]).toContain('"commit and push my work"')
+  expect(seen.briefs[1]).toContain('the brief wins')
+  await spawn($, 'Go on.', { resume: 'a1' })
+  expect(seen.briefs[2]).toBe('Go on.')
+  const r = await $.classic.SubagentStop({ agent_id: 'a2', stop_hook_active: false, last_assistant_message: ASKS } as never)
+  expect((r as { block?: string }).block).toContain('a fresh copy of you')
+})
+
+test('a limit the person typed keeps the yes from subagents, who cannot see it', async ($, on) => {
+  const seen = engine(on)
+  await go($, 'commit and push my work')
+  await say($, 'fix the bug, but do not push yet')
+  await spawn($, 'Fix it.')
+  expect(seen.briefs[0]).not.toContain('standing yes')
+  for (const t of ['I want to look before you merge', 'hold the deploy', 'only commit']) expect([t, mayLimit([t])]).toEqual([t, true])
+  for (const t of ['fix the login bug', 'push it', 'the footer is not aligned']) expect([t, mayLimit([t])]).toEqual([t, false])
+})
+
+test('when earlier prompts cannot be read, a standing yes overrides no stop', async ($, on) => {
+  const seen = engine(on, undefined, 'broken')
+  await go($, 'commit and push my work')
+  await say($, 'fix the bug')
+  expect((await stop($, ASKS)).block).toBeUndefined()
+  await spawn($, 'Fix it.')
+  expect(seen.briefs[0]).not.toContain('standing yes')
+})
+
+test('nor after a resume from a summary, which has lost them', async ($, on) => {
+  engine(on, undefined, [{ role: 'user', text: 'This session is being continued from a previous conversation that ran out of context.' }])
+  await go($, 'commit and push my work')
+  await say($, 'fix the bug')
+  expect((await stop($, ASKS)).block).toBeUndefined()
 })
 
 test('the setting turns it off', { options: { goAhead: false } }, async ($, on) => {

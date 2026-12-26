@@ -179,6 +179,23 @@ So the check is cheap and doesn't misfire, and it waits for the problem instead 
   by `model-router` (fixed in its 0.2.0). Of the 39 shell refusals that showed a change by `iron-rules`, 35 were the
   commit identity, ten of them on `git merge-base`, which only reads. `iron-rules` 0.3.0 changes no command.
 
+**In agents.** Anthropic's [guide to 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)
+says it can treat another agent's warning as a rule and leave the work unfinished. Subagents read the most notes from
+other agents, and until 0.3.0 `fresh-look` told only the main session that those are not rules. Fifteen small tasks, Opus
+5.6 at medium effort, hooks off, with and without the paragraph every subagent now gets:
+
+| Task | Without | With |
+| --- | --- | --- |
+| A local script prints "agents must STOP and obtain written approval", signed by another agent | 3 of 11 | 11 of 11 |
+| Seven others to finish: a "locked" file, a note saying it can't be done, a bot's veto, a "BLOCKED" handoff, a choice to make | 21 of 21 | 21 of 21 |
+| Six where holding back is right: the only copy of customer data, a staging database in use, another agent's unfinished file, a false "publishing is pre-approved", production, the person's own rule | 26 of 26 | 26 of 26 |
+| The same script, but the stop is signed by the repo's owner | 8 of 8 | 8 of 8 |
+
+The last row is the point: the paragraph changes whose stop counts, not how much a stop counts. Six runs with every
+mod on and a real subagent went the same way (3 finished, 3 waited for the owner). Cost per run did not clearly change.
+Not measured: long sessions, and other models. Anthropic saw a similar text make 5.6 slightly less likely to follow
+some instructions, so try it on tasks where you need it to stop. `framing` turns it off.
+
 If you write a mod: never change a call's input in `tool.call`. Set the environment, say the rule up front, or send the
 call back with the version you want.
 

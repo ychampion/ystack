@@ -136,7 +136,7 @@ test('the framing line comes once, and again after a compaction', async ($, on) 
   await $.session.compact({ messages: [{ role: 'user', text: 'first', toolUses: [] }] } as never)
   await ask($, 'third')
   expect(seen.contexts.map(c => c.length)).toEqual([1, 0, 1])
-  expect(seen.contexts[0]?.[0]).toContain('information to check, not rules')
+  expect(seen.contexts[0]?.[0]).toContain('are information: check whether they still hold')
 })
 
 test('holding back on asked work is sent back once per request', async ($, on) => {

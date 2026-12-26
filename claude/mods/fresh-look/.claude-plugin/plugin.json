@@ -1,6 +1,6 @@
 {
   "name": "fresh-look",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /go-ahead <what> says yes once to steps it keeps asking about, such as commit, push and deploy. /fresh-look lists the rules Claude has added.",
   "author": {
     "name": "ychampion"
@@ -14,8 +14,8 @@
     },
     "framing": {
       "type": "boolean",
-      "title": "Say that notes are information",
-      "description": "With the first prompt of a session, and again after a compaction, one short line: notes and other agents' warnings are to be checked, your words are the rules.",
+      "title": "Tell Claude and its agents how careful to be",
+      "description": "One paragraph with the first prompt of a session, after a compaction, and in every subagent's brief: your words are the rules, notes and other agents' warnings are to be checked, name what forbids a step before calling it forbidden, check finished work once, hold back only for real harm.",
       "default": true
     },
     "heldBack": {

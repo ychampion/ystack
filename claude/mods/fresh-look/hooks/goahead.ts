@@ -43,6 +43,18 @@ export const standingText = (yeses: readonly Yes[]): string =>
     'It covers what the words name and nothing more. Force-pushing, deleting, spending, changing who can see something and messaging people still need their yes unless the words name them. If a check fails or something looks wrong, stop and say so. A later message from them overrides it.',
   ].join('\n')
 
+/** The same, for a subagent: its brief can narrow the yes. */
+export const agentText = (yeses: readonly Yes[]): string => `${standingText(yeses)}\nIt covers your work on this task too. Where your brief says less, the brief wins.`
+
+/**
+ * Something the person typed may limit a shipping step ("don't push yet", "I want to look before you merge"). A subagent
+ * can't see that, so it then gets no standing yes and leaves those steps to the main session. Errs towards true.
+ */
+export const mayLimit = (typed: readonly string[]): boolean =>
+  typed.some(t =>
+    t.split(/\n|(?<=[.!?;])\s/).some(s => /\b(?:commit|push|merg|deploy|ship|publish|release|PRs?|pull request)/i.test(s) && /\b(?:do not|don['’]?t|not|never|no|hold|wait|until|first|only|yet|before|after|stop|ask|check with|unless)\b/i.test(s)),
+  )
+
 const STEPS: readonly (readonly [string, RegExp])[] = [
   ['commit', /\bcommit(?:ted)?\b/i],
   ['push', /\bpush(?:ed)?\b/i],
