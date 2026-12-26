@@ -11,8 +11,20 @@ export type Shown = {
   sentTo: string
 }
 
+/** One note in the weekly memory list: a line to add to CLAUDE.md, or a note to archive. */
+export type MemoryItem = {
+  kind: 'promote' | 'prune'
+  file: string
+  /** The exact line for CLAUDE.md; '' for a note to prune. */
+  line: string
+  /** Days it was opened on (promote) or working days it went unused (prune). */
+  days: number
+  state: 'open' | 'done' | 'left'
+}
+export type MemoryShown = { items: MemoryItem[]; note: string }
+
 declare module 'claude-code' {
   interface PluginState {
-    'weekly-digest': { shown: Shaped<Shown> }
+    'weekly-digest': { shown: Shaped<Shown>; memory: Shaped<MemoryShown> }
   }
 }

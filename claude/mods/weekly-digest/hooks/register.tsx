@@ -4,6 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Shown } from '../types'
 import { DAY, digestMarkdown, emptyUsage, isoDay, parseDays, polishPrompt, scanUsage } from './core.ts'
 import { passedDate, passedText } from './dates.ts'
+import { configDir, homeDir, memoryPlace } from './folders.ts'
+import { registerMemory, weeklyWord } from './memory-pane.tsx'
 import type { Branch, Commit, Decision, PullRequest, RepoReport, Usage, UsageScan } from './core.ts'
 
 const PANE = 'weekly-digest'
@@ -19,15 +21,6 @@ let datesChecked = false
 const POLISH_MODEL = 'haiku'
 const READ_WHOLE = 4_000_000 // $.fs.read takes files up to 4 MiB; bigger ones are streamed, filtered to reply rows
 
-let home = ''
-async function homeDir($: EngineInterface): Promise<string> {
-  if (!home) home = ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
-  return home
-}
-async function configDir($: EngineInterface): Promise<string> {
-  const own = await $.env.get('CLAUDE_CONFIG_DIR')
-  return own && own.trim() ? own.trim().replace(/\\/g, '/').replace(/\/+$/, '') : `${await homeDir($)}/.claude`
-}
 /** A drive path or a UNC share, either slash. */
 const isWindowsPath = (p: string) => /^[A-Za-z]:[\\/]/.test(p) || /^(?:\\\\|\/\/)[^\\/]/.test(p)
 /** ~ and relative paths start at the home folder; absolute ones (POSIX, drive or share) stay as they are. */
@@ -316,6 +309,7 @@ async function checkDates($: EngineInterface): Promise<void> {
   $.ui.toast(passedText(passed), { timeoutMs: 15_000 })
 }
 
+let isMemoryChecked = false
 let building = false
 /** The heavy part, after the command has answered: reading transcripts and running git and gh. */
 async function build($: EngineInterface, days: number): Promise<void> {
@@ -343,11 +337,18 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  const isMemoryOn = options.memoryDiff === true
+  if (isMemoryOn) registerMemory(on)
+
   // With the first prompt someone types, not at session start: a start-up dialog would hide the message.
   on('prompt.submit', async ($, e, next) => {
     if (DECISION_DATES && !datesChecked && e.origin.kind === 'composer') {
       datesChecked = true
       $.clock.after(0, () => void checkDates($).catch(() => undefined))
+    }
+    if (isMemoryOn && !isMemoryChecked && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) {
+      isMemoryChecked = true
+      $.clock.after(0, () => void memoryPlace($).then(p => weeklyWord($, p)).catch(() => undefined))
     }
     return next(e)
   })
