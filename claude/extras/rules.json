@@ -134,8 +134,8 @@
   {
     "id": "review-disprove",
     "mod": "review-panel",
-    "option": "--disprove",
-    "value": "flag",
+    "option": null,
+    "value": null,
     "title": "See only findings that were reproduced",
     "line": "Add --disprove: a fresh agent must make each finding happen, and you get the command that proves it.",
     "cost": "One agent per finding; $1.32 for 5 findings in a small file",
@@ -146,8 +146,8 @@
   {
     "id": "review-writing",
     "mod": "review-panel",
-    "option": "--writing",
-    "value": "flag",
+    "option": null,
+    "value": null,
     "title": "Find claims nothing supports",
     "line": "/review-panel --writing post.md lists statements your own files contradict or do not back.",
     "cost": "One agent; $0.36 for a short page",

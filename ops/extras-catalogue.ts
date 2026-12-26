@@ -6,13 +6,13 @@ import { join } from 'node:path'
 const root = join(import.meta.dir, '..')
 export const TARGET = join(root, 'claude/mods/ystack-setup/hooks/catalogue.ts')
 
-type Row = { id: string; mod: string; option: string; value: boolean | string | number; title: string; line: string; cost: string; status: string }
+type Row = { id: string; mod: string; option: string | null; value: boolean | string | number | null; title: string; line: string; cost: string; status: string }
 export const rows = (): Row[] =>
   readdirSync(join(root, 'claude/extras'))
     .filter(f => f.endsWith('.json'))
     .sort()
     .flatMap(f => JSON.parse(readFileSync(join(root, 'claude/extras', f), 'utf8')) as Row[])
-    .filter(r => r.option !== '') // commands and skills need no switch
+    .filter(r => r.option !== null) // commands and skills need no switch
 
 export const source = (): string =>
   [
