@@ -1,13 +1,14 @@
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
 import { endsAskingYes, heldForSecurity, noYesHere, onlyAsksYes, relevantSecurity, securityNote } from './asking'
+import { behaviourRules, factsText, isMemoryNote } from './facts'
 import { OFFER, type Reviewed, reportText, reviewText } from './report'
 import { keepText, widened } from './scope'
 import { added, said } from './typed'
 
-// The parts of fresh-look that are off until turned on (keepScope, noAgentPermission, securityDoc) and the /fresh-look report.
+// The parts of fresh-look that are off until turned on (keepScope, memoryFacts, noAgentPermission, securityDoc) and the /fresh-look report.
 
-const pointedOut = new Set<string>() // limits already pointed out, once each
+const pointedOut = new Set<string>() // limits and rules already pointed out, once each
 const answered = new Set<string>() // agents already told that another agent can't approve, per kind of ask
 
 async function hasInbox($: EngineInterface): Promise<boolean> {
@@ -53,6 +54,13 @@ export async function answerAsking($: EngineInterface, e: AgentStop): Promise<st
   return noYesHere(await hasInbox($), true)
 }
 
+/** The note as it will read, near enough: an edit's new text can lean on a quote that is already there. */
+async function noteAfter($: EngineInterface, call: { file_path: string; content?: string; new_string?: string }): Promise<string> {
+  if (call.content !== undefined) return call.content
+  const before = await $.fs.read(call.file_path).catch(() => '')
+  return `${typeof before === 'string' ? before : ''}\n${call.new_string ?? ''}`
+}
+
 export function registerExtras(on: Parameters<Register>[0], options: PluginOptions): void {
   on('command.run', { command: 'fresh-look' }, async $ => {
     const now = await $.clock.now()
@@ -70,14 +78,17 @@ export function registerExtras(on: Parameters<Register>[0], options: PluginOptio
     return { text: `${report}\n\nNothing was changed. Press Tab to have Claude go through them with you.` }
   })
 
-  if (options.keepScope === true) {
+  const isKeepOn = options.keepScope === true
+  const isFactsOn = options.memoryFacts === true
+  if (isKeepOn || isFactsOn) {
     on('tool.call', { tool: ['Write', 'Edit'] }, async ($, e, next) => {
       const edit = await added($, e)
       if (edit === undefined) return next(e)
-      const found = widened(edit.text, await said($)).filter(w => !pointedOut.has(w.words))
-      if (found.length === 0) return next(e)
-      for (const w of found) pointedOut.add(w.words)
-      return { deny: keepText(edit.path, found) }
+      const wide = isKeepOn ? widened(edit.text, await said($)).filter(w => !pointedOut.has(w.words)) : []
+      const orders = isFactsOn && isMemoryNote(edit.path) ? behaviourRules(edit.text, await noteAfter($, e)).filter(r => !pointedOut.has(r)) : []
+      if (wide.length + orders.length === 0) return next(e)
+      for (const key of [...wide.map(w => w.words), ...orders]) pointedOut.add(key)
+      return { deny: [...(wide.length > 0 ? [keepText(edit.path, wide)] : []), ...(orders.length > 0 ? [factsText(edit.path, orders)] : [])].join('\n\n') }
     }).catch(($, e, next) => next(e))
   }
 

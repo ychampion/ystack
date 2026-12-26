@@ -4,6 +4,7 @@ import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listT
 import { SECURITY_SYSTEM, withSecurity } from './asking'
 import { answerAsking, registerExtras, securityFor, securityText } from './extras'
 import { BRIEF_SYSTEM, FRAMING, JUDGE_SYSTEM, cautionReason, isGiven, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, WORK } from './look'
+import { lasting, limitIn } from './scope'
 import { addTyped, added, forgetTyped, history, loadTyped, typed } from './typed'
 
 // Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
@@ -162,12 +163,16 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($, e, next) => next(e))
 
+  registerExtras(on, options) // before the write gate: keepScope's answer, with the person's limit, is the better one
+
   on('tool.call', async ($, e, next) => {
     if (!isGateOn || isInstructionTurn || (e.tool !== 'Write' && e.tool !== 'Edit')) return next(e)
     const edit = await added($, e)
     if (edit === undefined) return next(e)
     await loadTyped($)
-    const own = restraints(edit.text).filter(l => !isGiven(l, typed))
+    // With keepScope, "don't touch auth for now" gives no rule without an end; a line that keeps a limit may lean on it.
+    const forGood = options.keepScope === true ? lasting(typed) : typed
+    const own = restraints(edit.text).filter(l => !isGiven(l, limitIn(l) === undefined ? forGood : typed))
     return own.length === 0 ? next(e) : { deny: refusal(edit.path, own) }
   }).catch(($, e, next) => next(e))
 
@@ -219,5 +224,4 @@ export const register: Register = (on, options) => {
     return { text: `Standing yes ${a.isEverywhere ? 'in every folder' : 'in this folder'}: ${a.text}\nClaude won't ask again for what it names. /go-ahead lists them, /go-ahead remove <n> takes one back.`, context: [standingText([yes])] }
   })
 
-  registerExtras(on, options)
 }

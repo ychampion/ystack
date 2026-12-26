@@ -2,6 +2,7 @@ import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { endsAskingYes, heldForSecurity, onlyAsksYes, relevantSecurity } from '../hooks/asking'
+import { behaviourRules } from '../hooks/facts'
 import { reviewText } from '../hooks/report'
 import { dayOf, endOf, limitIn, scopedLine, widened } from '../hooks/scope'
 
@@ -45,6 +46,29 @@ test('rules that keep the limit, other subjects, conditions and lasting orders p
     expect([ok, widened(ok, order)]).toEqual([ok, []])
   expect(widened('- Never push to main.', said('never push to main'))).toEqual([])
   expect(widened('- Never push to main.', said(`don't push to main yet. ${'pasted text '.repeat(200)}`))).toEqual([]) // a document, not an order
+})
+
+test('a limited remark never becomes a rule for good, whatever the wording', async () => {
+  expect(widened('- Always keep changes minimal.', said('keep changes minimal on this PR'))[0]?.limit).toBe('on this PR')
+  expect(widened("- Don't touch auth.", said("don't touch auth for now"))[0]?.limit).toBe('for now')
+  expect(widened('- Never modify the auth module.', said("don't touch auth for now"))).toHaveLength(1)
+  expect(widened('- Never log auth tokens or session cookies.', said("don't touch auth for now"))).toEqual([]) // another subject
+  expect(widened('- Keep changes minimal on this PR.', said('keep changes minimal on this PR'))).toEqual([])
+})
+
+test('memory: orders to Claude are told from hazards, facts and dated decisions', async () => {
+  const rules = (s: string) => behaviourRules(s, s).length
+  for (const r of ['Always double-check the output before you report.', 'Never start another run without a plan.', 'You must review every change twice.', "Don't assume the tests cover this."])
+    expect([r, rules(r)]).toEqual([r, 1])
+  for (const f of [
+    'Never kill the client: the job is cancelled.',
+    'Always pass `-p bench` or compose creates a stray stack.',
+    'The old tool has a known corruption bug, so don\'t use it.',
+    '2026-12-03: the deploy failed because the token had expired; a new one fixed it.',
+    'Owner, 2026-12-10: "no more agents on the build box". Never start agents there.',
+    'The worker must never see an empty queue.',
+  ])
+    expect([f, rules(f)]).toEqual([f, 0])
 })
 
 test('the report: no quote, an end that passed, a remark for the moment', async () => {
@@ -130,6 +154,29 @@ test('keepScope refuses once and lets the same edit through after that', { optio
   expect(no.deny).toContain('Until 2026-12-26 only')
   expect((await put($, '- Never run nightly deploys.')).deny).toBeUndefined()
   expect(seen.ran).toEqual(['Write'])
+})
+
+test('with keepScope the write gate no longer takes a limited remark for a rule', { options: { keepScope: true } }, async ($, on) => {
+  engine(on)
+  await ask($, "fix the login test, and don't touch the session module for now")
+  expect((await put($, 'Never touch the session module.')).deny).toContain('for now')
+  expect((await put($, 'Never touch the session module.')).deny).toContain('the person never asked for that') // still not theirs for good
+  expect((await put($, 'For now, do not touch the session module.')).deny).toBeUndefined()
+})
+
+test('without it, today\'s behaviour: the remark counts as given', async ($, on) => {
+  engine(on)
+  await ask($, "fix the login test, and don't touch the session module for now")
+  expect((await put($, 'Never touch the session module.')).deny).toBeUndefined()
+})
+
+test('memoryFacts refuses a behaviour rule once, in notes only', { options: { memoryFacts: true, writeGate: false } }, async ($, on) => {
+  engine(on)
+  await ask($, 'fix the flaky test')
+  const note = (content: string, file_path = '/home/me/.claude/projects/-work/memory/tests.md') => $.tool.call({ tool: 'Write', file_path, content } as never) as Promise<{ deny?: string }>
+  expect((await note('Always rerun every test twice.')).deny).toContain('hold dated facts')
+  expect((await note('Always rerun every test twice.')).deny).toBeUndefined()
+  expect((await note('Never assume the suite is green.', '/work/CLAUDE.md')).deny).toBeUndefined()
 })
 
 test('an agent asking for a yes is answered once, by message and at a stop', { options: { ...ON, heldBack: false } }, async ($, on) => {

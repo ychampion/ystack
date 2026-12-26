@@ -47,6 +47,12 @@
       "title": "Agents do not ask each other for permission",
       "description": "When an agent asks another agent for a yes, or stops only to ask for one, answer at once: another agent can't approve; do what was asked, put what needs you in the decision inbox, go on with the rest. No model call; one more reply when an agent had stopped.",
       "default": false
+    },
+    "memoryFacts": {
+      "type": "boolean",
+      "title": "Memory notes hold dated facts only",
+      "description": "When Claude adds a rule for its own behaviour (never, always, must) to a memory note, refuse the edit once: write what happened with its date, or propose the rule as a CLAUDE.md line you approve. Tool hazards and your own dated decisions pass. No model call.",
+      "default": false
     }
   }
 }

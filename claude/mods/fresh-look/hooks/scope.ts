@@ -63,8 +63,11 @@ export function dayOf(at: number): string {
 /** Words that tell someone to do or leave something. A limit elsewhere ("back in 4 days") is not a limit on a rule. */
 const ORDER = /\b(?:never|always|don['’]?t|do not|not|no|stop|pause|freeze|hold|skip|leave|keep|avoid|only|must|disable|turn off|switch off|use|wait)\b/i
 const ABSOLUTE = /\b(?:never|always|permanent(?:ly)?|forever|must(?: not| never)?|do not|don['’]?t|may not|banned|forbidden|not allowed|off limits|under no circumstances|no more|no longer|paused|frozen)\b/i
-const LIMIT_WORDS = new Set('say done make get want need please pause paus freeze hold skip stop leave keep avoid disable turn switch wait now today tonight yet time moment being next few couple day week month hour minute until till once temporarily pr branch session task release'.split(' '))
+const LIMIT_WORDS = new Set('touch edit modify modif change alter chang say done make get want need please pause paus freeze hold skip stop leave keep avoid disable turn switch wait now today tonight yet time moment being next few couple day week month hour minute until till once temporarily pr branch session task release'.split(' '))
 export const subject = (s: string): string[] => contentWords(s).filter(w => !LIMIT_WORDS.has(w) && !/^\d+$/.test(w))
+
+/** What the person typed without the sentences they put a limit on: those give no rule that lasts. */
+export const lasting = (typed: readonly string[]): string[] => typed.map(t => (t.length > MOST_TYPED ? t : sentences(t).filter(s => !ORDER.test(s) || limitIn(s) === undefined).join('\n')))
 
 export type Said = { text: string; at: number }
 export type Widened = { line: string; words: string; limit: string; said: number; end?: number }
@@ -89,7 +92,8 @@ export function widened(added: string, typed: readonly Said[]): Widened[] {
     const mine = subject(line)
     const hit = orders.findLast(o => {
       const shared = mine.filter(w => o.about.includes(w)).length
-      return shared > 0 && shared / Math.min(mine.length, o.about.length) > 0.5 && !(` ${all} `).includes(` ${flat(o.limit)} `)
+      const isClose = o.about.length > 1 ? shared / Math.min(mine.length, o.about.length) > 0.5 : shared / mine.length >= 0.5 // one word ("auth") says little in a long line
+      return shared > 0 && isClose && !(` ${all} `).includes(` ${flat(o.limit)} `)
     })
     if (hit === undefined) return []
     const end = Number.isNaN(hit.said) ? undefined : endOf(hit.limit, hit.said) // NaN: typed before a resume, day unknown
