@@ -3,9 +3,10 @@
 
 export type Mutant = { line: number; before: string; after: string }
 
+const EDGE = /(?<=[\w)\]] )(?:<=|>=|<|>)(?= [\w(\-"'])/g
 const SWAPS: readonly [RegExp, (m: string) => string][] = [
   [/===|!==|(?<![=!<>])==(?!=)|!=(?!=)/g, m => ({ '===': '!==', '!==': '===', '==': '!=', '!=': '==' })[m]!],
-  [/(?<=[\w)\]] )(?:<=|>=|<|>)(?= [\w(\-"'])/g, m => ({ '<': '<=', '<=': '<', '>': '>=', '>=': '>' })[m]!],
+  [EDGE, m => ({ '<': '<=', '<=': '<', '>': '>=', '>=': '>' })[m]!],
   [/&&|\|\|/g, m => (m === '&&' ? '||' : '&&')],
   [/(?<=[\w)\]] )(?:and|or)(?= )/g, m => (m === 'and' ? 'or' : 'and')],
   [/(?<=[\w)\]] )[+\-*/](?= [\w(])/g, m => ({ '+': '-', '-': '+', '*': '/', '/': '*' })[m]!],
@@ -20,6 +21,29 @@ function code(line: string): string {
   return line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/.*$|(?<=^|\s)#.*$|\/\*.*?\*\//g, m => '\0'.repeat(m.length))
 }
 
+/** The line with its `if` never true, or undefined. The gap a thin test leaves most often is a branch it never enters. */
+function neverTaken(line: string, plain: string): string | undefined {
+  const py = /^(\s*(?:el)?if )(?!\()([^:]+)(:.*)$/.exec(plain)
+  if (py) return `${line.slice(0, py[1]!.length)}False${line.slice(py[1]!.length + py[2]!.length)}`
+  const js = /\bif \(/.exec(plain)
+  if (!js) return undefined
+  const start = js.index + js[0].length
+  let depth = 1
+  for (let i = start; i < plain.length; i++) {
+    depth += plain[i] === '(' ? 1 : plain[i] === ')' ? -1 : 0
+    if (depth === 0) return `${line.slice(0, start)}false${line.slice(i)}`
+  }
+  return undefined
+}
+
+/** `if (n < lo) return lo` and `a < b ? a : b` give the same answer with `<=`: no test could tell. */
+function isSameAtEdge(plain: string): boolean {
+  const m = /([\w.]+) [<>]=? ([\w.]+)\)?\s*(?:return ([\w.]+)|\? ([\w.]+) : ([\w.]+))\s*[;)]*\s*$/.exec(plain)
+  if (!m) return false
+  const both = [m[1], m[2]]
+  return m[3] !== undefined ? both.includes(m[3]) : both.includes(m[4]) && both.includes(m[5]) && m[4] !== m[5]
+}
+
 /** Every mutant of the given lines (1-based), at most two a line. */
 export function mutants(text: string, lines: ReadonlySet<number>): Mutant[] {
   const out: Mutant[] = []
@@ -27,8 +51,10 @@ export function mutants(text: string, lines: ReadonlySet<number>): Mutant[] {
     if (!lines.has(i + 1) || SKIP_LINE.test(line)) continue
     const plain = code(line)
     const here: Mutant[] = []
+    const never = neverTaken(line, plain)
+    if (never !== undefined) here.push({ line: i + 1, before: line, after: never })
     for (const [re, to] of SWAPS)
-      for (const m of plain.matchAll(re)) here.push({ line: i + 1, before: line, after: line.slice(0, m.index) + to(m[0]) + line.slice(m.index + m[0].length) })
+      if (re !== EDGE || !isSameAtEdge(plain)) for (const m of plain.matchAll(re)) here.push({ line: i + 1, before: line, after: line.slice(0, m.index) + to(m[0]) + line.slice(m.index + m[0].length) })
     const ret = /^(\s*return\s+)(?!null\b|undefined\b|None\b)([^;{}]+?)(;?\s*)$/.exec(line)
     if (ret && here.length === 0) here.push({ line: i + 1, before: line, after: `${ret[1]}${/;\s*$/.test(line) || !/\b(?:self|None|elif|def)\b|:\s*$/.test(text) ? 'null' : 'None'}${ret[3]}` })
     out.push(...here.filter(m => m.after !== m.before).slice(0, 2))

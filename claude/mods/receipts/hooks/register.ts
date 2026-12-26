@@ -115,9 +115,9 @@ async function numbersReason($: EngineInterface, id: string, message: string): P
   return numbersNote(open)
 }
 
-const discloseReason = (message: string): string | undefined => {
+const discloseReason = (message: string, root: string): string | undefined => {
   if (!isDisclose) return undefined
-  const items = undisclosed(work, typed.join('\n'), message)
+  const items = undisclosed(work, typed.join('\n'), message, root)
   work.changes.length = 0
   work.deleted.length = 0
   return items.length > 0 ? discloseNote(items) : undefined
@@ -190,7 +190,7 @@ export const register: Register = (on, options) => {
     const l = loopOf(MAIN)
     const message = e.last_assistant_message ?? ''
     if (l.isAsked || message === '') return next(e)
-    const reasons = [await numbersReason($, MAIN, message), discloseReason(message)].filter(r => r !== undefined)
+    const reasons = [await numbersReason($, MAIN, message), discloseReason(message, await $.session.root())].filter(r => r !== undefined)
     if (reasons.length === 0) return next(e)
     l.isAsked = true
     return { block: reasons.join('\n') }

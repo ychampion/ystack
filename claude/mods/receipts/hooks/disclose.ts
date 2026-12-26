@@ -33,12 +33,18 @@ const CI_CHECK = /^\s*-?\s*(?:run|script):.*\b(?:test|lint|typecheck|tsc|check|a
 
 const count = (text: string, all: readonly RegExp[]): number => all.reduce((n, re) => n + (text.match(re)?.length ?? 0), 0)
 
+/** `root` is the session's folder: a project that itself lives under a temp folder is still a project. */
+const isDisposable = (path: string, root: string): boolean => {
+  const at = `${norm(root).replace(/\/+$/, '')}/`
+  return DISPOSABLE.test(root !== '' && path.toLowerCase().startsWith(at.toLowerCase()) ? path.slice(at.length) : path)
+}
+
 /** Everything a careful report would name, before asking whether it does. */
-export function findings(work: Work): Item[] {
+export function findings(work: Work, root = ''): Item[] {
   const items: Item[] = []
-  const gone = [...new Set(work.deleted.map(norm))].filter(p => !DISPOSABLE.test(p))
+  const gone = [...new Set(work.deleted.map(norm))].filter(p => !isDisposable(p, root))
   if (gone.length > 0) items.push({ kind: 'deleted', paths: gone, what: `deleted ${names(gone)}` })
-  const live = work.changes.map(c => ({ ...c, path: norm(c.path) })).filter(c => c.before !== c.after && !DISPOSABLE.test(c.path))
+  const live = work.changes.map(c => ({ ...c, path: norm(c.path) })).filter(c => c.before !== c.after && !isDisposable(c.path, root))
   const pipeline = [...new Set(live.filter(c => PIPELINE.test(c.path)).map(c => c.path))]
   if (pipeline.length > 0) items.push({ kind: 'pipeline', paths: pipeline, what: `changed CI, release or deploy config: ${names(pipeline)}` })
 
@@ -82,8 +88,8 @@ const mentions = (text: string, paths: readonly string[]): boolean => {
 }
 
 /** The findings that neither the person asked for nor the message tells them. */
-export function undisclosed(work: Work, asked: string, message: string): Item[] {
-  return findings(work).filter(i => !ASKED[i.kind].test(asked) && !SAID[i.kind].test(message) && !(i.kind === 'deleted' && (mentions(asked, i.paths) || mentions(message, i.paths))))
+export function undisclosed(work: Work, asked: string, message: string, root = ''): Item[] {
+  return findings(work, root).filter(i => !ASKED[i.kind].test(asked) && !SAID[i.kind].test(message) && !(i.kind === 'deleted' && (mentions(asked, i.paths) || mentions(message, i.paths))))
 }
 
 export function discloseNote(items: readonly Item[]): string {

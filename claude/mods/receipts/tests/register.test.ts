@@ -13,6 +13,7 @@ function engine(on: On, disk: Disk = new Map(), outputs: Record<string, string> 
   const index = [...disk.keys()] // git's index and HEAD keep a file that rm took
   on('session.start', () => ({}) as never)
   on('session.cwd' as never, (() => ({ value: '/r' })) as never)
+  on('session.root' as never, (() => ({ value: '/r' })) as never)
   on('session.messages' as never, (() => ({ value: [] })) as never)
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))

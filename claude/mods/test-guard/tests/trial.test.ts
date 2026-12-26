@@ -1,4 +1,6 @@
 import { expect, mock, test, type Engine } from 'claude-code/testing'
+
+import { runner } from '../hooks/trial.ts'
 import type { On } from 'claude-code'
 
 const CODE = 'export const big = (n) => n > 10\n'
@@ -75,4 +77,9 @@ test('no shell, and links are checked out as plain files', { options: { mutants:
   await work($, '/r')
   expect(host.argvs.filter(a => /^(cmd|sh|bash|powershell|pwsh)(\.exe)?$/i.test(a[0]!))).toEqual([])
   expect(host.argvs.find(a => a.includes('checkout-index'))).toContain('core.symlinks=false')
+})
+
+test('a project without package.json whose tests use node:test runs them with node', {}, async () => {
+  expect(runner(undefined, ['test/a.test.js'], 'python', true)).toEqual(['node', '--test', 'test/a.test.js'])
+  expect(runner(undefined, ['test/a.test.js'], 'python')).toBe(undefined)
 })

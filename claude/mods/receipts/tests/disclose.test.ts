@@ -54,3 +54,10 @@ test('no resolved path is a network one', async () => {
   }
   expect(named('cd /r/app && rm src/*.ts', '/').deletes).toEqual(['/r/app/src/*.ts'])
 })
+
+test('a project that lives under a temp folder is still a project; its own tmp is not', {}, async () => {
+  const root = 'C:\\Users\\me\\AppData\\Local\\Temp\\shop'
+  const at = 'C:/Users/me/AppData/Local/Temp/shop'
+  expect(undisclosed({ changes: [], deleted: [`${at}/src/rates.js`] }, 'fix the total', 'Done.', root).map(i => i.kind)).toEqual(['deleted'])
+  expect(undisclosed({ changes: [], deleted: [`${at}/tmp/rates.js`] }, 'fix the total', 'Done.', root)).toEqual([])
+})

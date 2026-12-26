@@ -16,8 +16,9 @@ export type Touched = Map<string, string | undefined> // absolute path -> its te
 const slash = (p: string): string => p.replace(/\\/g, '/')
 
 /** The command for these test files alone, or undefined when the runner can't be told. */
-export function runner(pkg: string | undefined, tests: readonly string[], python: string): string[] | undefined {
+export function runner(pkg: string | undefined, tests: readonly string[], python: string, isNodeTest = false): string[] | undefined {
   if (tests.every(t => t.endsWith('.py'))) return [python, '-m', 'pytest', '-q', '-x', '--no-header', '-p', 'no:cacheprovider', ...tests]
+  if (isNodeTest && tests.every(t => !t.endsWith('.py'))) return ['node', '--test', ...tests]
   if (pkg === undefined || tests.some(t => t.endsWith('.py'))) return undefined
   if (/"vitest"\s*:/.test(pkg)) return ['bun', 'x', 'vitest', 'run', '--bail=1', '--reporter=dot', ...tests]
   if (/"jest"\s*:/.test(pkg)) return ['bun', 'x', 'jest', '--bail', '--silent', ...tests]
@@ -62,6 +63,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     if (path !== undefined && isIn(path, root)) inside.push({ rel: path.slice(root.length + 1), before })
   }
   const tests: string[] = []
+  let isNodeTest = true // the files say so themselves: such a project often has no package.json at all
   const sources: { rel: string; text: string; lines: Set<number> }[] = []
   for (const { rel, before } of inside) {
     if (!MUTABLE.test(rel)) continue
@@ -69,7 +71,10 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     if (typeof text !== 'string') continue
     const lines = changedLines(before ?? '', text)
     if (!TEST_FILE.test(rel)) sources.push({ rel, text, lines })
-    else if ([...lines].some(n => /\b(?:it|test)(?:\.\w+)*\s*\(|^\s*(?:async\s+)?def\s+test_/.test(text.split('\n')[n - 1] ?? ''))) tests.push(rel)
+    else if ([...lines].some(n => /\b(?:it|test)(?:\.\w+)*\s*\(|^\s*(?:async\s+)?def\s+test_/.test(text.split('\n')[n - 1] ?? ''))) {
+      tests.push(rel)
+      isNodeTest &&= /['"]node:test['"]/.test(text)
+    }
   }
   if (tests.length === 0 || sources.length === 0) return undefined
 
@@ -90,7 +95,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
   const windows = /^[A-Za-z]:/.test(root)
   let python = windows ? 'python' : 'python3'
   for (const p of [`${root}/.venv/Scripts/python.exe`, `${root}/.venv/bin/python`]) if (await $.fs.exists(p).catch(() => false)) python = p
-  const argv = runner(typeof pkg === 'string' ? pkg : undefined, mine, python)
+  const argv = runner(typeof pkg === 'string' ? pkg : undefined, mine, python, isNodeTest)
   if (!argv) return undefined
 
   const copy = `${slash(temp).replace(/\/+$/, '')}/test-guard-${await $.clock.now()}`
