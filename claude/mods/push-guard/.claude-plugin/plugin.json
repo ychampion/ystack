@@ -1,6 +1,6 @@
 {
   "name": "push-guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Stops the git and GitHub accidents that are hard to undo, in the main session and every subagent: keys in a commit or push, making a repo public, force-pushing to a protected branch, and deleting remote branches or repos. It says why and how to go on safely.",
   "author": {
     "name": "ychampion"
@@ -33,6 +33,18 @@
       "title": "Paths the key scan skips",
       "description": "Comma-separated paths or globs (tests/fixtures/**, *.snap) whose fake keys should not stop a commit or push.",
       "default": ""
+    },
+    "devServer": {
+      "type": "boolean",
+      "title": "Keep dev servers on this machine",
+      "description": "Refuses once when Claude starts a dev server that other machines can reach and you didn't ask for that, and adds /push-guard servers, which lists such servers. Costs Claude one extra step when it happens.",
+      "default": false
+    },
+    "strayFiles": {
+      "type": "boolean",
+      "title": "Point out leftover files",
+      "description": "After a commit, push or pull request, tells Claude which new files look like temporary leftovers, and says so when auto-merge was turned on. Costs a git call or two per commit and a line of context when something is found.",
+      "default": false
     }
   }
 }

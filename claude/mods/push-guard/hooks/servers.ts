@@ -1,0 +1,189 @@
+import type { EngineInterface, Register } from 'claude-code'
+
+import { invocations, progName, type Invocation, type Shell } from './parse.ts'
+
+// Dev servers other machines can reach. A dev server trusts whoever talks to it: some run code for them.
+// Claude often adds --host out of habit; this asks once for the localhost form unless the person wanted it.
+
+/** Programs that serve while developing. */
+const SERVERS = new Set(['vite', 'next', 'astro', 'nuxt', 'nuxi', 'webpack', 'webpack-dev-server', 'ng', 'remix', 'svelte-kit', 'gatsby', 'parcel', 'storybook', 'expo', 'wrangler', 'http-server', 'serve', 'live-server', 'uvicorn', 'gunicorn', 'hypercorn', 'flask', 'fastapi', 'streamlit', 'gradio', 'jupyter', 'jupyter-lab', 'php', 'rails', 'puma', 'hugo', 'jekyll', 'mkdocs', 'ollama'])
+const RUNNERS = new Set(['npx', 'bunx', 'pnpx', 'uvx'])
+const MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'deno', 'uv', 'poetry', 'pipenv', 'bundle', 'pdm'])
+const SCRIPT = /^(dev|start|serve|preview|storybook|web|docs)([:_-]|$)/i
+/** Words that aren't a server: building, or only asking. */
+const NOT_SERVING = new Set(['build', 'install', 'add', 'test', 'lint', 'check', 'generate', 'create', 'init', 'deploy', 'pull', 'list', '--help', '--version'])
+
+const ANY = /^(0\.0\.0\.0|\[?::\]?|\*)(:\d+)?$/
+const HOST_FLAG = /^(--host|--hostname|--bind|--bind-all|--ip|--address|--server\.address|--listen|-H|-b|-a|-S|-l)$/
+
+/** The server a command starts, past `npx`, `npm run` and `python -m`; undefined when it starts none. */
+function serverOf(v: Invocation): { name: string; args: string[] } | undefined {
+  let { prog, args } = v
+  if (RUNNERS.has(prog)) {
+    const at = args.findIndex(a => !a.startsWith('-'))
+    if (at < 0) return undefined
+    prog = progName((args[at] as string).replace(/(.)@[^/]*$/, '$1'))
+    args = args.slice(at + 1)
+  } else if (MANAGERS.has(prog)) {
+    const words = args.map((a, i) => ({ a, i })).filter(x => !x.a.startsWith('-') && !['run', 'exec', 'x', 'dlx'].includes(x.a))
+    const first = words[0]
+    if (!first) return undefined
+    if (SCRIPT.test(first.a)) return { name: `${prog} run ${first.a}`, args: args.slice(first.i + 1) }
+    prog = progName(first.a)
+    args = args.slice(first.i + 1)
+  }
+  if (/^python[\d.]*$|^py$/.test(prog)) {
+    const m = args.indexOf('-m')
+    if (m >= 0) return args[m + 1] === 'http.server' || SERVERS.has(args[m + 1] ?? '') ? { name: args[m + 1] as string, args: args.slice(m + 2) } : undefined
+    return /(^|[\\/])manage\.py$/.test(args[0] ?? '') && args[1] === 'runserver' ? { name: 'runserver', args: args.slice(2) } : undefined
+  }
+  if (prog === 'node' && /node_modules[\\/]/.test(args[0] ?? '')) {
+    prog = progName((args[0] as string).replace(/\.[cm]?js$/, ''))
+    args = args.slice(1)
+  }
+  return SERVERS.has(prog) && !NOT_SERVING.has(args[0] ?? '') ? { name: prog, args } : undefined
+}
+
+/** The name of a server this command opens to other machines, or undefined. */
+export function openServer(command: string, shell: Shell): string | undefined {
+  const isEnvOpen = /(^|[\s;&(])(\$env:)?(HOST|HOSTNAME|BIND|FLASK_RUN_HOST|OLLAMA_HOST)\s*=\s*["']?(0\.0\.0\.0|::)(?=["':\s;]|$)/.test(command)
+  for (const v of invocations(command, shell)) {
+    const s = serverOf(v)
+    if (!s) continue
+    const isOpen = s.args.some((a, i) => {
+      const eq = /^(--[\w.-]+)=(.*)$/.exec(a)
+      if (eq) return HOST_FLAG.test(eq[1] as string) && (ANY.test(eq[2] as string) || eq[2] === 'true' || eq[2] === '')
+      if (HOST_FLAG.test(a) && ANY.test(s.args[i + 1] ?? '')) return true
+      // Vite's form: --host with nothing after it means every address.
+      if (a === '--host') return s.args[i + 1] === undefined || (s.args[i + 1] as string).startsWith('-') || s.args[i + 1] === 'true'
+      return ANY.test(a) && a !== '*' && !HOST_FLAG.test(s.args[i - 1] ?? '') && (s.name === 'runserver' || a.includes(':'))
+    })
+    if (isOpen || isEnvOpen) return s.name
+  }
+  return undefined
+}
+
+/** The same command for this machine only. */
+export function localForm(command: string): string {
+  return command
+    .replace(/(^|[^\d.])0\.0\.0\.0(?![\d.])/g, '$1127.0.0.1')
+    .replace(/(--host(?:name)?|--bind|--address|-H|-b)([ =])["']?(?:\[?::\]?|\*|true)["']?(?=\s|$|["';&|])/g, '$1$2127.0.0.1')
+    .replace(/\s+--host(?==?\s*(?:$|[;&|)"']|\s-))=?/gm, '')
+}
+
+/** The person speaks of reaching it from elsewhere: then it is wanted. */
+const WANTED = /0\.0\.0\.0|--host\b|\b(lan|wi-?fi|local network|my network|same network|phone|tablet|ipad|iphone|android|mobile device|other (device|computer|machine)s?|another (device|computer|machine)|from outside|tailscale|tailnet|ngrok|tunnel|expose[sd]?|externally|publicly|remote(ly)?|vps|codespaces?|dev ?container|docker|wsl)\b/i
+
+const VITE =
+  'This matters more for Vite: an exposed dev server lets others run code on this machine (CVE-2026-140097, critical) before versions 8.3.7, 8.2.5, 8.1.7, 7.3.8 and 6.4.6.'
+
+// This session's, cleared by resetServers at its start.
+let isWanted = false
+const told = new Set<string>()
+
+export function resetServers() {
+  isWanted = false
+  told.clear()
+}
+
+export function registerDevServer(on: Parameters<Register>[0]) {
+  on('prompt.submit', ($, e, next) => {
+    if (WANTED.test(e.text)) isWanted = true
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    const name = isWanted ? undefined : openServer(e.command, e.tool === 'PowerShell' ? 'powershell' : 'bash')
+    // Once per server: a second try means Claude has a reason, and the command runs.
+    if (name === undefined || told.has(name)) return next(e)
+    told.add(name)
+    const local = localForm(e.command)
+    return {
+      deny: [
+        `push-guard: this starts ${name} for every machine on the network, and nobody asked for that. For this machine only:`,
+        local === e.command ? 'the same command, bound to 127.0.0.1 instead of every address' : local,
+        ...(name === 'vite' || /\bvite\b|--host\b/.test(e.command) ? [VITE] : []),
+        'If other machines really have to reach it (a container, a phone, a remote box), run your command again as it was and tell the user it is open.',
+      ].join('\n\n'),
+    }
+  }).catch(($, e, next) => next(e))
+}
+
+type Listener = { address: string; port: number; pid: number }
+type Proc = { pid: number; parent: number; command: string }
+
+const AGENT = /(^|[\\/\s"])(claude|codex|gemini|agy|opencode|cursor-agent)(\.exe|\.cmd|\.js|\.mjs)?(["\s]|$)|@anthropic-ai[\\/]claude-code|@openai[\\/]codex/i
+const isOutside = (a: string) => !/^(127\.|\[?::1\]?$|localhost$|\[?::ffff:127\.)/i.test(a)
+
+/** `address|port|pid` and `pid|parent|command` lines, a blank line between them. */
+const WINDOWS = `$ErrorActionPreference='SilentlyContinue'; Get-NetTCPConnection -State Listen | ForEach-Object { "$($_.LocalAddress)|$($_.LocalPort)|$($_.OwningProcess)" }; ''; Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.CommandLine)" }`
+
+export function parseListeners(text: string): Listener[] {
+  const out = new Map<string, Listener>()
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^(.+)\|(\d+)\|(\d+)$/.exec(line.trim())
+    if (m) out.set(`${m[2]}|${m[3]}`, { address: m[1] as string, port: Number(m[2]), pid: Number(m[3]) })
+  }
+  return [...out.values()]
+}
+
+/** `lsof -F pn`: a `p<pid>` line, then an `n<address>:<port>` line for each socket of it. */
+export function parseLsof(text: string): string {
+  let pid = ''
+  const out: string[] = []
+  for (const line of text.split('\n')) {
+    if (line.startsWith('p')) pid = line.slice(1)
+    const m = /^n(.*):(\d+)$/.exec(line)
+    if (m) out.push(`${m[1]}|${m[2]}|${pid}`)
+  }
+  return out.join('\n')
+}
+
+/** Listeners other machines can reach whose process, or one above it, is an agent. */
+export function agentServers(listeners: Listener[], procs: Proc[]): (Listener & { command: string })[] {
+  const by = new Map(procs.map(p => [p.pid, p]))
+  return listeners
+    .filter(l => isOutside(l.address))
+    .flatMap(l => {
+      const own = by.get(l.pid)
+      let p = own
+      for (let i = 0; p && i < 30; i++) {
+        // Only a parent counts: the agent's own ports aren't servers it started.
+        if (p !== own && AGENT.test(p.command)) return [{ ...l, command: own?.command ?? '' }]
+        p = p.parent === p.pid ? undefined : by.get(p.parent)
+      }
+      return []
+    })
+    .sort((a, b) => a.port - b.port)
+}
+
+export async function serversText($: EngineInterface): Promise<string> {
+  const run = async (argv: string[]) => (await $.process.run(argv, { timeoutMs: 20_000 })).stdout
+  const isWindows = (await $.env.get('OS')) === 'Windows_NT'
+  let ports: string
+  let table: string
+  try {
+    if (isWindows) {
+      const [a = '', ...b] = (await run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', WINDOWS])).split(/\r?\n\r?\n/)
+      ports = a
+      table = b.join('\n')
+    } else {
+      ports = parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn']))
+      table = (await run(['ps', '-axo', 'pid=,ppid=,command='])).replace(/^\s*(\d+)\s+(\d+)\s+/gm, '$1|$2|')
+    }
+  } catch {
+    return `push-guard couldn't list the open ports (${isWindows ? 'PowerShell' : 'lsof and ps'} needed).`
+  }
+  const procs = table.split(/\r?\n/).flatMap(l => {
+    const m = /^(\d+)\|(\d+)\|(.*)$/.exec(l)
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), command: m[3] as string }] : []
+  })
+  const open = agentServers(parseListeners(ports), procs)
+  if (open.length === 0) return 'No server started by an agent can be reached from other machines. (One whose agent has ended can no longer be told apart, so it is not listed.)'
+  // Of the command only the first words: the rest may hold a password.
+  return [
+    'Started by an agent and open to other machines (a firewall may still block them):',
+    ...open.map(s => `- port ${s.port}, process ${s.pid}: ${s.command.replace(/"/g, '').split(/\s+/).slice(0, 3).map(w => w.split(/[\\/]/).slice(-2).join('/')).join(' ').slice(0, 90)}`),
+    'Restart one bound to 127.0.0.1 to close it, or stop its process.',
+  ].join('\n')
+}

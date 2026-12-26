@@ -2,6 +2,7 @@ import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { HELPER_SH } from '../hooks/helper.ts'
+import { residueArgs } from '../hooks/residue.ts'
 
 // The whole loop against stand-ins for the machine: an in-memory "PowerShell + DPAPI", an in-memory
 // file system, the process environment, and a shell that records what reached it.
@@ -353,7 +354,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'above-prompt',
   surface: 'terminal',
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 test('saved keys that cannot be loaded: the owner is told, and {{vault:...}} commands are refused until fixed', async ($, on) => {
@@ -400,4 +401,17 @@ test('a row that cannot be scrubbed is not kept as it was: the risky part is hid
   expect(appended).not.toContain(KEY)
   expect(appended).toContain('[vault: hidden, scrub error]')
   expect(appended).toContain('kept as is')
+})
+
+test('residue: off, there is no such command; on, it passes plain words on and refuses the rest', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const before = w.argvSeen.length
+  const r = await $.command.run({ command: 'residue', args: '' } as Parameters<typeof $.command.run>[0]).catch(() => undefined)
+  expect(r?.text ?? '').toBe('')
+  expect(w.argvSeen.slice(before).some(a => a.join(' ').includes('residue.mjs'))).toBe(false)
+  expect(residueArgs('')).toEqual([])
+  expect(residueArgs('redact 0123456789 only 01234567')).toEqual(['--redact', '0123456789', '--only', '01234567'])
+  expect(residueArgs('redact; rm -rf /')).toBe(undefined)
+  expect(residueArgs('--home /etc')).toBe(undefined)
 })
