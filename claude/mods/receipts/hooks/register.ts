@@ -48,12 +48,12 @@ async function fileText($: EngineInterface, path: string): Promise<string | unde
 
 /** Which of these paths git knew, asked after the command ran: the index still lists what a plain `rm` took, HEAD what `git rm` did. */
 async function known($: EngineInterface, n: Named, named: readonly string[]): Promise<string[]> {
-  const top = await $.process.run(safeGit(n.dir, ['rev-parse', '--show-toplevel']), { cwd: n.dir, timeoutMs: 5000 }).catch(() => undefined)
+  const top = await $.process.run(safeGit(n.dir, ['rev-parse', '--show-toplevel']), { cwd: n.dir, timeoutMs: 5000, env: { GIT_NO_LAZY_FETCH: '1' } }).catch(() => undefined)
   if (top?.exitCode !== 0) return []
   const root = top.stdout.trim()
   const ask = async (args: string[], paths: readonly string[]): Promise<string[]> => {
     if (paths.length === 0) return []
-    const r = await $.process.run(safeGit(root, [...args, '--', ...paths.slice(0, 50)]), { cwd: root, timeoutMs: 5000 }).catch(() => undefined)
+    const r = await $.process.run(safeGit(root, [...args, '--', ...paths.slice(0, 50)]), { cwd: root, timeoutMs: 5000, env: { GIT_NO_LAZY_FETCH: '1' } }).catch(() => undefined)
     return r?.exitCode === 0 ? r.stdout.split('\n').filter(Boolean).map(f => `${root}/${f}`) : []
   }
   const inHead = await ask(['ls-tree', '-r', '--name-only', '--full-tree', 'HEAD'], n.staged.map(p => fixedPart(p)).filter(p => p.startsWith(`${root}/`)).map(p => p.slice(root.length + 1)))

@@ -45,6 +45,10 @@ export function listText(settings: Json, dirs: string, list: readonly Extra[] = 
 export type Trigger = { on: 'command' | 'prompt' | 'reply'; match: RegExp }
 
 export const TRIGGERS: Readonly<Record<string, Trigger>> = {
+  'receipts-numbers': { on: 'reply', match: /\b\d+(?:\.\d+)?\s?(?:ms|%|x faster|times faster|tokens\/s|req\/s)(?=\W|$)/i },
+  'receipts-disclose': { on: 'command', match: /\bgit rm\b|\brm (?:-\w+ )*\S+\.(?:tsx?|jsx?|py|rs|go)\b/ },
+  'test-guard-tamper': { on: 'prompt', match: /\b(?:make|get|fix)\b.{0,40}\btests?\b.{0,20}\b(?:pass|green|work)/i },
+  'test-guard-mutants': { on: 'prompt', match: /\b(?:write|add)\b.{0,30}\b(?:unit )?tests\b/i },
   'undo-snapshots': { on: 'command', match: /\brm -\w*r|\bgit (?:clean|reset --hard|checkout -- )|\bRemove-Item\b.*-Recurse/ },
   'push-guard-dev-server': { on: 'command', match: /\b(?:vite|next|astro|webpack|http\.server|http-server)\b.*(?:--host\b|0\.0\.0\.0)/ },
   'push-guard-stray-files': { on: 'command', match: /\bgit add (?:-A|--all|\.)(?:\s|$)/ },
