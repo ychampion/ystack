@@ -9,6 +9,8 @@ Stops the git and GitHub accidents that are hard to undo. It checks every Bash a
 | Making a repo public | `gh repo edit --visibility public`, `gh repo create --public`, and `gh api` / `curl` / `Invoke-RestMethod` calls that set `private:false` or `visibility=public`. Repos in `protectedRepos` are always refused; any other is refused until you type `/push-guard allow public <owner/name>`. A `PATCH`/`PUT`/`POST` to a repo whose body push-guard can't read (`--input`, a piped body, `curl -d @file`, a PowerShell `-Body` variable) is refused until you type `/push-guard allow api <owner/name>`. |
 | Force-push to a protected branch | `--force`, `-f`, `--force-with-lease`, or a `+refspec` onto a branch in `protectedBranches`. Refused, with a suggestion to push a new branch. |
 | Deleting a remote branch or repo | `git push --delete`, `git push origin :branch`, `--prune`, `--mirror`, `gh repo delete`, a `DELETE` on a repo or ref. Refused until you type `/push-guard allow delete <target>`. |
+| Open dev servers (`devServer`, off) | A dev server Claude starts for the whole network (`--host`, `0.0.0.0`, or one that does so by default: `python -m http.server`, `http-server`, `live-server`, `serve`, `next dev`, `parcel`) without you asking is refused once, with the command for this machine only. `/push-guard servers` lists servers an agent started that other machines can reach. Not seen: what a package script (`npm run dev`) or config file sets. |
+| Leftover files (`strayFiles`, off) | Never a refusal: after a commit, push or `gh pr create`, one note names new files that look like leftovers (`tmp/`, `*.log`, `debug.js`, `.DS_Store`...), unless the repo already keeps files of that sort. Also a note when auto-merge is turned on. |
 
 Key formats: AWS (not the documented example key), GitHub, OpenAI, Anthropic, Slack, Stripe and Google keys, private key blocks, and `.env` files (`.env.example`, `.sample`, `.template`, `.test` and `.development` are checked only for key patterns). A stop names the file, the line and the kind of key, never the value.
 
@@ -22,6 +24,8 @@ Allows last for the session and only count when you type them; Claude can't allo
 | `protectedBranches` | `main, master` | Comma-separated names or globs (`release/*`). |
 | `protectedRepos` | (none) | Comma-separated `owner/name`, or `*` for all. |
 | `allowPaths` | (none) | Paths or globs the key scan skips (`tests/fixtures/**`). |
+| `devServer` | off | See above. If your messages in the session mention the network, a phone, a VPS, a tunnel or `--host`, the server is taken as asked for. |
+| `strayFiles` | off | See above. |
 
 ## Scope
 

@@ -88,7 +88,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'above-prompt',
   surface: 'terminal',
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 test('the stage strip shows only when something is missing', async ($, on) => {

@@ -6,6 +6,7 @@ import { describeKey, loadAll, platform, readIndex, removeKey, saveKey, vaultDir
 import { canonicalPath, isInside } from './paths.ts'
 import { checkHelper, helperRef, installHelper, isHelperPath } from './helper.ts'
 import { NAME, helperMentions, keyNames, placeholderNames, rewriteCommand, type Shell } from './placeholders.ts'
+import { RESIDUE_HELP, residueArgs, runResidue } from './residue.ts'
 import { findSecret, scrubDeep, scrubText, type Secret } from './scrub.ts'
 
 // vault: Claude uses API keys without seeing them. The owner types a key into a box the mod draws (it
@@ -312,7 +313,9 @@ const HELP = [
   'Claude uses a key by writing "$(vault-key NAME)" in a command (Bash or PowerShell).',
 ].join('\n')
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const hasResidue = options.residue === true
+
   on('session.start', async ($, e, next) => {
     values = new Map()
     secrets = []
@@ -328,6 +331,12 @@ export const register: Register = on => {
       description: 'Save, list or remove API keys Claude can use without seeing them',
       argumentHint: 'add NAME | list | remove NAME',
     })
+    if (hasResidue)
+      await $.command.register({
+        name: 'residue',
+        description: 'List keys left in plain text in agent logs on this machine, and blank them out',
+        argumentHint: '[files] | redact [PLAN]',
+      })
     await $.tool.register({
       name: 'vault_list',
       isDeferred: false,
@@ -386,6 +395,16 @@ export const register: Register = on => {
       text: `${extra}Type the key for ${cmd.name} in the box that just opened and press Enter. It goes straight to secure storage; Claude never sees it.`,
     }
   })
+
+  if (hasResidue)
+    on('command.run', { command: 'residue' }, async ($, e) => {
+      const args = residueArgs(e.args)
+      if (!args) return { text: RESIDUE_HELP }
+      // Blanking can't be undone, so only a person's own command does it.
+      const isTyped = e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk'
+      if (args.some((a, i) => args[i - 1] === '--redact' && !a.startsWith('--')) && !isTyped) return { text: 'Only you can blank keys out: type the command yourself.' }
+      return { text: await runResidue($, args) }
+    }).catch(() => ({ text: 'residue: something went wrong; nothing is known to have changed.' }))
 
   on('tool.call', { tool: /^mcp__vault__vault_list$/ }, async $ => ({ result: await listText($) })).catch(() => ({
     result: 'vault: the list could not be read just now. Ask the owner to type /vault list.',

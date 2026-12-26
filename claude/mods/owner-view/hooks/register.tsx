@@ -19,6 +19,7 @@ import {
   stageOf,
   suggestionFor,
 } from './caption.ts'
+import { type Run, parseChanges, riskText } from './risk.ts'
 
 const PANE = 'owner-brief'
 const MAX_MODEL_CAPTIONS = 150 // per session, so a long run never spends much on captions
@@ -49,6 +50,26 @@ const queue: { id: string; tool: string; input: Input }[] = []
 const asked = new Set<string>()
 let inFlight = 0
 let modelCaptions = 0
+
+// For /brief-me risk: what ran, and where the session began.
+const MAX_RUNS = 200
+const runs: Run[] = []
+let startCommit = ''
+
+async function riskReport($: EngineInterface): Promise<string> {
+  const cwd = await $.session.cwd()
+  const git = async (...args: string[]) => {
+    const r = await $.process.run(['git', '-c', 'core.fsmonitor=', '--no-optional-locks', ...args], { cwd, timeoutMs: 20_000 }).catch(() => undefined)
+    return r?.exitCode === 0 ? r.stdout : ''
+  }
+  const top = (await git('rev-parse', '--show-toplevel')).trim()
+  if (!top) return 'This folder is not in a git repo, so there is no list of changes.'
+  // Against where the session began, so what was committed since is in it too.
+  const diff = (startCommit && (await git('diff', '--name-status', '-z', '--no-renames', startCommit))) || (await git('diff', '--name-status', '-z', '--no-renames', 'HEAD'))
+  const files = parseChanges(diff, await git('ls-files', '--others', '--exclude-standard', '-z', '--full-name', ':/'))
+  const dated = await Promise.all(files.map(async f => ({ ...f, changedAt: f.isDeleted ? 0 : ((await $.fs.stat(`${top}/${f.path}`).catch(() => undefined))?.mtimeMs ?? 0) })))
+  return riskText(dated, runs)
+}
 
 function drain($: EngineInterface) {
   while (inFlight < MAX_IN_FLIGHT && queue.length > 0 && modelCaptions < MAX_MODEL_CAPTIONS) {
@@ -109,10 +130,16 @@ async function writeBrief($: EngineInterface, isAwayBrief: boolean) {
 export const register: Register = (on, options) => {
   captionsOn = options.captions !== false
   suggestionsOn = options.suggestions !== false
+  const hasRisk = options.risk === true
   if (typeof options.awayMinutes === 'number' && options.awayMinutes > 0) awayMinutes = options.awayMinutes
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'brief-me', description: 'A plain-English brief: what is done, what is left, what is risky, what needs you' })
+    await $.command.register({ name: 'brief-me', description: 'A plain-English brief: what is done, what is left, what is risky, what needs you', ...(hasRisk ? { argumentHint: '[risk]' } : {}) })
+    if (hasRisk) {
+      runs.length = 0
+      const head = await $.process.run(['git', 'rev-parse', 'HEAD'], { cwd: await $.session.cwd(), timeoutMs: 5000 }).catch(() => undefined)
+      startCommit = head?.exitCode === 0 ? head.stdout.trim() : ''
+    }
     await $.command.register({ name: 'owner-view', description: 'owner-view: `quiet` stops next-step suggestions, `on` brings them back', argumentHint: '[quiet|on]' })
     isQuiet = (await $.store.get('quiet')) === true
     hasReviewPanel = (await $.command.list().catch(() => [])).some(c => c.name === 'review-panel')
@@ -147,8 +174,14 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const input = e as unknown as Input
     if (captionsOn && ruleCaption(e.tool, input) === undefined) askCaption($, e.tool_use_id, e.tool, input)
+    const at = hasRisk ? await $.clock.now() : 0
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
+    if (hasRisk && (e.tool === 'Bash' || e.tool === 'PowerShell')) {
+      const output = ran.text ?? JSON.stringify(ran.result ?? '')
+      runs.push({ at, command: e.command.slice(0, 2000), output: output.length > 40_000 ? output.slice(0, 20_000) + output.slice(-20_000) : output, isOk: ran.isError !== true })
+      if (runs.length > MAX_RUNS) runs.shift()
+    }
     const s = signalOf(e.tool, input)
     const isOk = ran.isError !== true
     // A failed test run still ran the tests; an edit or a push that failed did nothing.
@@ -204,7 +237,8 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'brief-me' }, async $ => {
+  on('command.run', { command: 'brief-me' }, async ($, e) => {
+    if (hasRisk && e.args.trim().toLowerCase() === 'risk') return { text: await riskReport($) }
     await update($, brief, v => ({ ...v, isAway: false }))
     $.clock.after(0, () => void writeBrief($, false))
     await $.ui.open({ id: PANE, title: 'Brief' })

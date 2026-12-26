@@ -1,6 +1,6 @@
 {
   "name": "lanes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Keeps several Claude sessions in one repo from tripping over each other: tells a session when another holds the file it just edited, warns both sides early when two worktrees change the same file, and holds back git commands that hit state every worktree shares (stash, reset --hard, clean, gc, removing a worktree in use). /lanes lists who is where.",
   "author": {
     "name": "ychampion"
@@ -11,6 +11,24 @@
       "type": "boolean",
       "title": "Block edits to a file another session holds",
       "description": "Off: a session that edits a file another session in the same folder is working on gets a note. On: the edit is refused instead.",
+      "default": false
+    },
+    "migrations": {
+      "type": "boolean",
+      "title": "Warn when two worktrees both change migrations",
+      "description": "When two worktrees both add or change database migrations, each side gets one warning, because they clash only after merging. Costs a line of context when it happens.",
+      "default": false
+    },
+    "worktreeTools": {
+      "type": "boolean",
+      "title": "/lanes env and /lanes yard",
+      "description": "Adds /lanes env, which gives this worktree its own ports and names in .env.lane, and /lanes yard, which shows which worktrees can go and moves the ones you tick to the trash. Costs nothing until you type them.",
+      "default": false
+    },
+    "reapServers": {
+      "type": "boolean",
+      "title": "Stop servers a session left running",
+      "description": "When a session ends, stops the servers its own commands started and left listening on a port; databases and agents are kept. Costs up to a second at the end of a session.",
       "default": false
     }
   }
