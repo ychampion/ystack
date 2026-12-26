@@ -14,7 +14,7 @@ const REST_MS = 10 * 60_000
 type State = { cache: Cache; last?: string; slow: number; restUntil: number; isTold: boolean }
 const states = new Map<string, State>() // worktree -> what the last snapshots there were like
 const queue = new Map<string, Promise<unknown>>() // worktree -> the snapshot being taken
-let begun = new Map<string, Promise<void>>() // worktree -> this turn's first snapshot
+let begun = new Map<string, Promise<boolean>>() // worktree -> this turn's first snapshot
 let repos = new Map<string, Promise<Repo | undefined>>() // folder -> repository, for this turn
 
 const slashes = (p: string) => p.replace(/\\/g, '/')
@@ -71,10 +71,10 @@ function stateOf(repo: Repo): State {
   return have
 }
 
-/** Takes one snapshot, never throws, and tells the person once when a repository can't have them. */
-async function snap($: EngineInterface, repo: Repo, why: string, ms: number, targets?: readonly string[]): Promise<void> {
+/** Takes one snapshot (false: there is none), never throws, and tells the person once when a repository can't have them. */
+async function snap($: EngineInterface, repo: Repo, why: string, ms: number, targets?: readonly string[]): Promise<boolean> {
   const s = stateOf(repo)
-  if ((await $.clock.now()) < s.restUntil) return
+  if ((await $.clock.now()) < s.restUntil) return false
   // One at a time per worktree: calls made together would copy the same state twice.
   const before = queue.get(repo.top)
   const run = (async () => {
@@ -85,21 +85,23 @@ async function snap($: EngineInterface, repo: Repo, why: string, ms: number, tar
       const made = await take($, repo, { clock, why, extras, cache: s.cache, ...(s.last ? { last: s.last } : {}) })
       if (made) s.last = made.tree
       s.slow = 0
+      return true
     } catch (err) {
       const isSlow = err instanceof TooSlow
       // Finish the slow part, storing many changed files, without holding anyone up: the next one is quick.
       if (isSlow && s.slow === 0) void budget($, 60_000).then(clock => buildTree($, repo, { clock, cache: s.cache })).catch(() => undefined)
       if (!isSlow || ++s.slow >= 3) s.restUntil = (await $.clock.now()) + REST_MS
-      if (!s.isTold) $.ui.toast(`undo: no snapshot of ${repo.top} this time (${isSlow ? `it took over ${ms / 1000} s` : (err as Error).message.slice(0, 160)}). Claude goes on; /undo can't bring back this step.`, { timeoutMs: 8000 })
+      if (!s.isTold) $.ui.toast(`undo: no snapshot of ${repo.top} this time (${isSlow ? `it took over ${ms / 1000} s` : (err as Error).message.slice(0, 160)}). Claude goes on; /undo-files can't bring back this step.`, { timeoutMs: 8000 })
       s.isTold = true
+      return false
     }
   })()
   queue.set(repo.top, run)
-  await run
+  return run
 }
 
 /** The turn's first snapshot of a worktree; calls made at the same time wait for the same one. */
-function firstOf($: EngineInterface, repo: Repo, why: string): Promise<void> {
+function firstOf($: EngineInterface, repo: Repo, why: string): Promise<boolean> {
   const have = begun.get(repo.top)
   if (have) return have
   const run = snap($, repo, why, TURN_MS)
@@ -107,7 +109,7 @@ function firstOf($: EngineInterface, repo: Repo, why: string): Promise<void> {
   return run
 }
 
-async function beforeThreat($: EngineInterface, t: Threat, cwd: string, command: string): Promise<void> {
+async function beforeThreat($: EngineInterface, t: Threat, cwd: string, command: string): Promise<boolean> {
   const base = t.cwd !== undefined ? await absolute($, t.cwd, cwd) : cwd
   const paths = await Promise.all(t.paths.map(p => absolute($, p, base)))
   const byTop = new Map<string, { repo: Repo; paths: string[] }>()
@@ -122,10 +124,12 @@ async function beforeThreat($: EngineInterface, t: Threat, cwd: string, command:
   // The path itself may be another worktree (`git worktree remove ../x`).
   for (const p of paths.slice(0, 50)) await add(p, p)
   const line = command.replace(/\s+/g, ' ').trim()
+  let isSaved = byTop.size > 0
   for (const { repo, paths: at } of byTop.values()) {
-    await snap($, repo, `before ${line.length > 60 ? `${line.slice(0, 57)}...` : line}`, THREAT_MS, t.ignored === 'none' ? undefined : at)
-    if (!begun.has(repo.top)) begun.set(repo.top, Promise.resolve())
+    isSaved = (await snap($, repo, `before ${line.length > 60 ? `${line.slice(0, 57)}...` : line}`, THREAT_MS, t.ignored === 'none' ? undefined : at)) && isSaved
+    if (!begun.has(repo.top)) begun.set(repo.top, Promise.resolve(true))
   }
+  return isSaved
 }
 
 const ago = (ms: number) => {
@@ -161,40 +165,50 @@ async function listText($: EngineInterface, repo: Repo, all: Snapshot[], clock: 
     `Snapshots of ${repo.top}, newest first:`,
     ...rows,
     ...(here.length > shown.length ? [`      and ${here.length - shown.length} older`] : []),
-    ...(other > 0 ? [`${say(other, 'snapshot')} of other worktrees of this repository: run /undo there.`] : []),
-    '/undo <n> shows what changed since. /undo <n> apply puts the files back (and saves the present ones first).',
+    ...(other > 0 ? [`${say(other, 'snapshot')} of other worktrees of this repository: run /undo-files there.`] : []),
+    '/undo-files <n> shows what changed since. /undo-files <n> apply puts the files back (and saves the present ones first).',
   ].join('\n')
 }
+
+const KEYS = /(^|\/)(\.env[^/]*|[^/]*\.(env|pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa)|credentials[^/]*|secrets?\.[^/]*)$/i
 
 async function showText($: EngineInterface, repo: Repo, s: Snapshot, clock: Clock): Promise<string> {
   const c = await compare($, repo, s, clock)
   if (c.changes.length === 0 && c.unread.length === 0) return `Nothing has changed since snapshot ${s.n}.`
-  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree]
-  const patch = (await git($, args, { cwd: repo.top, clock })).out.split('\n')
+  // The listing names files that tend to hold keys; their content stays out of the transcript.
+  const hidden = c.changes.map(x => x.path).filter(p => s.meta.ignored.includes(p) || KEYS.test(p))
+  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree, '--', '.', ...hidden.slice(0, 200).map(p => `:(exclude,top,literal)${p}`)]
+  const patch = (await git($, args, { cwd: repo.top, env: { GIT_LITERAL_PATHSPECS: '0' }, clock })).out.split('\n')
   const mark = { changed: 'M', deleted: 'D', added: '+' } as const
   return [
     `Since snapshot ${s.n} (${s.meta.why}): ${summary(c.changes)}`,
     ...c.changes.slice(0, 40).map(x => `  ${mark[x.kind]} ${x.path}`),
     ...(c.changes.length > 40 ? [`  and ${c.changes.length - 40} more`] : []),
+    ...(hidden.length > 0 ? [`Content not shown, it may hold keys: ${some(hidden)}`] : []),
     ...skippedLine(s.meta.skipped, 'Not in the snapshot'),
     ...skippedLine(c.unread, 'Could not be compared'),
     '',
     ...patch.slice(0, 120).map(l => (l.length > 200 ? `${l.slice(0, 197)}...` : l)),
     ...(patch.length > 120 ? [`... ${patch.length - 120} more lines`] : []),
     '',
-    `/undo ${s.n} apply puts back what was changed or deleted. Add a path for only that file or folder, or --exact to also remove the new files.`,
+    `/undo-files ${s.n} apply puts back what was changed or deleted. Add a path for only that file or folder, or --exact to also remove the new files.`,
   ].join('\n')
 }
 
+/** Said once a session: without it Claude tells the person that deleted files are gone for good. */
+const KNOWN = "undo: the project's files, untracked ones too, were saved just before this command, and are before each later one like it. The user can bring them back with /undo-files."
+let isKnown = false
+
 const OWN = new Set(['composer', 'bridge', 'sdk'])
-const USAGE = 'Usage: /undo, /undo <n>, or /undo <n> apply [--exact] [path]'
+const USAGE = 'Usage: /undo-files, /undo-files <n>, or /undo-files <n> apply [--exact] [path]'
 
 export const register: Register = (on, options) => {
   const isOn = options.snapshots === true
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'undo', description: 'List the snapshots of your files, show what changed since one, or put the files back', argumentHint: '[<n> [apply [--exact] [path]]]' })
+    await $.command.register({ name: 'undo-files', description: 'List the snapshots of your files, show what changed since one, or put the files back', argumentHint: '[<n> [apply [--exact] [path]]]' })
     states.clear()
+    isKnown = false
     begun = new Map()
     repos = new Map()
     // Not awaited: tidying up must not hold up the first prompt.
@@ -224,7 +238,14 @@ export const register: Register = (on, options) => {
       const reading = readCommand(e.command, e.tool === 'PowerShell' ? 'powershell' : 'bash')
       if (!reading.isChanging) return next(e)
       const cwd = slashes(await $.session.cwd())
-      for (const t of reading.threats) await beforeThreat($, t, cwd, e.command)
+      let isSaved = reading.threats.length > 0
+      for (const t of reading.threats) isSaved = (await beforeThreat($, t, cwd, e.command)) && isSaved
+      if (isSaved && !isKnown) {
+        const ran = await next(e)
+        if (ran.deny !== undefined) return ran
+        isKnown = true
+        return { ...ran, context: [...(ran.context ?? []), KNOWN] }
+      }
       if (reading.threats.length === 0) {
         const repo = await repoOf($, cwd)
         if (repo) await firstOf($, repo, `before ${e.command.replace(/\s+/g, ' ').trim().slice(0, 60)}`)
@@ -233,10 +254,10 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'undo' }, async ($, e) => {
+  on('command.run', { command: 'undo-files' }, async ($, e) => {
     const clock = await budget($, 120_000)
     const repo = await repoAt($, slashes(await $.session.cwd()), clock)
-    if (!repo) return { text: 'This folder is not in a git repository, so there are no snapshots: /undo works inside git only.' }
+    if (!repo) return { text: 'This folder is not in a git repository, so there are no snapshots: /undo-files works inside git only.' }
     const all = await list($, repo, clock)
     const words = e.args.trim().split(/\s+/).filter(Boolean)
     const off = isOn ? '' : ' Snapshots are off: turn on the "snapshots" setting of the undo mod.'
@@ -245,9 +266,9 @@ export const register: Register = (on, options) => {
 
     const hits = all.filter(s => String(s.n) === words[0] || `${s.session.slice(0, 8)}/${s.n}` === words[0])
     if (hits.length === 0) return { text: `No snapshot ${words[0]}. ${USAGE}` }
-    if (hits.length > 1) return { text: `Two sessions made a snapshot ${words[0]} at the same moment. Name one: ${hits.map(s => `/undo ${s.session.slice(0, 8)}/${s.n} (${s.meta.why})`).join(', ')}` }
+    if (hits.length > 1) return { text: `Two sessions made a snapshot ${words[0]} at the same moment. Name one: ${hits.map(s => `/undo-files ${s.session.slice(0, 8)}/${s.n} (${s.meta.why})`).join(', ')}` }
     const s = hits[0] as Snapshot
-    if (s.meta.top !== repo.top) return { text: `Snapshot ${s.n} is of another worktree, ${s.meta.top}. Run /undo there.` }
+    if (s.meta.top !== repo.top) return { text: `Snapshot ${s.n} is of another worktree, ${s.meta.top}. Run /undo-files there.` }
     if (words[1] === undefined) return { text: await showText($, repo, s, clock) }
     if (words[1] !== 'apply') return { text: USAGE }
     if (!OWN.has(e.origin.kind)) return { text: 'Only you can put files back: type the command yourself.' }
@@ -268,9 +289,10 @@ export const register: Register = (on, options) => {
     const text = [
       `Put back ${say(done.restored.length, 'file')} from snapshot ${s.n}${done.restored.length > 0 ? `: ${some(done.restored)}` : ''}.`,
       ...(done.removed.length > 0 ? [`Removed ${say(done.removed.length, 'file')} made since: ${some(done.removed)}.`] : []),
-      ...(done.added.length > 0 ? [`Left ${say(done.added.length, 'file')} made since in place: ${some(done.added)}. /undo ${s.n} apply --exact removes them too.`] : []),
+      ...(done.added.length > 0 ? [`Left ${say(done.added.length, 'file')} made since in place: ${some(done.added)}. /undo-files ${s.n} apply --exact removes them too.`] : []),
       ...skippedLine(done.left, 'Not put back'),
-      `The files as they were a moment ago are snapshot ${done.saved.n}: /undo ${done.saved.n} apply takes this back.`,
+      ...(done.closed.length > 0 ? [`Their permission bits were not known, so these came back readable by you only: ${some(done.closed)}.`] : []),
+      `The files as they were a moment ago are snapshot ${done.saved.n}: /undo-files ${done.saved.n} apply takes this back.`,
     ].join('\n')
     return { text, context: [`The user put files back to an earlier state with /undo. Read these again before editing them: ${some([...done.restored, ...done.removed], 30)}`] }
   }).catch((_$, _e, next) => ({ text: `undo could not do that: ${(next.error.message ?? next.error.kind).slice(0, 300)}` }))

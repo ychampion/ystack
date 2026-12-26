@@ -49,7 +49,7 @@ function host(on: On, o: { isGit?: boolean; now?: () => number; tree?: () => str
 
 const ON = { options: { snapshots: true } }
 const taken = (f: Fake) => f.calls.filter(c => c[0] === 'update-ref').map(c => c[1])
-const run = ($: Parameters<TestBody>[0], args: string, kind = 'composer') => $.command.run({ command: 'undo', args, origin: { kind } } as never)
+const run = ($: Parameters<TestBody>[0], args: string, kind = 'composer') => $.command.run({ command: 'undo-files', args, origin: { kind } } as never)
 
 test('off by default: no git call at all', async ($, on) => {
   const f = host(on)
@@ -73,6 +73,14 @@ test('one snapshot before the first change, none for reading, and another before
   await $.tool.call({ tool: 'Bash', command: 'rm -rf src' })
   expect(taken(f)).toEqual(['refs/ystack/undo/sess-1/1', 'refs/ystack/undo/sess-1/2'])
   expect(f.seen).toHaveLength(5)
+})
+
+test('Claude is told once that the files can be brought back, and not when nothing was saved', ON, async ($, on) => {
+  host(on)
+  const first = await $.tool.call({ tool: 'Bash', command: 'rm a.txt' })
+  expect((first.context ?? []).join()).toContain('/undo-files')
+  const second = await $.tool.call({ tool: 'Bash', command: 'rm b.txt' })
+  expect(second.context ?? []).toEqual([])
 })
 
 test('the same files again make no second snapshot', ON, async ($, on) => {
@@ -104,7 +112,7 @@ test('too slow: the call goes ahead, the person is told once, and it rests after
   expect(work()).toBe(before)
 })
 
-test('/undo with nothing saved says so, and that the setting is off', async ($, on) => {
+test('/undo-files with nothing saved says so, and that the setting is off', async ($, on) => {
   host(on)
   expect((await run($, '')).text).toContain('Snapshots are off')
 })

@@ -21,13 +21,15 @@ export type Meta = {
   raw: string[]
   /** Permission bits of raw files, where they are not the usual 644 or 755. */
   modes: Record<string, string>
+  /** Some bits could not be read: files without an entry come back readable by their owner only. */
+  isModeUnknown?: boolean
   /** Paths the snapshot doesn't hold, and why. */
   skipped: Skipped[]
   /** Ignored files it holds because a command named them. */
   ignored: string[]
 }
 export type Snapshot = { n: number; ref: string; commit: string; tree: string; session: string; meta: Meta }
-export type Tree = { tree: string; raw: string[]; modes: Record<string, string>; skipped: Skipped[] }
+export type Tree = { tree: string; raw: string[]; modes: Record<string, string>; skipped: Skipped[]; isModeUnknown?: boolean }
 
 export const REFS = 'refs/ystack/undo'
 export const MAX_FILE = 20 * 1024 * 1024
@@ -54,7 +56,8 @@ async function entries($: EngineInterface, repo: Repo, env: Record<string, strin
   return map
 }
 
-async function linkAbove($: EngineInterface, repo: Repo, path: string): Promise<string | undefined> {
+/** The first folder on the way to this path that is a link: what is seen beyond it belongs to another place. */
+export async function linkAbove($: EngineInterface, repo: Repo, path: string): Promise<string | undefined> {
   const parts = path.split('/')
   for (let i = 1; i < parts.length; i++) {
     const dir = parts.slice(0, i).join('/')
@@ -86,7 +89,7 @@ export async function buildTree($: EngineInterface, repo: Repo, init: TreeInit):
     const all = [...new Set([...listed, ...(init.extras ?? [])])]
     const isListed = new Set(all)
     // Taken raw although unchanged, but only if git tracks them: `hidden` has ignored files too.
-    const forced = [...new Set([...(init.forced ?? []), ...unfiltered, ...hidden])].filter(p => !isListed.has(p))
+    const forced = [...new Set([...(init.forced ?? []), ...unfiltered, ...(hidden ?? [])])].filter(p => !isListed.has(p))
     if (all.length > MAX_FILES) throw new Error(`${all.length} changed or new files, more than ${MAX_FILES}`)
 
     const skipped: Skipped[] = all.filter(p => p.endsWith('/')).map(path => ({ path, why: 'a git repository of its own' }))
@@ -130,6 +133,7 @@ export async function buildTree($: EngineInterface, repo: Repo, init: TreeInit):
 
     let raw: string[] = []
     let modes: Record<string, string> = {}
+    let isModeUnknown = hidden === undefined
     if (isRegular.size > 0) {
       const have = await entries($, repo, env, [...isRegular], clock)
       const regular = [...isRegular].filter(p => (have.get(p)?.mode ?? (isWindows && isListed.has(p) ? '100644' : '')).startsWith('100'))
@@ -157,11 +161,12 @@ export async function buildTree($: EngineInterface, repo: Repo, init: TreeInit):
       })
       // Also where git stores the same bytes: on the way out it might still turn LF into CRLF.
       raw = regular.filter((_, i) => oids[i])
-      modes = bits
+      modes = bits ?? Object.fromEntries(raw.map(p => [p, '600']))
+      isModeUnknown ||= bits === undefined
       if (lines.length > 0) await must($, ['update-index', '-z', '--index-info'], { cwd: repo.top, env, stdin: nul(lines), clock })
     }
     const tree = (await must($, ['write-tree', '--missing-ok'], { cwd: repo.top, env, clock })).trim()
-    return { tree, raw, modes, skipped }
+    return { tree, raw, modes, skipped, ...(isModeUnknown ? { isModeUnknown } : {}) }
   } finally {
     await $.fs.remove(index).catch(() => undefined)
   }
@@ -184,7 +189,7 @@ export async function take($: EngineInterface, repo: Repo, init: TakeInit): Prom
   if (t.tree === init.last) return undefined
   const branch = (await $.fs.read(`${repo.gitDir}/HEAD`).catch(() => ''))?.toString().match(/^ref: refs\/heads\/(.+)/)?.[1]?.trim()
   const session = (await $.session.id()).replace(/[^\w-]/g, '') || 'session'
-  const meta: Meta = { v: 1, at: await $.clock.now(), top: repo.top, why: init.why, ...(head.ok ? { head: head.out.trim() } : {}), ...(branch ? { branch } : {}), raw: t.raw, modes: t.modes, skipped: t.skipped, ignored: [...(init.extras ?? [])] }
+  const meta: Meta = { v: 1, at: await $.clock.now(), top: repo.top, why: init.why, ...(head.ok ? { head: head.out.trim() } : {}), ...(branch ? { branch } : {}), raw: t.raw, modes: t.modes, skipped: t.skipped, ...(t.isModeUnknown ? { isModeUnknown: true } : {}), ignored: [...(init.extras ?? [])] }
   const commit = (await must($, [...sideArgs(repo), 'commit-tree', t.tree, '-F', '-'], { cwd, env: WHO, stdin: `undo snapshot\n\n${JSON.stringify(meta)}\n`, clock })).trim()
   let n = refs.split(/\r?\n/).reduce((m, r) => Math.max(m, Number(r.split('/').pop()) || 0), 0)
   for (let tries = 0; tries < 5; tries++) {

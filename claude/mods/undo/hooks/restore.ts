@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { hashes, isWindowsPath, lfsContent, noFilters } from './content.ts'
 import { besideEnv, ensureSide, git, must, nul, sideArgs, split0, type Clock, type Repo } from './git.ts'
-import { buildTree, scratch, take, type Skipped, type Snapshot } from './snapshot.ts'
+import { buildTree, linkAbove, scratch, take, type Skipped, type Snapshot } from './snapshot.ts'
 
 export type Change = { path: string; kind: 'changed' | 'deleted' | 'added'; mode: string; oid: string; now: string }
 export type Comparison = { changes: Change[]; tree: string; unread: Skipped[] }
@@ -75,7 +75,7 @@ async function unread($: EngineInterface, repo: Repo, snap: Snapshot, skipped: r
   return now.filter(s => held.has(s.path))
 }
 
-export type Applied = { saved: Snapshot; restored: string[]; removed: string[]; added: string[]; left: Skipped[] }
+export type Applied = { saved: Snapshot; restored: string[]; removed: string[]; added: string[]; left: Skipped[]; /** files that came back readable by their owner only, their own bits being unknown */ closed: string[] }
 
 const inside = (path: string, only: string | undefined) => only === undefined || path === only || path.startsWith(`${only}/`)
 
@@ -86,7 +86,7 @@ export async function apply($: EngineInterface, repo: Repo, snap: Snapshot, init
   const { clock } = init
   const first = await compare($, repo, snap, clock)
   const extras = await unlistedNow($, repo, snap, first)
-  const saved = await take($, repo, { clock, forced: snap.meta.raw, extras, why: `before /undo ${snap.n} apply` })
+  const saved = await take($, repo, { clock, forced: snap.meta.raw, extras, why: `before /undo-files ${snap.n} apply` })
   if (!saved) throw new Error('the present state could not be saved, so nothing was changed')
   const unsaved = new Set(saved.meta.skipped.map(s => s.path))
   const changes = (await diffTrees($, repo, snap, saved.tree, clock)).filter(c => inside(c.path, init.only))
@@ -104,13 +104,18 @@ export async function apply($: EngineInterface, repo: Repo, snap: Snapshot, init
       else wanted.push(c)
     }
   }
-  const pointers = wanted.length > 0 ? await write($, repo, snap, wanted, clock) : []
-  left.push(...pointers)
+  const refused = wanted.length > 0 ? await write($, repo, snap, wanted, clock) : []
+  left.push(...refused)
 
   const removed: string[] = []
   if (init.isExact)
     for (const c of added) {
       if (c.mode === GITLINK) continue
+      const link = await linkAbove($, repo, c.path)
+      if (link !== undefined) {
+        left.push({ path: c.path, why: `${link} is a link to another place` })
+        continue
+      }
       const isGone = await $.fs.remove(`${repo.top}/${c.path}`).then(() => true, () => false)
       if (isGone) removed.push(c.path)
       else left.push({ path: c.path, why: 'could not be removed' })
@@ -123,9 +128,11 @@ export async function apply($: EngineInterface, repo: Repo, snap: Snapshot, init
 
   // Look again rather than trust exit codes: a file another program holds open stays as it was.
   const after = new Set((await compare($, repo, snap, clock)).changes.map(c => c.path))
-  const failed = wanted.filter(c => after.has(c.path) && !pointers.some(p => p.path === c.path))
+  const failed = wanted.filter(c => after.has(c.path) && !refused.some(p => p.path === c.path))
   left.push(...failed.map(c => ({ path: c.path, why: 'could not be written (is a program using it?)' })))
-  return { saved, restored: wanted.filter(c => !after.has(c.path)).map(c => c.path), removed, added: added.map(c => c.path).filter(p => !removed.includes(p)), left }
+  const restored = wanted.filter(c => !after.has(c.path)).map(c => c.path)
+  const closed = snap.meta.isModeUnknown ? restored.filter(p => !snap.meta.raw.includes(p) || snap.meta.modes[p] === '600') : []
+  return { saved, restored, removed, added: added.map(c => c.path).filter(p => !removed.includes(p)), left, closed }
 }
 
 /** Ignored files on disk that the restore would overwrite. */
@@ -144,7 +151,8 @@ async function blockedBy($: EngineInterface, repo: Repo, path: string, isSaved: 
     const dir = parts.slice(0, i).join('/')
     const s = await $.fs.stat(`${repo.top}/${dir}`).catch(() => undefined)
     if (s === undefined) return undefined
-    if ((s.isLink || s.kind !== 'dir') && !isSaved.has(dir)) return `${dir} is ${s.isLink ? 'a link' : 'a file'} now`
+    // git on Windows follows a junction, so there a link is never cleared away.
+    if (((s.isLink || s.kind !== 'dir') && !isSaved.has(dir)) || (s.isLink && isWindowsPath(repo.top))) return `${dir} is ${s.isLink ? 'a link' : 'a file'} now`
   }
   return undefined
 }
@@ -162,24 +170,26 @@ async function write($: EngineInterface, repo: Repo, snap: Snapshot, wanted: Cha
   const cwd = repo.top
   const isRaw = new Set(snap.meta.raw)
   const lfs = await lfsContent($, repo, wanted.filter(c => !isRaw.has(c.path) && c.mode.startsWith('100')).map(c => c.oid), clock)
-  const pointers: Skipped[] = []
+  const refused: Skipped[] = []
   for (const c of wanted) {
     const at = isRaw.has(c.path) ? undefined : lfs.get(c.oid)
     if (!at || (await $.fs.stat(at.path).catch(() => undefined))?.size === at.size) continue
     lfs.delete(c.oid)
-    pointers.push({ path: c.path, why: 'only its LFS pointer: the content is not on this machine, `git lfs pull` fetches it' })
+    refused.push({ path: c.path, why: 'only its LFS pointer: the content is not on this machine, `git lfs pull` fetches it' })
   }
   const staged = wanted.filter(c => isRaw.has(c.path) || lfs.has(c.oid))
   const plain = wanted.filter(c => !staged.includes(c))
   try {
     // Where the folder is gone, or a link or file stands in the way, git first puts an empty file there: it clears the way safely.
     const stats = await Promise.all(staged.map(c => $.fs.stat(`${repo.top}/${c.path}`).catch(() => undefined)))
-    const missing = staged.filter((_, i) => stats[i] === undefined || stats[i]?.isLink)
+    // A file seen through a linked folder is another place's file: here it is missing.
+    const beyond = await Promise.all(staged.map(c => linkAbove($, repo, c.path)))
+    const missing = staged.filter((_, i) => stats[i] === undefined || stats[i]?.isLink || beyond[i] !== undefined)
     const empty = missing.length > 0 ? (await must($, ['hash-object', '-w', '--stdin'], { cwd, env, stdin: '', clock })).trim() : ''
     const direct = [...plain.map(c => ({ ...c })), ...missing.map(c => ({ ...c, oid: empty }))]
     if (direct.length > 0) {
       await must($, ['update-index', '--add', '-z', '--index-info'], { cwd, env, stdin: nul(direct.map(c => `${c.mode} ${c.oid}\t${c.path}`)), clock })
-      await git($, ['checkout-index', '-f', '-z', '--stdin'], { cwd, env, stdin: nul(direct.map(c => c.path)), clock })
+      await git($, ['checkout-index', '-f', '-z', '--stdin'], { cwd, env, stdin: nul(direct.map(c => c.path)), clock, ...(snap.meta.isModeUnknown ? { isPrivate: true } : {}) })
       await $.fs.remove(index).catch(() => undefined)
     }
     const raw = staged.map((c, i) => ({ c, i })).filter(({ c }) => isRaw.has(c.path))
@@ -196,13 +206,18 @@ async function write($: EngineInterface, repo: Repo, snap: Snapshot, wanted: Cha
       const byMode = new Map<string, string[]>()
       for (const [i, c] of staged.entries()) {
         const x = c.mode === '100755'
-        const mode = (Number.parseInt(snap.meta.modes[c.path] ?? (x ? '755' : '644'), 8) | (x ? 0o100 : 0)).toString(8)
+        const mode = (Number.parseInt(snap.meta.modes[c.path] ?? (snap.meta.isModeUnknown && !isRaw.has(c.path) ? '600' : x ? '755' : '644'), 8) | (x ? 0o100 : 0)).toString(8)
         byMode.set(mode, [...(byMode.get(mode) ?? []), String(i)])
       }
       for (const [mode, names] of byMode) await $.process.run(['chmod', mode, ...names], { cwd: out })
     }
-    for (const [i, c] of staged.entries()) await $.fs.rename(`${out}/${i}`, `${repo.top}/${c.path}`).catch(() => undefined)
-    return pointers
+    for (const [i, c] of staged.entries()) {
+      // Looked at again at the last moment: moving a file through a link would overwrite one outside the project.
+      const link = await linkAbove($, repo, c.path)
+      if (link !== undefined) refused.push({ path: c.path, why: `${link} is a link to another place` })
+      else await $.fs.rename(`${out}/${i}`, `${repo.top}/${c.path}`).catch(() => undefined)
+    }
+    return refused
   } finally {
     await $.fs.remove(index).catch(() => undefined)
     for (const name of ['made', ...staged.keys()]) await $.fs.remove(`${out}/${name}`).catch(() => undefined)

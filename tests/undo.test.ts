@@ -504,6 +504,64 @@ describe('undo on real repositories', () => {
     expect(get('.env')).toBe('KEY=1')
   })
 
+  test('a folder that became a link: nothing outside the project is overwritten or removed', async () => {
+    const link = (to: string, at: string) => fs.symlinkSync(to, join(dir, at), process.platform === 'win32' ? 'junction' : 'dir')
+    const outside = fs.mkdtempSync(join(root, 'outside'))
+    const theirs = () => fs.readdirSync(outside).map(f => [f, fs.readFileSync(join(outside, f), 'utf8')])
+    fs.writeFileSync(join(outside, 'b.txt'), 'theirs')
+    fs.writeFileSync(join(outside, 'c.txt'), 'theirs too')
+    const before = theirs()
+    put('src/b.txt', 'edited, so stored raw')
+    const s = await snap()
+    rm('src')
+    link(outside, 'src')
+    link(outside, 'made-since')
+    const r = await undo(s, true)
+    expect(theirs()).toEqual(before)
+    // Windows leaves the link and says so; elsewhere the link goes and the folder is back.
+    if (process.platform === 'win32') expect(r.left.map(x => x.path)).toContain('src/b.txt')
+    else expect(get('src/b.txt')).toBe('edited, so stored raw')
+  })
+
+  test('a folder that turns into a link while the restore runs is refused', async () => {
+    const outside = fs.mkdtempSync(join(root, 'outside'))
+    fs.writeFileSync(join(outside, 'b.txt'), 'theirs')
+    put('src/b.txt', 'edited')
+    const s = await snap()
+    put('src/b.txt', 'broken')
+    const e = engine() as unknown as { process: { run: (argv: string[], init?: { cwd?: string }) => Promise<unknown> } }
+    const { run } = e.process
+    e.process.run = async (argv, init) => {
+      const r = await run(argv, init)
+      if (argv.includes('checkout-index') && argv.some(a => a.startsWith('--prefix='))) {
+        rm('src')
+        fs.symlinkSync(outside, join(dir, 'src'), process.platform === 'win32' ? 'junction' : 'dir')
+      }
+      return r
+    }
+    const r = await apply(e as never, await repo(), s, { clock: await clock(), isExact: false })
+    expect(fs.readFileSync(join(outside, 'b.txt'), 'utf8')).toBe('theirs')
+    expect(r.left.map(x => x.path)).toContain('src/b.txt')
+    expect(r.restored).toEqual([])
+  })
+
+  test.skipIf(process.platform === 'win32')('when the private files can not be listed, files come back readable by the owner only, and are named', async () => {
+    fs.chmodSync(join(dir, 'a.txt'), 0o600)
+    put('open.txt', 'o')
+    const e = engine() as unknown as { process: { run: (argv: string[], init?: object) => Promise<object> } }
+    const { run } = e.process
+    e.process.run = async (argv, init) => ({ ...(await run(argv, init)), ...(argv[0] === 'find' ? { isStdoutTruncated: true } : {}) })
+    const s = await take(e as never, await repo(), { clock: await clock(), why: 'x' })
+    if (!s) throw new Error('no snapshot')
+    rm('a.txt')
+    rm('src')
+    rm('open.txt')
+    const r = await undo(s)
+    const mode = (p: string) => (fs.statSync(join(dir, p)).mode & 0o777).toString(8)
+    expect([mode('a.txt'), mode('src/b.txt'), mode('open.txt')]).toEqual(['600', '600', '644'])
+    expect(r.closed.sort()).toEqual(['a.txt', 'src/b.txt'])
+  })
+
   test('outside git there is no repository to snapshot', async () => {
     const out = fs.mkdtempSync(join(root, 'plain'))
     expect(await repoAt($, out, await clock())).toBeUndefined()

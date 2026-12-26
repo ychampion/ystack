@@ -43,19 +43,21 @@ export async function filtered($: EngineInterface, repo: Repo, f: Filters, env: 
 
 const MANY = 5000
 
-/** Files not everyone may read, which must not come back readable. None on Windows, which has no such bits. */
-export async function privateFiles($: EngineInterface, repo: Repo, clock: Clock): Promise<string[]> {
+/**
+ * Files not everyone may read, which must not come back readable; undefined when that can't be told.
+ * None on Windows, which has no such bits.
+ */
+export async function privateFiles($: EngineInterface, repo: Repo, clock: Clock): Promise<string[] | undefined> {
   if (isWindowsPath(repo.top)) return []
   const left = await clock.left()
   const argv = ['find', '.', '(', '-name', '.git', '-o', '-name', 'node_modules', ')', '-prune', '-o', '-type', 'f', '!', '-perm', '-004', '-print0']
-  const r = await $.process.run(argv, { cwd: repo.top, timeoutMs: Math.max(1, Math.ceil(left)) })
-  const found = split0(r.stdout).map(p => p.slice(2))
-  // Nearly all of them: that is the person's umask, which holds for what is written back too.
-  return r.isStdoutTruncated || found.length > MANY ? [] : found
+  const r = await $.process.run(argv, { cwd: repo.top, timeoutMs: Math.max(1, Math.ceil(left)) }).catch(() => undefined)
+  const found = split0(r?.stdout ?? '').map(p => p.slice(2))
+  return r === undefined || r.isStdoutTruncated || found.length > MANY ? undefined : found
 }
 
-/** The permission bits of these files, as octal text. Unknown ones read as 600: too private beats too open. */
-export async function modesOf($: EngineInterface, repo: Repo, files: readonly string[], clock: Clock): Promise<Record<string, string>> {
+/** The permission bits of these files, as octal text, where not the usual ones; undefined when they can't be read. */
+export async function modesOf($: EngineInterface, repo: Repo, files: readonly string[], clock: Clock): Promise<Record<string, string> | undefined> {
   if (isWindowsPath(repo.top) || files.length === 0) return {}
   const stdin = files.map(f => `./${f}\0`).join('')
   for (const how of [['-c', '%a'], ['-f', '%Lp']]) {
@@ -64,7 +66,7 @@ export async function modesOf($: EngineInterface, repo: Repo, files: readonly st
     if (got.length !== files.length || !got.every(m => /^[0-7]{1,5}$/.test(m))) continue
     return Object.fromEntries(files.map((f, i) => [f, (Number.parseInt(got[i] as string, 8) & 0o777).toString(8)] as const).filter(([, m]) => m !== '644' && m !== '755'))
   }
-  return Object.fromEntries(files.map(f => [f, '600'] as const))
+  return undefined
 }
 
 export type Lfs = { path: string; size: number }

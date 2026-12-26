@@ -19,7 +19,8 @@ export async function budget($: EngineInterface, ms: number): Promise<Clock> {
 
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.safecrlf=false', '-c', 'core.splitIndex=false', '-c', 'core.quotePath=false', '-c', 'core.longpaths=true', '-c', 'core.fsyncObjectFiles=false', '-c', 'core.fsync=none', '-c', 'core.looseCompression=1', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
 
-export type RunInit = { cwd: string; env?: Record<string, string>; stdin?: string; clock: Clock }
+/** `isPrivate`: files git writes are readable by their owner only from the start. */
+export type RunInit = { isPrivate?: boolean; cwd: string; env?: Record<string, string>; stdin?: string; clock: Clock }
 
 export async function git($: EngineInterface, args: readonly string[], init: RunInit): Promise<Out> {
   const left = await init.clock.left()
@@ -27,7 +28,8 @@ export async function git($: EngineInterface, args: readonly string[], init: Run
   try {
     // No network either: in a partial clone a missing object would start a fetch.
     const env = { GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', LC_ALL: 'C', ...init.env }
-    const r = await $.process.run(['git', ...SAFE, ...args], { cwd: init.cwd, env, timeoutMs: Math.max(1, Math.ceil(left)), ...(init.stdin !== undefined ? { stdin: init.stdin } : {}) })
+    const argv = ['git', ...SAFE, ...args]
+    const r = await $.process.run(init.isPrivate ? ['sh', '-c', 'umask 077; exec "$@"', 'sh', ...argv] : argv, { cwd: init.cwd, env, timeoutMs: Math.max(1, Math.ceil(left)), ...(init.stdin !== undefined ? { stdin: init.stdin } : {}) })
     return { ok: r.exitCode === 0, out: r.stdout, err: r.stderr.trim().slice(0, 300), isCut: r.isStdoutTruncated }
   } catch (err) {
     if ((await init.clock.left()) <= 0) throw new TooSlow()
