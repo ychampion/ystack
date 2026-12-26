@@ -4,6 +4,8 @@
 // Principle: ban meaningless defaults, never devices. Monospace, hairlines, numbers, pill nav and
 // uppercase labels are not rules here; meaning decides those, and meaning is the taste skill's job.
 
+import { LAYOUT_RULES, scanLayout } from './layout.ts'
+
 export type Level = 'off' | 'warn' | 'block'
 
 export type RuleId =
@@ -24,6 +26,15 @@ export type RuleId =
   | 'no-reduced-motion'
   | 'focus-removed'
   | 'a11y-floor'
+  // Only with `layoutRules` on (layout.ts):
+  | 'nested-dialog'
+  | 'badge-every-row'
+  | 'image-no-size'
+  | 'view-link-row'
+  | 'mixed-loaders'
+  | 'helper-every-field'
+  | 'card-in-card'
+  | 'cream-orange'
 
 export type Rule = { id: RuleId; level: Exclude<Level, 'off'>; why: string; fix: string }
 
@@ -49,7 +60,9 @@ export const RULES: readonly Rule[] = [
 ]
 
 export const RULE_IDS: readonly RuleId[] = RULES.map(r => r.id)
-const RULE_BY_ID = new Map(RULES.map(r => [r.id, r]))
+// Read when first asked: layout.ts and this file import each other.
+let byId: Map<RuleId, Rule> | undefined
+const RULE_BY_ID = { get: (id: RuleId) => (byId ??= new Map([...RULES, ...LAYOUT_RULES].map(r => [r.id, r]))).get(id), has: (id: RuleId) => RULE_BY_ID.get(id) !== undefined }
 export const ruleOf = (id: RuleId): Rule => RULE_BY_ID.get(id) as Rule
 
 export type Finding = {
@@ -77,6 +90,8 @@ export type ScanOptions = {
   extraFonts?: readonly string[]
   brandFonts?: readonly string[]
   technical?: boolean
+  /** Also the rules in layout.ts. */
+  layout?: boolean
 }
 
 // ---------------------------------------------------------------- settings
@@ -288,7 +303,7 @@ export function parseColor(raw: string): RGBA | undefined {
   return undefined
 }
 
-function hsl({ r, g, b }: RGBA): { h: number; s: number; l: number } {
+export function hueOf({ r, g, b }: RGBA): { h: number; s: number; l: number } {
   const [R, G, B] = [r / 255, g / 255, b / 255]
   const max = Math.max(R, G, B)
   const min = Math.min(R, G, B)
@@ -301,13 +316,13 @@ function hsl({ r, g, b }: RGBA): { h: number; s: number; l: number } {
 }
 
 export const isPurple = (c: RGBA): boolean => {
-  const { h, s, l } = hsl(c)
+  const { h, s, l } = hueOf(c)
   return c.a > 0.15 && h >= 235 && h <= 290 && s >= 0.3 && l >= 0.15 && l <= 0.88
 }
 
 /** Grey or black-ish, the neutral of an elevation shadow rather than a coloured glow. */
 const isNeutralDark = (c: RGBA): boolean => {
-  const { s, l } = hsl(c)
+  const { s, l } = hueOf(c)
   return s < 0.2 && l < 0.5
 }
 
@@ -379,6 +394,8 @@ function segments(line: string, isMarkup: boolean, inStyle: boolean): Seg[] {
 }
 
 /** Tailwind-ish class tokens on a line, with variant prefixes (hover:, md:, dark:) removed. */
+export const tokensOf = (attrs: string) => tokens(attrs).map(base)
+
 function tokens(line: string): string[] {
   const out: string[] = []
   const strings = line.match(/"[^"]*"|'[^']*'|`[^`]*`/g) ?? []
@@ -545,6 +562,7 @@ export function scan(path: string, content: string, o: ScanOptions = {}): Findin
   motion(c, add)
   focus(c, add)
   a11y(c, add)
+  if (o.layout) scanLayout(c.code.join('\n'), c.isMarkup && !c.isStory, (rule, line, match, note) => add(rule, line, match, note ? { note } : {}))
 
   const levels = o.levels ?? new Map<RuleId, Level>()
   const inRange = (line: number) => !o.ranges || o.ranges.some(([a, b]) => line >= a && line <= b)

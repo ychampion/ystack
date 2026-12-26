@@ -58,6 +58,12 @@ test('local servers, containers, clients and text about hosts are left alone', (
   expect(openServer("Set-Content a.txt @'\nserve\n'@", 'powershell')).toBe(undefined)
 })
 
+test('a folder called build, and a proxy to localhost, do not make a server local', () => {
+  expect(openServer('npx serve -s build', 'bash')).toBe('serve')
+  expect(openServer('npx serve build', 'bash')).toBe('serve')
+  expect(openServer('npx http-server dist --proxy http://localhost:3000', 'bash')).toBe('http-server')
+})
+
 test('refused once with the local form; the second try runs', ON, async ($, on) => {
   const seen = shell(on)
   const why = refusal(await $.tool.call({ tool: 'Bash', command: 'npx vite --host 0.0.0.0' })) ?? ''

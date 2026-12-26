@@ -1,6 +1,6 @@
 {
   "name": "owner-view",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Follow what agents do without reading code: a plain-English caption under every tool row, /brief-me (done, left, risky, needs you) written from a cache-read fork and shown on its own when you come back from a break, a stage strip (Plan, Build, Review, Test, Ship) with what the change still needs, and the missing step offered as the prompt suggestion.",
   "author": {
     "name": "ychampion"
@@ -24,6 +24,12 @@
       "title": "Suggest the missing step",
       "description": "After a turn, offers the step the change still needs (tests, a browser check, a security review) as the prompt box's Tab suggestion.",
       "default": true
+    },
+    "risk": {
+      "type": "boolean",
+      "title": "/brief-me risk",
+      "description": "Adds /brief-me risk: the changed files, hardest to undo first, next to the command that really ran each one. No model call; costs a few git commands when you type it.",
+      "default": false
     }
   }
 }

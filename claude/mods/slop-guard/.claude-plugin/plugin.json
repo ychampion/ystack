@@ -1,6 +1,6 @@
 {
   "name": "slop-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Checks every UI edit for AI-design tells (glows, gradient text, generic fonts, fake proof, hype copy and 12 more) and tells Claude the line and the reason. Four unmistakable tells hold the turn at Stop until fixed or explained. /slop-guard lists the session's findings.",
   "author": {
     "name": "ychampion"
@@ -23,6 +23,12 @@
       "title": "Extra banned fonts",
       "description": "Font names treated like the built-in banned faces, comma-separated (e.g. Montserrat, Open Sans). A project's own brand font goes in its .slop-guard.json \"brandFonts\" instead.",
       "default": ""
+    },
+    "layoutRules": {
+      "type": "boolean",
+      "title": "Also check layout habits",
+      "description": "Adds eight warnings for app screens: a dialog in a dialog, a card in a card, a badge on every row, images without a size, rows with only a View link, mixed loading styles, help under every field, cream with orange. None holds the turn; costs a line of context for each.",
+      "default": false
     }
   }
 }

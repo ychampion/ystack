@@ -25,7 +25,9 @@ const OPEN_BY_DEFAULT = new Map([
   ['parcel', '--host 127.0.0.1'],
   ['serve', '-l tcp://127.0.0.1:3000'],
 ])
-const LOOPBACK = /(^|[=/@[])(127\.\d+\.\d+\.\d+|localhost|::1)(?=$|[\]:/])/i
+/** These take a folder where others take a subcommand, so `serve build` serves. */
+const NO_SUBCOMMANDS = new Set(['serve', 'http-server', 'live-server', 'http.server'])
+const LOOPBACK = /^(tcp:\/\/)?\[?(127\.\d+\.\d+\.\d+|localhost|::1)\]?(:|$)/i
 
 const ANY = /^(0\.0\.0\.0|\[?::\]?|\*)(:\d+)?$/
 const HOST_FLAG = /^(--host|--hostname|--bind|--bind-all|--ip|--address|--server\.address|--listen|-H|-b|-a|-S|-l)$/
@@ -55,7 +57,9 @@ function serverOf(v: Invocation): { name: string; args: string[] } | undefined {
     prog = progName((args[0] as string).replace(/\.[cm]?js$/, ''))
     args = args.slice(1)
   }
-  return SERVERS.has(prog) && !NOT_SERVING.has(args[0] ?? '') ? { name: prog, args } : undefined
+  const first = args[0] ?? ''
+  const isOther = NOT_SERVING.has(first) && (first.startsWith('-') || !NO_SUBCOMMANDS.has(prog))
+  return SERVERS.has(prog) && !isOther ? { name: prog, args } : undefined
 }
 
 /** Without the text a command writes to a file (heredocs, here-strings): lines of it can look like commands. */
@@ -77,7 +81,10 @@ export function openServer(written: string, shell: Shell): string | undefined {
       if (a === '--host') return s.args[i + 1] === undefined || (s.args[i + 1] as string).startsWith('-') || s.args[i + 1] === 'true'
       return ANY.test(a) && a !== '*' && !HOST_FLAG.test(s.args[i - 1] ?? '') && (s.name === 'runserver' || a.includes(':'))
     })
-    const isDefaultOpen = OPEN_BY_DEFAULT.has(s.name) && !s.args.some(a => LOOPBACK.test(a) || NOT_SERVING.has(a))
+    const isDefaultOpen = OPEN_BY_DEFAULT.has(s.name) && !s.args.some((a, i) => {
+      const eq = /^(--[\w.-]+)=(.*)$/.exec(a)
+      return eq ? HOST_FLAG.test(eq[1] as string) && LOOPBACK.test(eq[2] as string) : HOST_FLAG.test(s.args[i - 1] ?? '') && LOOPBACK.test(a)
+    })
     if (isOpen || isEnvOpen || isDefaultOpen) return s.name
   }
   return undefined

@@ -178,6 +178,16 @@ async function warnMigration($: EngineInterface, info: RepoInfo, rel: string, ag
   return notes
 }
 
+/** After a command that writes migrations itself: claims the new ones, as an edit would, and warns. */
+async function claimMade($: EngineInterface, agent: string | undefined, now: number): Promise<string[]> {
+  const info = await repoOf($, await $.session.cwd())
+  if (!info) return []
+  const st = await $.process.run(['git', '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'], { cwd: info.worktree, timeoutMs: 10_000 }).catch(() => undefined)
+  const made = st?.exitCode === 0 ? changedFiles(st.stdout).filter(isMigration) : []
+  for (const rel of made.slice(0, 20)) await save($, claim(await myRecord($, info, agent), rel, now))
+  return made[0] === undefined ? [] : warnMigration($, info, made[0], agent)
+}
+
 async function homeDir($: EngineInterface): Promise<string> {
   return (await lanesDir($)).replace(/\/\.claude\/lanes$/, '')
 }
@@ -302,21 +312,11 @@ export const register: Register = (on, options) => {
       return withNotices($, ran, notes)
     }
 
-    if (hasMigrations && (e.tool === 'Bash' || e.tool === 'PowerShell') && MAKES_MIGRATION.test(e.command)) {
-      const ran = await next(e)
-      if (ran.deny !== undefined) return ran
-      const info = await repoOf($, await $.session.cwd())
-      const st = info ? await $.process.run(['git', '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'], { cwd: info.worktree, timeoutMs: 10_000 }) : undefined
-      const made = info && st?.exitCode === 0 ? changedFiles(st.stdout).filter(isMigration) : []
-      if (info && made.length > 0) {
-        for (const rel of made.slice(0, 20)) await save($, claim(await myRecord($, info, e.agentId), rel, now))
-        notes.push(...(await warnMigration($, info, made[0] as string, e.agentId)))
-      }
-      return withNotices($, ran, notes)
-    }
-
-    if ((e.tool === 'Bash' || e.tool === 'PowerShell') && /\bgit\b/.test(e.command)) {
-      const risks = classifyGit(e.command)
+    if (e.tool === 'Bash' || e.tool === 'PowerShell') {
+      const isGit = /\bgit\b/.test(e.command)
+      const makes = hasMigrations && MAKES_MIGRATION.test(e.command)
+      if (!isGit && !makes) return withNotices($, await next(e), notes)
+      const risks = isGit ? classifyGit(e.command) : []
       if (risks.length > 0) {
         const root = await $.session.root()
         const info = await repoOf($, root)
@@ -328,7 +328,8 @@ export const register: Register = (on, options) => {
         }
       }
       const ran = await next(e)
-      if (/\b(checkout|switch)\b/.test(e.command)) repos.clear() // the branch may have moved
+      if (isGit && /\b(checkout|switch)\b/.test(e.command)) repos.clear() // the branch may have moved
+      if (makes && ran.deny === undefined) notes.push(...(await claimMade($, e.agentId, now)))
       return withNotices($, ran, notes)
     }
 

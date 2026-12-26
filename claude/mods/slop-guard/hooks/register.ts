@@ -1,5 +1,6 @@
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
+import { LAYOUT_RULES } from './layout.ts'
 import {
   type Finding,
   type Level,
@@ -17,7 +18,7 @@ import {
   scan,
 } from './rules.ts'
 
-type Settings = { enabled: boolean; levels: Map<RuleId, Level>; unknown: string[]; extraFonts: string[] }
+type Settings = { enabled: boolean; levels: Map<RuleId, Level>; unknown: string[]; extraFonts: string[]; layout: boolean }
 type Status = 'open' | 'fixed' | 'accepted'
 type Logged = Finding & { file: string; loop: string; status: Status }
 
@@ -37,7 +38,7 @@ const dirOf = (p: string) => norm(p).replace(/\/[^/]*$/, '')
 function settingsFrom(options: PluginOptions): Settings {
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
   const { levels, unknown } = parseLevels(text(options.ruleLevels))
-  return { enabled: options.enabled !== false, levels, unknown, extraFonts: parseList(text(options.extraBannedFonts)) }
+  return { enabled: options.enabled !== false, levels, unknown, extraFonts: parseList(text(options.extraBannedFonts)), layout: options.layoutRules === true }
 }
 
 async function ancestors($: EngineInterface, file: string): Promise<{ config?: ProjectConfig; root?: string }> {
@@ -61,7 +62,7 @@ async function ancestors($: EngineInterface, file: string): Promise<{ config?: P
 function scanOptions(s: Settings, config: ProjectConfig | undefined) {
   const levels = new Map(s.levels)
   for (const id of config?.ignore ?? []) levels.set(id, 'off')
-  return { levels, extraFonts: s.extraFonts, brandFonts: config?.brandFonts ?? [], technical: config?.mode === 'technical' }
+  return { levels, extraFonts: s.extraFonts, brandFonts: config?.brandFonts ?? [], technical: config?.mode === 'technical', layout: s.layout }
 }
 
 /** Whether the project already handles a whole-project concern (reduced motion, focus-visible). Asked once per root. */
@@ -167,7 +168,7 @@ function listing(s: Settings): string {
     s.unknown.length ? `Ignored unknown rule settings: ${s.unknown.join(', ')}.` : '',
     s.extraFonts.length ? `Extra banned fonts: ${s.extraFonts.join(', ')}.` : '',
   ].filter(Boolean)
-  if (log.length === 0) return [head, ...notes, 'No findings this session.', `Rule ids: ${RULES.map(r => r.id).join(', ')}.`].join('\n')
+  if (log.length === 0) return [head, ...notes, 'No findings this session.', `Rule ids: ${[...RULES, ...(s.layout ? LAYOUT_RULES : [])].map(r => r.id).join(', ')}.`].join('\n')
   const byFile = new Map<string, Logged[]>()
   for (const f of log) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f])
   const counts = { open: 0, fixed: 0, accepted: 0 }

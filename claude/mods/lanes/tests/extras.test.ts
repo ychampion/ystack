@@ -67,6 +67,12 @@ test('a migration the other side does not have, or in the same worktree, is no c
   expect((await $.tool.call(edit('db/migrate/2_users.rb'))).context ?? []).toEqual([])
 })
 
+test('making a migration does not get a shared stash past the check that protects the other session', ON, async ($, on) => {
+  host(on, new Map([[`${DIR}/c.json`, JSON.stringify(other([]))]]))
+  const r = await $.tool.call({ tool: 'Bash', command: 'git stash && python manage.py makemigrations' })
+  expect(r.deny ?? r.text ?? '').toContain('one stash for every worktree')
+})
+
 test('off: nothing is said', async ($, on) => {
   host(on, new Map([[`${DIR}/c.json`, JSON.stringify(other(['db/migrate/2_invoices.rb']))]]))
   expect((await $.tool.call(edit('db/migrate/2_users.rb'))).context ?? []).toEqual([])
