@@ -161,6 +161,6 @@ export function modelLines(all: readonly Entry[], days: number, wanted: readonly
     L.push({ heading: 'Like for like by size', text: `${b} wrote ${gap(r => r.r)} output tokens and cost ${gap(r => r.usd)} at list price.` })
   }
   L.push({ text: 'These are different tasks, not the same task run twice: harder work, another effort level or new instructions show up here as a difference between models. Size is how much text was written to files.', dim: true })
-  L.push({ text: 'Whether the two count the same text as the same number of tokens cannot be told from logs. Claude 4.7 and later share a tokenizer that gives about 30% more tokens than older models did.', dim: true })
+  L.push({ text: 'Logs cannot show whether two models count the same text as the same number of tokens. Claude 4.7 and later share a tokenizer (Opus 5.5 and 5.6 gave the same count for the same 60,000 characters); it gives about 30% more tokens than older models did.', dim: true })
   return L
 }

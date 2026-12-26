@@ -354,6 +354,17 @@ test('/ystack-stats share prints numbers only, once a fresh count exists', async
   expect(r.text).not.toContain('secret-project')
 })
 
+test('/ystack-stats cache counts, then answers with the text and shows it in the pane', async ($, on) => {
+  const h = fakeHost(on, tree())
+  await start($)
+  const first = await $.command.run({ command: 'ystack-stats', args: 'cache' } as never)
+  expect(first.text).toContain('Counting your logs')
+  await h.clock.settle()
+  const again = await $.command.run({ command: 'ystack-stats', args: 'cache' } as never)
+  expect(again.text).toContain('Cache misses, last 14 days')
+  expect(again.text).not.toContain('What-if replay')
+})
+
 test('the days setting sets the window', { options: { days: 1 } }, async ($, on) => {
   const old = line('o1', 2 * 24 * 60, { write: 40_000 })
   const h = fakeHost(on, tree({ [`${PROJ}/-x/two-days.jsonl`]: { text: old } }))
