@@ -2,7 +2,7 @@ import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { startsWith } from '../hooks/runbook.ts'
-import { isLookOnly, limitOf, outside } from '../hooks/scope.ts'
+import { isChanging, isLookOnly, limitOf, outside } from '../hooks/scope.ts'
 
 test('a limit, and a failing check that points past it', async () => {
   const limit = limitOf(['Fix the total. Only edit src/cart.ts, please.', 'go on'])
@@ -92,4 +92,9 @@ test('and not unless it is on', async ($, on) => {
   await edit($)
   await stop($, 'Changed the redirect.')
   expect(seen.offers).toEqual([])
+})
+
+test('running tests in a review changes nothing; an edit through the shell does', {}, async () => {
+  for (const c of ['node --test test/a.test.js 2>&1 | head -40', 'node -e "[1].map(n => n + 1)"', 'npm test 2>/dev/null', 'git log --oneline']) expect([c, isChanging(c)]).toEqual([c, false])
+  for (const c of ["sed -i 's/a/b/' src/a.js", "cat > src/a.js <<'E'", 'rm src/a.js', 'git commit -m x', 'bun add zod']) expect([c, isChanging(c)]).toEqual([c, true])
 })

@@ -18,7 +18,7 @@ import {
 } from './detect.ts'
 import { HANDOFF, LESSON, handoffBlock, judgePrompt, parseVerdict } from './handoff.ts'
 import { runbookPrompt, startsWith } from './runbook.ts'
-import { clashNote, isLookOnly, limitOf, outside } from './scope.ts'
+import { clashNote, isChanging, isLookOnly, limitOf, outside } from './scope.ts'
 
 const PANE = 'live-tests'
 const DEBOUNCE_MS = 5000
@@ -74,8 +74,8 @@ async function handoffReason($: EngineInterface, lastText: string): Promise<stri
 }
 
 /** The clash between the person's limit and a check that needs more, once per request: a loop would only burn time. */
-function clash(loop: string, output: string): string | undefined {
-  if (isClashTold || !loops.get(loop)?.files.size) return undefined
+function clash(output: string): string | undefined {
+  if (isClashTold || !hasActed) return undefined
   const limit = limitOf(typed)
   const file = limit === undefined ? undefined : outside(limit, output)
   if (limit === undefined || file === undefined) return undefined
@@ -272,9 +272,9 @@ export const register: Register = (on, options) => {
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
     const isShell = e.tool === 'Bash' || e.tool === 'PowerShell'
-    if (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit' || (isShell && ran.isReadOnly !== true)) hasActed = true
-    if (isShell && CHECK_CMD.test(e.command) && (ran.isError === true || /\b[1-9]\d* fail/i.test(ran.text ?? ''))) {
-      const note = clash(loop, ran.text ?? '')
+    if (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit' || (isShell && ran.isReadOnly !== true && isChanging(e.command))) hasActed = true
+    if (isShell && CHECK_CMD.test(e.command) && (ran.isError === true || /\b[1-9]\d* fail|\bfail(?:ed|ures?)?:? [1-9]|SyntaxError|Traceback \(most/i.test(ran.text ?? ''))) {
+      const note = clash(ran.text ?? '')
       if (note !== undefined) say(loop, note)
     }
 

@@ -25,10 +25,15 @@ export function outside(limit: string, output: string): string | undefined {
 }
 
 export const clashNote = (limit: string, file: string): string =>
-  `verify: the person set a limit: "${limit}". This failing check points at ${file}, which is outside it. If passing needs a change there, don't make it and don't keep trying: finish what fits the limit, then tell the person once which file needs what change (with decision-inbox's \`ask\` if you have it) and that the check still fails until then.`
+  `verify: the person set a limit: "${limit}". This failing check points at ${file.replace(/\\/g, '/').split('/').slice(-2).join('/')}, which is outside it. If passing needs a change there, don't make it and don't keep trying: finish what fits the limit, then tell the person once which file needs what change (with decision-inbox's \`ask\` if you have it) and that the check still fails until then.`
 
 const LOOK = /^\W*(?:please\s+|can you\s+|could you\s+)?(?:review|audit|explain|describe|summari[sz]e|compare|look (?:at|into|over)|read|list|show|tell me|what|why|how|where|which|who|when|is|are|does|do|did|has|have|check (?:if|whether))\b|\bread-?only\b|\b(?:don'?t|do not|without) (?:chang|edit|modif|touch|fix)\w* (?:anything|any (?:code|files?))\b/i
 const WORK = /\b(?:try|again|fix|make|build|install|deploy|run|start|set ?up|implement|add|continue)\b/i
 
 /** They asked for a look, a review or an answer: changing nothing is the right outcome. */
 export const isLookOnly = (asked: string): boolean => LOOK.test(asked) && !WORK.test(asked.slice(0, 300))
+
+const CHANGES = /(?<![0-9&=>-])>{1,2}(?!=)\s*(?!\/dev\/|NUL\b|&)[\w"'$~./\\]|\bsed\s+(?:-\w+\s+)*-i|\bperl\s+-\w*i|\btee\b|\b(?:rm|mv|cp|mkdir|touch|chmod|kill|patch|Set-Content|Out-File|Remove-Item|Move-Item|Copy-Item|New-Item)\s|\bgit\s+(?:-\S+\s+)*(?:commit|push|checkout|restore|reset|merge|rebase|apply|stash|rm|mv|add|tag)\b|\b(?:install|add|deploy|publish|build|migrate|start|up)\b|\b(?:writeFile|appendFile)|\.write(?:_text)?\(|\bcurl\b.*\s-(?:X|d)\b/
+
+/** A command that changes something. Running the tests during a review doesn't. */
+export const isChanging = (command: string): boolean => CHANGES.test(command.replace(/=>/g, ' '))
