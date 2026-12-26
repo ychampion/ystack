@@ -3,7 +3,8 @@
 const DELETES = /^(?:sudo\s+)?(?:git\s+(?:-C\s+\S+\s+)?rm|rm|rmdir|unlink|del|erase|rd|ri|rimraf|bunx\s+rimraf|npx\s+rimraf|Remove-Item)\b/i
 const NAMED = /[\w@./\\:~+-]*[\w-]\.(?:[cm]?[jt]sx?|py|rs|go|java|kt|rb|php|cs|swift|vue|svelte|sh|ps1|ya?ml|toml|jsonc?|css|html|md)\b/g
 
-export type Named = { dir: string; deletes: string[]; files: string[] }
+/** `staged`: what `git rm` takes out of the index too, so only HEAD still knows it. */
+export type Named = { dir: string; deletes: string[]; staged: string[]; files: string[] }
 
 const slash = (p: string): string => p.replace(/\\/g, '/')
 export const isAbs = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:/.test(p)
@@ -36,16 +37,30 @@ const words = (s: string): string[] => [...s.matchAll(/"([^"]*)"|'([^']*)'|([^\s
 export function named(command: string, cwd: string): Named {
   let dir = slash(cwd)
   const deletes: string[] = []
+  const staged: string[] = []
   for (const part of command.slice(0, 20_000).split(/&&|\|\||[;\n|]/)) {
     const s = part.trim()
     const cd = /^(?:cd|pushd|Set-Location)\s+("[^"]+"|'[^']+'|\S+)/i.exec(s)
     const to = cd?.[1]?.replace(/^["']|["']$/g, '')
-    if (isNetwork(to ?? dir)) return { dir, deletes: [], files: [] }
+    if (isNetwork(to ?? dir)) return { dir, deletes: [], staged: [], files: [] }
     if (to) dir = absolute(to, dir)
     if (!DELETES.test(s)) continue
     const args = words(s.replace(DELETES, '')).filter(w => !w.startsWith('-') && !isNetwork(w) && !/[$`<>]/.test(w) && !/^(2>|\/dev)/.test(w))
-    deletes.push(...args.map(a => (/[*?[]/.test(a) ? `${dir}/${slash(a)}` : absolute(a, dir))))
+    // The resolved path is what gets looked at, so that is what must be local.
+    const paths = args.map(a => absolute(a, dir)).filter(p => !isNetwork(p))
+    ;(/\bgit\b/i.test(DELETES.exec(s)![0]) ? staged : deletes).push(...paths)
   }
-  const files = [...new Set((command.slice(0, 20_000).match(NAMED) ?? []).filter(f => !/^https?:/.test(f) && !isNetwork(f)).map(f => absolute(f, dir)))]
-  return { dir, deletes, files: files.slice(0, 12) }
+  const files = [...new Set((command.slice(0, 20_000).match(NAMED) ?? []).filter(f => !/^https?:/.test(f) && !isNetwork(f)).map(f => absolute(f, dir)).filter(f => !isNetwork(f)))]
+  return { dir, deletes, staged, files: files.slice(0, 12) }
 }
+
+/** Whether a path is one of the arguments, lies in one, or matches one with wildcards. */
+export function covers(args: readonly string[], path: string): boolean {
+  return args.some(a => {
+    if (!/[*?[]/.test(a)) return path === a || path.startsWith(`${a}/`)
+    const re = a.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.')
+    return new RegExp(`^${re}(/|$)`).test(path)
+  })
+}
+/** The folder of a path before any wildcard. */
+export const fixedPart = (path: string): string => (/[*?[]/.test(path) ? path.replace(/[*?[].*$/, '').replace(/\/[^/]*$/, '') || '/' : path)

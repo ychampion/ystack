@@ -5,10 +5,12 @@ const NOW = Date.parse('2026-12-26T12:00:00Z')
 type Disk = Map<string, string>
 const looked: string[] = [] // paths read or looked at
 const gits: string[][] = []
+const gitsAtCall: number[] = [] // git calls made by the time the command itself ran
 
 function engine(on: On, disk: Disk = new Map(), outputs: Record<string, string> = {}): void {
   mock.clock(on, { now: NOW })
-  looked.length = gits.length = 0
+  looked.length = gits.length = gitsAtCall.length = 0
+  const index = [...disk.keys()] // git's index and HEAD keep a file that rm took
   on('session.start', () => ({}) as never)
   on('session.cwd' as never, (() => ({ value: '/r' })) as never)
   on('session.messages' as never, (() => ({ value: [] })) as never)
@@ -24,9 +26,11 @@ function engine(on: On, disk: Disk = new Map(), outputs: Record<string, string> 
   on('fs.read' as never, ((_: unknown, e: { path: string }) => ({ value: disk.get(e.path) })) as never)
   on('fs.exists' as never, ((_: unknown, e: { path: string }) => ({ value: disk.has(e.path) })) as never)
   on('process.run' as never, ((_: unknown, e: { argv: string[] }) => (gits.push(e.argv), {
-    value: { exitCode: 0, stdout: e.argv.includes('ls-files') ? [...disk.keys()].filter(k => e.argv.includes(k)).map(k => k.slice(3)).join('\n') : '/r\n', stderr: '' },
+    value: { exitCode: 0, stdout: e.argv.includes('ls-files') ? index.filter(k => e.argv.includes(k)).map(k => k.slice(3)).join('\n') : e.argv.includes('ls-tree') ? index.map(k => k.slice(3)).join('\n') : '/r\n', stderr: '' },
   })) as never)
   on('tool.call', (_, e) => {
+    gitsAtCall.push(gits.length)
+    if (e.tool === 'Bash' && e.command.includes('refused')) return { deny: 'no' } as never
     if (e.tool === 'Bash') for (const m of e.command.matchAll(/rm (\S+)/g)) disk.delete(`/r/${m[1]}`)
     const text = e.tool === 'Bash' ? (outputs[e.command] ?? '') : 'ok'
     return { ref: 1, result: {}, text } as never
@@ -101,4 +105,15 @@ test('a network path is never looked at before the call is allowed', { options: 
   expect(gits).toEqual([])
   await $.tool.call({ tool: 'Write', file_path: '/r/a.ts', content: 'x' } as never)
   expect(looked.map(p => p.replace(/^C:/, '').replace(/\\/g, '/'))).toEqual(['/r/a.ts'])
+})
+
+test('git is asked only after the command was allowed and ran', { options: { disclose: true } }, async ($, on) => {
+  engine(on, new Map([['/r/src/old.ts', 'x'], ['/r/src/b.ts', 'x']]))
+  await say($, 'fix the date bug')
+  await run($, 'rm src/old.ts # refused')
+  expect(gits).toEqual([])
+  await run($, 'git rm src/b.ts')
+  expect(gitsAtCall).toEqual([0, 0])
+  expect(gits.some(a => a.includes('ls-tree'))).toBe(true)
+  expect(await stop($, 'Fixed the date bug.')).toContain('src/b.ts')
 })

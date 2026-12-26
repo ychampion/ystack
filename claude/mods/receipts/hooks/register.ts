@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { type Change, type Work, discloseNote, undisclosed } from './disclose.ts'
 import { Seen, claims, numbersNote, unsourced } from './numbers.ts'
-import { absolute, isNetwork, named, safeGit } from './shell.ts'
+import { type Named, absolute, covers, fixedPart, isNetwork, named, safeGit } from './shell.ts'
 
 // Both checks read what already passed by: outputs for the numbers, edits and deletions for the list. Nothing runs
 // while Claude works except a before-and-after look at files a shell command names.
@@ -46,35 +46,47 @@ async function fileText($: EngineInterface, path: string): Promise<string | unde
   return typeof text === 'string' ? text : undefined
 }
 
-async function tracked($: EngineInterface, dir: string, paths: readonly string[]): Promise<string[]> {
-  if (paths.length === 0) return []
-  const r = await $.process.run(safeGit(dir, ['ls-files', '--full-name', '--', ...paths.slice(0, 50)]), { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
-  if (!r || r.exitCode !== 0 || r.stdout === '') return []
-  const top = await $.process.run(safeGit(dir, ['rev-parse', '--show-toplevel']), { cwd: dir, timeoutMs: 5000 }).catch(() => undefined)
-  return top?.exitCode === 0 ? r.stdout.split('\n').filter(Boolean).map(f => `${top.stdout.trim()}/${f}`) : []
+/** Which of these paths git knew, asked after the command ran: the index still lists what a plain `rm` took, HEAD what `git rm` did. */
+async function known($: EngineInterface, n: Named, named: readonly string[]): Promise<string[]> {
+  const top = await $.process.run(safeGit(n.dir, ['rev-parse', '--show-toplevel']), { cwd: n.dir, timeoutMs: 5000 }).catch(() => undefined)
+  if (top?.exitCode !== 0) return []
+  const root = top.stdout.trim()
+  const ask = async (args: string[], paths: readonly string[]): Promise<string[]> => {
+    if (paths.length === 0) return []
+    const r = await $.process.run(safeGit(root, [...args, '--', ...paths.slice(0, 50)]), { cwd: root, timeoutMs: 5000 }).catch(() => undefined)
+    return r?.exitCode === 0 ? r.stdout.split('\n').filter(Boolean).map(f => `${root}/${f}`) : []
+  }
+  const inHead = await ask(['ls-tree', '-r', '--name-only', '--full-tree', 'HEAD'], n.staged.map(p => fixedPart(p)).filter(p => p.startsWith(`${root}/`)).map(p => p.slice(root.length + 1)))
+  return [...(await ask(['ls-files', '--full-name'], [...n.deletes, ...named])), ...inHead.filter(f => covers(n.staged, f))]
 }
 
-/** Looks at the files a command names; the returned function, called after it ran, records what changed or went. */
+/** Reads the files a command names; the returned function, called once it ran, records what changed or went. */
 async function watch($: EngineInterface, command: string): Promise<() => Promise<void>> {
   const n = named(command, await $.session.cwd())
-  if (n.deletes.length === 0 && n.files.length === 0) return async () => {}
+  const args = [...n.deletes, ...n.staged]
+  if (args.length === 0 && n.files.length === 0) return async () => {}
   const texts = new Map<string, string>()
   for (const f of n.files) {
     const text = await fileText($, f)
     if (text !== undefined) texts.set(f, text)
   }
-  const going = new Set(await tracked($, n.dir, n.deletes.length > 0 ? n.deletes : [...texts.keys()]))
-  // Untracked files count when they were there before the session: nothing could bring those back.
-  for (const f of n.deletes) {
+  // Files there before the session count even when git never knew them: nothing could bring those back.
+  const old = new Set<string>()
+  for (const f of args) {
     const stat = await $.fs.stat(f).catch(() => undefined)
-    if (stat?.kind === 'file' && stat.mtimeMs < startedAt) going.add(f)
+    if (stat?.kind === 'file' && (stat.mtimeMs < startedAt || n.staged.includes(f))) old.add(f)
   }
   return async () => {
-    for (const f of [...going].slice(0, 300)) if (!made.has(f.toLowerCase()) && !(await $.fs.exists(f).catch(() => true))) work.deleted.push(f)
+    const isGone = async (f: string): Promise<boolean> => !made.has(f.toLowerCase()) && !(await $.fs.exists(f).catch(() => true))
+    const lost: string[] = []
     for (const [f, before] of texts) {
       const after = await fileText($, f)
-      if (after !== undefined && after !== before) work.changes.push({ path: f, before, after, isNew: made.has(f.toLowerCase()) })
+      if (after === undefined) {
+        if (await isGone(f)) lost.push(f)
+      } else if (after !== before) work.changes.push({ path: f, before, after, isNew: made.has(f.toLowerCase()) })
     }
+    if (args.length > 0 || lost.length > 0) for (const f of await known($, n, lost)) old.add(f)
+    for (const f of [...old].slice(0, 300)) if (await isGone(f)) work.deleted.push(f)
   }
 }
 

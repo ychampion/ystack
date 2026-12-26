@@ -41,8 +41,16 @@ test('a check removed, not one that moved', async () => {
 })
 
 test('what a command deletes and names', async () => {
-  expect(named('cd app && git rm -q src/old.ts && rm -rf "src/legacy"', '/r')).toEqual({ dir: '/r/app', deletes: ['/r/app/src/old.ts', '/r/app/src/legacy'], files: ['/r/app/src/old.ts'] })
+  expect(named('cd app && git rm -q src/old.ts && rm -rf "src/legacy"', '/r')).toEqual({ dir: '/r/app', deletes: ['/r/app/src/legacy'], staged: ['/r/app/src/old.ts'], files: ['/r/app/src/old.ts'] })
   expect(named("sed -i 's/a/b/' src/x.ts", 'C:\\r').files).toEqual(['C:/r/src/x.ts'])
   expect(named('rm $FILE; echo done', '/r').deletes).toEqual([])
   expect(named('rm /c/work/a.ts', 'C:/work').deletes).toEqual(['C:/work/a.ts'])
+})
+
+test('no resolved path is a network one', async () => {
+  for (const c of ['cd / && rm /host/share/*', 'cd / && rm host/share/*', 'cd / && git rm /host/share/a.ts', 'rm //host/share/*']) {
+    const n = named(c, '/r')
+    expect([c, [...n.deletes, ...n.staged, ...n.files].filter(p => p.startsWith('//'))]).toEqual([c, []])
+  }
+  expect(named('cd /r/app && rm src/*.ts', '/').deletes).toEqual(['/r/app/src/*.ts'])
 })
