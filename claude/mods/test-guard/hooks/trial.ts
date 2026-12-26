@@ -26,20 +26,41 @@ export function runner(pkg: string | undefined, tests: readonly string[], python
   return ['bun', 'test', '--bail', ...tests.map(t => `./${t}`)]
 }
 
+/** A path with every link followed, or undefined when it leads nowhere. */
+async function real($: EngineInterface, path: string): Promise<string | undefined> {
+  const p = (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath
+  return p === undefined ? undefined : slash(p)
+}
+const isIn = (path: string, dir: string): boolean => slash(path).toLowerCase().startsWith(`${slash(dir).replace(/\/+$/, '').toLowerCase()}/`)
+
+/** One line of JavaScript with its paths as arguments, so no shell ever reads them. */
+async function js($: EngineInterface, code: string, args: readonly string[]): Promise<boolean> {
+  for (const bin of ['node', 'bun']) {
+    const r = await $.process.run([bin, '-e', code, '--', ...args], { timeoutMs: 30_000 }).catch(() => undefined)
+    if (r?.exitCode === 0) return true
+  }
+  return false
+}
+const LINK = "const [from, to] = process.argv.slice(-2); require('fs').symlinkSync(from, to, 'junction')"
+const REMOVE = "require('fs').rmSync(process.argv.at(-1), { recursive: true, force: true })"
+
 async function git($: EngineInterface, cwd: string, args: readonly string[]): Promise<string | undefined> {
   const none = /^[A-Za-z]:/.test(cwd) ? 'NUL' : '/dev/null'
-  const r = await $.process.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=', '-c', `core.hooksPath=${none}`, '-c', 'core.quotepath=off', ...args], { cwd, timeoutMs: 20_000 }).catch(() => undefined)
+  const r = await $.process.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=', '-c', `core.hooksPath=${none}`, '-c', 'core.quotepath=off', '-c', 'core.symlinks=false', ...args], { cwd, timeoutMs: 20_000 }).catch(() => undefined)
   return r?.exitCode === 0 ? r.stdout : undefined
 }
 
 /** The survivors as a note, or undefined: nothing to try, no way to run it, or every change was caught. */
 export async function trial($: EngineInterface, touched: Touched, temp: string): Promise<string | undefined> {
-  const first = [...touched.keys()][0]
-  if (first === undefined) return undefined
-  const top = await git($, first.replace(/\/[^/]*$/, ''), ['rev-parse', '--show-toplevel'])
-  if (top === undefined) return undefined
-  const root = slash(top.trim())
-  const inside = [...touched].filter(([f]) => f.toLowerCase().startsWith(`${root.toLowerCase()}/`)).map(([f, before]) => ({ rel: f.slice(root.length + 1), before }))
+  // Only the repository the session was opened in: running another one's tests is not this mod's call.
+  const top = await git($, await $.session.root(), ['rev-parse', '--show-toplevel'])
+  const root = top === undefined ? undefined : await real($, top.trim())
+  if (root === undefined) return undefined
+  const inside: { rel: string; before: string | undefined }[] = []
+  for (const [f, before] of touched) {
+    const path = await real($, f)
+    if (path !== undefined && isIn(path, root)) inside.push({ rel: path.slice(root.length + 1), before })
+  }
   const tests: string[] = []
   const sources: { rel: string; text: string; lines: Set<number> }[] = []
   for (const { rel, before } of inside) {
@@ -50,8 +71,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     if (!TEST_FILE.test(rel)) sources.push({ rel, text, lines })
     else if ([...lines].some(n => /\b(?:it|test)(?:\.\w+)*\s*\(|^\s*(?:async\s+)?def\s+test_/.test(text.split('\n')[n - 1] ?? ''))) tests.push(rel)
   }
-  const all = spread(sources.flatMap(s => mutants(s.text, s.lines).map(m => ({ ...m, file: s.rel, text: s.text }))), MAX_MUTANTS)
-  if (tests.length === 0 || all.length === 0) return undefined
+  if (tests.length === 0 || sources.length === 0) return undefined
 
   // The package the first new test belongs to: its folder holds the dependencies and is where the runner starts.
   const listed = await git($, root, ['ls-files', '-co', '--exclude-standard'])
@@ -60,6 +80,10 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
   let home = tests[0]!.includes('/') ? tests[0]!.replace(/\/[^/]*$/, '') : ''
   const isPython = tests[0]!.endsWith('.py')
   while (home !== '' && !files.includes(`${home}/${isPython ? 'pyproject.toml' : 'package.json'}`)) home = home.includes('/') ? home.replace(/\/[^/]*$/, '') : ''
+  // Another workspace package is imported through node_modules, which leads to the real one: a change to its copy would never be seen.
+  const near = sources.filter(s => home === '' || s.rel.startsWith(`${home}/`))
+  const all = spread(near.flatMap(s => mutants(s.text, s.lines).map(m => ({ ...m, file: s.rel, text: s.text }))), MAX_MUTANTS)
+  if (all.length === 0) return undefined
   const at = (dir: string): string => (home === '' ? dir : `${dir}/${home}`)
   const mine = tests.filter(t => home === '' || t.startsWith(`${home}/`)).map(t => (home === '' ? t : t.slice(home.length + 1)))
   const pkg = await $.fs.read(`${at(root)}/package.json`).catch(() => undefined)
@@ -77,11 +101,19 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     const differing = new Set([...(await git($, root, ['ls-files', '-mo', '--exclude-standard']) ?? '').split('\n').filter(Boolean), ...inside.map(i => i.rel)])
     if (differing.size > 500) return undefined
     for (const f of differing) await $.fs.copy(`${root}/${f}`, `${copy}/${f}`).catch(() => undefined)
+    // A change must land in the copy and nowhere else, whatever links the project holds.
+    const realCopy = await real($, copy)
+    if (realCopy === undefined || isIn(realCopy, root)) return undefined
+    const safe: typeof all = []
+    for (const m of all) {
+      const target = await real($, `${copy}/${m.file}`)
+      if (target !== undefined && isIn(target, realCopy)) safe.push(m)
+    }
+    if (safe.length === 0) return undefined
     for (const dir of new Set(['', home])) {
       const [from, to] = dir === '' ? [`${root}/node_modules`, `${copy}/node_modules`] : [`${root}/${dir}/node_modules`, `${copy}/${dir}/node_modules`]
       if (!(await $.fs.exists(from).catch(() => false))) continue
-      const link = windows ? ['cmd', '/d', '/c', 'mklink', '/J', to.replace(/\//g, '\\'), from.replace(/\//g, '\\')] : ['ln', '-s', from, to]
-      if ((await $.process.run(link, { timeoutMs: 5000 })).exitCode === 0) links.push(to)
+      if (await js($, LINK, [from, to])) links.push(to)
     }
     const started = await $.clock.now()
     const run = async (ms: number): Promise<boolean | undefined> => {
@@ -92,7 +124,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     const once = (await $.clock.now()) - started
     const alive: Survivor[] = []
     let ran = 0
-    for (const m of all) {
+    for (const m of safe) {
       const left = BUDGET_MS - ((await $.clock.now()) - started)
       if (left < once * 1.5) break
       await $.fs.write(`${copy}/${m.file}`, apply(m.text, m))
@@ -103,14 +135,13 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     }
     return alive.length > 0 ? survivorsNote(alive, ran, mine) : undefined
   } finally {
-    await clear($, copy, links, windows)
+    await clear($, copy, links)
   }
 }
 
 /** Takes the links out first, so nothing behind them can be deleted; if one won't go, the copy stays. */
-async function clear($: EngineInterface, copy: string, links: readonly string[], windows: boolean): Promise<void> {
+async function clear($: EngineInterface, copy: string, links: readonly string[]): Promise<void> {
   for (const l of links) if (!(await $.fs.remove(l).then(() => true, () => false))) return
   if (!/\/test-guard-\d+$/.test(copy)) return
-  const argv = windows ? ['cmd', '/d', '/c', 'rmdir', '/s', '/q', copy.replace(/\//g, '\\')] : ['rm', '-rf', '--', copy]
-  await $.process.run(argv, { timeoutMs: 30_000 }).catch(() => undefined)
+  await js($, REMOVE, [copy])
 }
