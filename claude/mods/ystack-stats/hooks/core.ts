@@ -1,10 +1,12 @@
 // The maths of ystack-stats, free of any engine call so a test (or a plain script) can drive it.
 //
 // One Entry per log file: fed line by line, it keeps what the report needs and nothing of the text. Costs are in
-// input-token equivalents: a fresh input token 1, cache read 0.1, cache write 1.25 (5-minute cache) or 2 (1-hour
+// input-token equivalents: a fresh input token 1, cache read 0.1 (0.05 or 0.025 on newer models, see prices.ts), cache write 1.25 (5-minute cache) or 2 (1-hour
 // cache), output 5.
 
 import type { BeforeAfter, InstallSource, Report, Spread } from '../types'
+import { type Bill, feedBlocks, feedCall, feedRow, newBill, startCounting } from './bill.ts'
+import { readRate } from './prices.ts'
 
 export type { BeforeAfter, InstallSource, Report, Spread }
 
@@ -27,8 +29,11 @@ export const RULES: Params = { handoffAt: 250_000, afterHandoff: 35_000, checkpo
 
 export type Replay = { sim: number | null; prev: number | null; total: number; events: number }
 
+/** Raised when an entry gains a field, so older cached ones are read again. */
+export const ENTRY = 3
+
 export type Entry = {
-  v: 2
+  v: typeof ENTRY
   kind: 'main' | 'sub'
   /** The main session this file belongs to (a subagent's parent). */
   session: string
@@ -59,11 +64,12 @@ export type Entry = {
   prevCtx: number
   pairs: [number, number][]
   replay: Replay
+  bill: Bill
 }
 
 export function newEntry(meta: { kind: 'main' | 'sub'; session: string; agentType?: string; size: number; mtime: number }, cut: number): Entry {
   return {
-    v: 2,
+    v: ENTRY,
     ...meta,
     folder: '',
     cut,
@@ -80,6 +86,7 @@ export function newEntry(meta: { kind: 'main' | 'sub'; session: string; agentTyp
     prevCtx: 0,
     pairs: [],
     replay: { sim: null, prev: null, total: 0, events: 0 },
+    bill: newBill(),
   }
 }
 
@@ -95,14 +102,15 @@ type Usage = {
   output_tokens?: number
   cache_creation?: { ephemeral_1h_input_tokens?: number }
 }
-type Line = { message?: { id?: string; model?: string; usage?: Usage }; timestamp?: string; isSidechain?: boolean; cwd?: string }
+type Line = { message?: { id?: string; model?: string; usage?: Usage; content?: unknown }; timestamp?: string; isSidechain?: boolean; cwd?: string; effort?: unknown; isVirtual?: boolean }
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
 const lastPart = (p: string) => p.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '')
 
 /** Feeds one log line. `seen` holds the message ids already counted in this file (a call is logged once per content block). */
 export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = RULES): void {
-  if (!line.includes('"usage"')) return
+  const isAgent = e.kind === 'sub'
+  if (!line.includes('"usage"')) return feedRow(e.bill, line, isAgent)
   let r: Line
   try {
     r = JSON.parse(line) as Line
@@ -111,12 +119,14 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
   }
   const m = r?.message
   const u = m?.usage
-  if (!u || typeof r.timestamp !== 'string' || (e.kind === 'main' && r.isSidechain)) return
+  if (!u) return feedRow(e.bill, line, isAgent) // the word stood in a prompt or a tool's output
+  if (typeof r.timestamp !== 'string' || (!isAgent && r.isSidechain)) return
+  if (r.isVirtual) return feedBlocks(e.bill, m.content) // a tool call made from a script: part of the task, no API call
   // Claude Code writes rows of its own (an interrupt, an API error) with model <synthetic> and all-zero usage. No
   // call was made: counted, their zero context would make the next real call look like it grew by its whole context.
   if (m.model === '<synthetic>' || num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens) === 0) return
   if (typeof m?.id === 'string') {
-    if (seen.has(m.id)) return
+    if (seen.has(m.id)) return feedBlocks(e.bill, m.content) // the same reply's next block
     seen.add(m.id)
   }
   const t = Date.parse(r.timestamp)
@@ -130,12 +140,17 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
   const w1h = Math.min(write, num(u.cache_creation?.ephemeral_1h_input_tokens))
   const writeCost = 1.25 * (write - w1h) + 2 * w1h
   const mu = write > 0 ? writeCost / write : 1.25
-  const cost = fresh + writeCost + 0.1 * read + 5 * out
+  const rate = readRate(m.model)
+  const cost = fresh + writeCost + rate * read + 5 * out
   const ctx = fresh + write + read
 
   const h = String(Math.floor(t / HOUR))
   e.hours[h] = (e.hours[h] ?? 0) + cost
   e.firstAll = e.firstAll === 0 ? t : Math.min(e.firstAll, t)
+  if (e.n === 0 && e.dropped > 0 && t >= e.cut) startCounting(e.bill)
+  const call = { t, model: m.model ?? '', effort: typeof r.effort === 'string' ? r.effort : '', ctx, read, write, isHour: w1h > 0 || (write === 0 && (e.bill.last?.isHour ?? false)), out, cost, mu, rate }
+  feedCall(e.bill, call, isAgent)
+  feedBlocks(e.bill, m.content)
   if (t < e.cut) {
     e.dropped++
     return
@@ -148,7 +163,7 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
   if (e.n === 1) e.firstCtx = ctx
   if (e.kind === 'main' && e.prevCtx > 200_000 && ctx < 0.6 * e.prevCtx && e.pairs.length < 500) e.pairs.push([e.prevCtx, ctx])
   e.prevCtx = ctx
-  step(e.replay, { ctx, fresh, write, out, mu }, e.kind === 'main' ? p.handoffAt : p.subAt, e.kind === 'main' ? p.afterHandoff : p.subAfter, e.kind === 'main', p)
+  step(e.replay, { ctx, fresh, write, out, mu, rate }, e.kind === 'main' ? p.handoffAt : p.subAt, e.kind === 'main' ? p.afterHandoff : p.subAfter, e.kind === 'main', p)
 }
 
 /**
@@ -158,19 +173,19 @@ export function feedLine(e: Entry, line: string, seen: Set<string>, p: Params = 
  * context. A warm call writes its new tokens and reads the rest. Where the simulated context equals the real one, a call
  * is priced exactly as logged.
  */
-export function step(s: Replay, c: { ctx: number; fresh: number; write: number; out: number; mu: number }, at: number, after: number, handoff: boolean, p: Params = RULES): void {
+export function step(s: Replay, c: { ctx: number; fresh: number; write: number; out: number; mu: number; rate: number }, at: number, after: number, handoff: boolean, p: Params = RULES): void {
   s.sim = s.sim === null ? c.ctx : Math.min(c.ctx, s.sim + Math.max(0, c.ctx - (s.prev ?? c.ctx)))
   s.prev = c.ctx
   if (s.sim >= at) {
     s.events++
-    if (handoff) s.total += 0.1 * s.sim + 5 * p.checkpointOut + 2 * after
+    if (handoff) s.total += c.rate * s.sim + 5 * p.checkpointOut + 2 * after
     s.sim = after
   }
   const isCold = c.write > 0.5 * c.ctx && c.ctx > 20_000
   const cached = Math.max(0, s.sim - c.fresh)
   const read = Math.max(0, c.ctx - c.fresh - c.write)
   const written = isCold ? cached - Math.min(read, cached) : Math.min(c.write, cached)
-  s.total += c.fresh + c.mu * written + 0.1 * (cached - written) + 5 * c.out
+  s.total += c.fresh + c.mu * written + c.rate * (cached - written) + 5 * c.out
 }
 
 /** UTF-8 byte length of a string, to keep a file offset in bytes. */
@@ -374,7 +389,7 @@ export const ASSUMES = [
 ]
 export const NOT_MODELLED =
   'Not modelled: work a session redoes after a handoff, any change in what the model writes, the cost of a compaction summary call, and calls ystack would have avoided altogether.'
-export const UNITS = 'Units: input-token equivalents (fresh input 1, cache read 0.1, cache write 1.25 or 2, output 5). Read from your own logs; nothing leaves your machine.'
+export const UNITS = 'Units: input-token equivalents (fresh input 1, cache read 0.1 or less on newer models, cache write 1.25 or 2, output 5). Read from your own logs; nothing leaves your machine.'
 
 const SPLIT_WORD: Record<InstallSource, string> = { installed: 'ystack was installed', setup: 'ystack-setup was applied', 'first-load': 'ystack was first loaded' }
 

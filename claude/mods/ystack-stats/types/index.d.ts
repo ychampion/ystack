@@ -37,8 +37,13 @@ export type Progress = {
   note: string
 }
 
+/** One line of a view; a heading starts a section. */
+export type ViewLine = { heading?: string; text: string; dim?: boolean }
+export type ViewName = 'cache' | 'mods' | 'models'
+export type Views = { at: number; days: number; lines: Record<ViewName, ViewLine[]> }
+
 declare module 'claude-code' {
   interface PluginState {
-    'ystack-stats': { progress: Shaped<Progress>; report: Shaped<Report | null> }
+    'ystack-stats': { progress: Shaped<Progress>; report: Shaped<Report | null>; views: Shaped<Views | null>; shown: Shaped<ViewName | 'savings'> }
   }
 }

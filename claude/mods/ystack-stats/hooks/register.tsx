@@ -1,8 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { InstallSource, Progress, Report } from '../types'
-import { DAY, type Entry, HOUR, LineFeeder, buildReport, fitsWindow, newEntry, reportLines, shareText } from './core.ts'
+import type { InstallSource, Progress, Report, ViewLine, ViewName, Views } from '../types'
+import { bareSettings, bareText } from './bare.ts'
+import { DAY, ENTRY, type Entry, HOUR, LineFeeder, buildReport, fitsWindow, newEntry, reportLines, shareText } from './core.ts'
+import { cacheLines, modLines, modelLines } from './views.ts'
 
 // /ystack-stats: re-prices the user's own logged API calls under ystack's rules, and compares real usage before and
 // after ystack was installed. Everything is read from ~/.claude/projects on this machine; no log text goes anywhere.
@@ -13,12 +15,18 @@ const progress = atom({ plugin: 'ystack-stats', key: 'progress' } as const, { ph
 })
 const report = atom({ plugin: 'ystack-stats', key: 'report' } as const, null as Report | null, { shape: 'report-1' })
 
+const views = atom({ plugin: 'ystack-stats', key: 'views' } as const, null as Views | null, { shape: 'views-1' })
+const shown = atom({ plugin: 'ystack-stats', key: 'shown' } as const, 'savings' as ViewName | 'savings', { shape: 'shown-1' })
+const isView = (s: string): s is ViewName => s === 'cache' || s === 'mods' || s === 'models'
+/** The two models to compare, when the command named them. */
+let compared: string[] = []
+
 let DAYS = 14
 /** `$.fs.read` takes files up to 4 MiB; larger ones stream through a child process. */
 const READ_LIMIT = 4 * 1024 * 1024 - 64 * 1024
 /** Keep the file cache well under the store's 4 MiB. */
 const CACHE_LIMIT = 3_000_000
-const CACHE_KEY = 'files-1'
+const CACHE_KEY = 'files-1' // its entries carry their own version, see ENTRY
 let running = false
 
 type FileRef = { path: string; kind: 'main' | 'sub'; session: string; size: number; mtime: number }
@@ -101,7 +109,7 @@ async function readFile($: EngineInterface, f: FileRef, old: Entry | undefined, 
   }
   if (!rd) return undefined
   // Logs only grow: carry on from the last whole line if the byte before it is still a newline.
-  if (old?.v === 2 && old.tail && old.offset > 0 && f.size > old.offset && fitsWindow(old, cut)) {
+  if (old?.v === ENTRY && old.tail && old.offset > 0 && f.size > old.offset && fitsWindow(old, cut)) {
     const e: Entry = { ...structuredClone(old), size: f.size, mtime: f.mtime }
     const seen = new Set(old.tail)
     const feeder = new LineFeeder(e, seen)
@@ -200,7 +208,7 @@ export async function count($: EngineInterface): Promise<Report | undefined> {
     await setProgress($, { total: files.length, note: '' })
     for (const [i, f] of files.entries()) {
       const prev = old[f.path]
-      if (prev?.v === 2 && prev.size === f.size && prev.mtime === f.mtime && fitsWindow(prev, cut)) {
+      if (prev?.v === ENTRY && prev.size === f.size && prev.mtime === f.mtime && fitsWindow(prev, cut)) {
         cache[f.path] = prev
       } else {
         if (f.size > 20 * 1024 * 1024) await setProgress($, { done: i, note: `reading a ${Math.round(f.size / 1048576)} MB log` })
@@ -222,7 +230,11 @@ export async function count($: EngineInterface): Promise<Report | undefined> {
     await saveCache($, cache)
     const r = buildReport(Object.values(cache), { days: DAYS, now, ...(install ? { install } : {}) })
     await update($, report, () => r)
-    await $.store.set('report-2', r) // -2: counted with <synthetic> rows skipped.catch(() => undefined)
+    const counted = Object.values(cache)
+    const v: Views = { at: now, days: DAYS, lines: { cache: cacheLines(counted, DAYS), mods: modLines(counted, DAYS), models: modelLines(counted, DAYS, compared) } }
+    await update($, views, () => v)
+    await $.store.set('report-2', r).catch(() => undefined) // -2: counted with <synthetic> rows skipped
+    await $.store.set('views-1', v).catch(() => undefined)
     await setProgress($, { phase: 'done', done: files.length, read: readCount, skipped, note: '' })
     return r
   } catch (err) {
@@ -231,6 +243,23 @@ export async function count($: EngineInterface): Promise<Report | undefined> {
   } finally {
     running = false
   }
+}
+
+const asText = (lines: readonly ViewLine[]) => lines.map(l => (l.heading ? `\n${l.heading}${l.text ? `\n${l.text}` : ''}` : l.text)).join('\n').trim()
+
+/** Writes the settings file a day without ystack starts from. The user's own settings are read, never written. */
+async function writeBare($: EngineInterface): Promise<string> {
+  const cfg = await configDir($)
+  let user: Parameters<typeof bareSettings>[0] = {}
+  try {
+    user = JSON.parse(await $.fs.read(`${cfg}/settings.json`)) as typeof user
+  } catch {
+    // no settings: nothing is switched on there
+  }
+  const { off, text } = bareSettings(user)
+  const path = `${cfg}/ystack-bare.json`
+  if (off.length > 0) await $.fs.write(path, text)
+  return bareText(path, off.length)
 }
 
 function startCount($: EngineInterface) {
@@ -242,17 +271,31 @@ export const register: Register = (on, options) => {
   if (Number.isFinite(d) && d >= 1) DAYS = Math.min(90, Math.floor(d))
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'ystack-stats', description: "What ystack saves you, from your own logs (add 'share' for a paste-ready summary)" })
+    await $.command.register({ name: 'ystack-stats', description: "What ystack saves you, from your own logs (add 'share' for a paste-ready summary, or cache, mods, models, bare)", argumentHint: '[share | cache | mods | models [a b] | bare]' })
     if ((await $.store.get('firstLoad')) === undefined) await $.store.set('firstLoad', await $.clock.now())
     const last = await $.store.get('report-2')
     if (last && typeof last === 'object' && (await read($, report)) === null) await update($, report, () => last as Report)
+    const held = await $.store.get('views-1')
+    if (held && typeof held === 'object' && (await read($, views)) === null) await update($, views, () => held as Views)
     return next(e)
   })
 
   on('command.run', { command: 'ystack-stats' }, async ($, e) => {
     const r = await read($, report)
-    if (e.args.trim().toLowerCase() === 'share') {
-      const now = await $.clock.now()
+    const [verb = '', ...rest] = e.args.trim().toLowerCase().split(/\s+/)
+    const now = await $.clock.now()
+    if (verb === 'bare') return { text: await writeBare($) }
+    if (isView(verb)) {
+      await update($, shown, () => verb)
+      const v = await read($, views)
+      const isFresh = v !== null && v.days === DAYS && now - v.at < HOUR && rest.length === 0
+      if (verb === 'models') compared = rest
+      if (!isFresh) startCount($)
+      await $.ui.open({ id: PANE, title: 'ystack stats' })
+      return { text: isFresh ? asText(v.lines[verb]) : `Counting your logs. The pane shows the ${verb} view when it is done; run the same command again for the text.` }
+    }
+    await update($, shown, () => 'savings')
+    if (verb === 'share') {
       if (r && r.days === DAYS && now - r.at < HOUR) return { text: shareText(r) }
       startCount($)
       await $.ui.open({ id: PANE, title: 'ystack stats' })
@@ -267,6 +310,9 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const p = await read($, progress)
     const r = await read($, report)
+    const which = await read($, shown)
+    const v = await read($, views)
+    const lines = which === 'savings' ? (r ? reportLines(r) : undefined) : v?.lines[which]
     const status =
       p.phase === 'counting'
         ? `Counting your logs: ${p.done} of ${p.total || '?'} files${p.note ? `, ${p.note}` : ''}. Files already counted are not read again.`
@@ -278,9 +324,9 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {status !== '' && <Text dimColor={p.phase !== 'error'}>{status}</Text>}
-        {!r && p.phase !== 'counting' && <Text>No count yet. Press the button or run /ystack-stats.</Text>}
-        {r &&
-          reportLines(r).map(l =>
+        {!lines && p.phase !== 'counting' && <Text>No count yet. Press the button or run /ystack-stats.</Text>}
+        {lines &&
+          lines.map(l =>
             l.heading ? (
               <Box flexDirection="column">
                 <Text bold>{l.heading}</Text>

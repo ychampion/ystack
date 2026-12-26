@@ -1,7 +1,7 @@
 {
   "name": "ystack-stats",
-  "version": "0.1.2",
-  "description": "/ystack-stats shows what ystack saves you, from your own logs: your last days of API calls re-priced under ystack's rules, and real usage per active hour before and after you installed it. '/ystack-stats share' prints a paste-ready summary with numbers only.",
+  "version": "0.2.0",
+  "description": "/ystack-stats shows what ystack saves you, from your own logs: your last days of API calls re-priced under ystack's rules, and real usage per active hour before and after you installed it. '/ystack-stats share' prints a paste-ready summary with numbers only. '/ystack-stats cache' says why the prompt cache missed and what baggage costs, 'mods' what each mod's text costs, 'models' compares two models task by task, 'bare' sets up a day without ystack.",
   "author": {
     "name": "ychampion"
   },
