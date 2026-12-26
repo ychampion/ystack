@@ -1,0 +1,16 @@
+{
+  "name": "undo",
+  "version": "0.1.0",
+  "description": "/rewind can't bring back what a shell command deleted or overwrote. This keeps a private snapshot of the project's files, untracked ones included, before Claude starts changing things and before a destructive command. /undo lists them, /undo <n> shows what changed since, /undo <n> apply puts the files back.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "snapshots": {
+      "type": "boolean",
+      "title": "Snapshot files before Claude changes them",
+      "description": "Before the first change of each turn, and before commands like rm, mv or git reset --hard, save the project's files (untracked ones too) in a private store inside .git for 7 days. Costs no tokens, usually well under a second per turn, and some disk space.",
+      "default": false
+    }
+  }
+}
