@@ -24,7 +24,7 @@ function engine(on: On, isEnvRefused = false): Seen {
 }
 
 const start = ($: Engine) => $.session.start({ source: 'startup', cwd: '/work' } as never)
-const bash = ($: Engine, command: string) => $.tool.call({ tool: 'Bash', command }) as Promise<{ deny?: string }>
+const bash = ($: Engine, command: string) => ($.tool.call as unknown as (i: unknown) => Promise<{ deny?: string }>)({ tool: 'Bash', command })
 const ask = ($: Engine, text: string) => $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false } as Parameters<typeof $.prompt.submit>[0])
 const ALL = { gitName: 'octocat', gitEmail: 'o@example.com', useBun: true, noAttribution: true }
 
