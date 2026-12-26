@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { agentServers, localForm, openServer, parseListeners, parseLsof } from '../hooks/servers.ts'
+import { agentServers, localForm, openServer, parseListeners, parseLsof, programOf } from '../hooks/servers.ts'
 import { isAutoMerge, strays } from '../hooks/stray.ts'
 
 const ON = { options: { devServer: true } }
@@ -33,18 +33,29 @@ test('servers opened to the network are recognised, and the local form is offere
     ['python manage.py runserver 0.0.0.0:8000', 'runserver', 'python manage.py runserver 127.0.0.1:8000'],
     ['python3 -m http.server 8080 --bind 0.0.0.0', 'http.server', 'python3 -m http.server 8080 --bind 127.0.0.1'],
     ['php -S 0.0.0.0:8080', 'php', 'php -S 127.0.0.1:8080'],
+    // open unless told otherwise
+    ['python3 -m http.server 8080', 'http.server', 'python3 -m http.server --bind 127.0.0.1 8080'],
+    ['npx http-server@14 dist -p 80', 'http-server', 'npx http-server@14 -a 127.0.0.1 dist -p 80'],
+    ['live-server', 'live-server', 'live-server --host=127.0.0.1'],
+    ['cd web && npx next dev --port 3001 &', 'next', 'cd web && npx next dev -H 127.0.0.1 --port 3001 &'],
+    ['npx parcel index.html', 'parcel', 'npx parcel --host 127.0.0.1 index.html'],
+    ['npx serve dist -l 4000', 'serve', 'npx serve dist -l tcp://127.0.0.1:4000'],
+    ['npx serve dist', 'serve', 'npx serve -l tcp://127.0.0.1:3000 dist'],
     ['node node_modules/vite/bin/vite.js --host true', 'vite', 'node node_modules/vite/bin/vite.js --host 127.0.0.1'],
   ]
   for (const [command, name, local] of cases) {
     expect([command, openServer(command, 'bash')]).toEqual([command, name])
-    expect(localForm(command)).toBe(local)
+    expect(localForm(command, name)).toBe(local)
     expect([local, openServer(local, 'bash')]).toEqual([local, undefined])
   }
 })
 
 test('local servers, containers, clients and text about hosts are left alone', () => {
-  for (const c of ['npm run dev', 'vite --host 127.0.0.1', 'vite --host localhost', 'vite build', 'docker run -e HOST=0.0.0.0 -p 3000:3000 app', 'curl http://0.0.0.0:3000', 'grep -rn "--host 0.0.0.0" .', 'ssh box "vite --host 0.0.0.0"', 'psql --host db', 'npm install --host', 'git commit -m "vite --host 0.0.0.0"', 'echo "npm run dev -- --host"', 'python -m pytest -H 0.0.0.0'])
+  for (const c of ['npm run dev', 'next build', 'next --help', 'npx next dev -H localhost', 'python -m http.server --bind ::1', 'npx serve -l tcp://localhost:3000', 'npx parcel build index.html', 'astro dev', 'uvicorn a:b', 'vite --host 127.0.0.1', 'vite --host localhost', 'vite build', 'docker run -e HOST=0.0.0.0 -p 3000:3000 app', 'curl http://0.0.0.0:3000', 'grep -rn "--host 0.0.0.0" .', 'ssh box "vite --host 0.0.0.0"', 'psql --host db', 'npm install --host', 'git commit -m "vite --host 0.0.0.0"', 'echo "npm run dev -- --host"', 'python -m pytest -H 0.0.0.0'])
     expect([c, openServer(c, 'bash')]).toEqual([c, undefined])
+  expect(openServer("cat > notes.md <<'EOF'\nserve people\nnext, vite --host\nEOF\necho ok", 'bash')).toBe(undefined)
+  expect(openServer("cat > x <<'EOF' && npx http-server\nhello\nEOF", 'bash')).toBe('http-server')
+  expect(openServer("Set-Content a.txt @'\nserve\n'@", 'powershell')).toBe(undefined)
 })
 
 test('refused once with the local form; the second try runs', ON, async ($, on) => {
@@ -79,7 +90,18 @@ test('the list holds only what an agent started and others can reach', () => {
   ]
   const l = parseListeners('0.0.0.0|5173|12\r\n::|5173|12\r\n127.0.0.1|3000|12\r\n0.0.0.0|8080|20\r\n0.0.0.0|9999|10\r\n')
   expect(agentServers(l, procs).map(s => s.port)).toEqual([5173])
+  // A socket on this machine only must not hide an open one of the same process and port.
+  expect(agentServers(parseListeners('0.0.0.0|6000|12\n127.0.0.1|6000|12'), procs).map(s => s.address)).toEqual(['0.0.0.0'])
+  expect(agentServers(parseListeners('127.0.0.1|6000|12\n0.0.0.0|6000|12\n::|6000|12'), procs).length).toBe(1)
   expect(parseLsof('p12\nf20\nn*:5173\nn[::1]:3000\np20\nn0.0.0.0:80')).toBe('*|5173|12\n[::1]|3000|12\n0.0.0.0|80|20')
+})
+
+test('the list never prints an argument that could be a secret', () => {
+  expect(programOf('"C:\\Program Files\\nodejs\\node.exe" "C:\\a b\\server.js" --token abc123')).toBe('node.exe server.js')
+  expect(programOf('/usr/bin/node --token abc123 server.js')).toBe('node')
+  expect(programOf('python3 -m http.server 80')).toBe('python3 http.server')
+  expect(programOf('API_KEY=abc123 node x.js')).toBe('a program')
+  expect(programOf('ngrok abc123')).toBe('ngrok')
 })
 
 // leftovers

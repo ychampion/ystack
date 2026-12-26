@@ -78,9 +78,18 @@ test('a dry run changes nothing; its plan blanks exactly those bytes and keeps t
   expect(after.toString()).not.toContain(mix(64, 2))
   const row = JSON.parse(after.toString().split('\n')[0] as string)
   expect([row.a, row.b]).toEqual(['before', 'né'])
-  expect(row.key).toStartWith(`export T=[redacted ${fingerprint(GH)}]*`)
+  expect(row.key).toStartWith('export T=[redacted]*')
   expect(Math.abs(fs.statSync(at).mtimeMs - mtimeMs)).toBeLessThan(1000)
+  expect(after.toString()).not.toContain(fingerprint(GH))
   expect(run()).toContain('No secrets found')
+})
+
+test('the id is another one in every run, so a guess can not be tested against it', () => {
+  put('.claude/projects/p/a.jsonl', GH)
+  const once = () => /GitHub token +([0-9a-f]{8})/.exec(Bun.spawnSync([process.execPath, join(import.meta.dir, '../ops/residue/residue.mjs'), '--home', home]).stdout.toString())?.[1]
+  const [a, b] = [once(), once()]
+  expect(a).toBeDefined()
+  expect(a).not.toBe(b)
 })
 
 test('files of a running session, new files, the shared history and databases are never touched', () => {
@@ -112,8 +121,8 @@ test('a plan is refused once a file in it has changed', () => {
 
 test('--only blanks one secret and leaves the rest', () => {
   const at = put('.claude/projects/p/a.jsonl', `${GH} ${AWS}`)
-  const plan = /--redact ([0-9a-f]{10})/.exec(run('--redact', '--only', fingerprint(AWS)))?.[1] ?? ''
-  run('--redact', plan, '--only', fingerprint(AWS))
+  const plan = /--redact ([0-9a-f]{10})/.exec(run('--redact', '--only', 'aws-access-key-id'))?.[1] ?? ''
+  run('--redact', plan, '--only', 'aws-access-key-id')
   const text = fs.readFileSync(at, 'utf8')
   expect(text).toContain(GH)
   expect(text).not.toContain(AWS)

@@ -411,7 +411,19 @@ test('residue: off, there is no such command; on, it passes plain words on and r
   expect(r?.text ?? '').toBe('')
   expect(w.argvSeen.slice(before).some(a => a.join(' ').includes('residue.mjs'))).toBe(false)
   expect(residueArgs('')).toEqual([])
-  expect(residueArgs('redact 0123456789 only 01234567')).toEqual(['--redact', '0123456789', '--only', '01234567'])
+  expect(residueArgs('redact 0123456789 only github-token')).toEqual(['--redact', '0123456789', '--only', 'github-token'])
   expect(residueArgs('redact; rm -rf /')).toBe(undefined)
   expect(residueArgs('--home /etc')).toBe(undefined)
+})
+
+test('residue runs in the folder of its own script, never in the project', { options: { residue: true } }, async ($, on) => {
+  const seen: { argv: readonly string[]; cwd?: string }[] = []
+  on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_ROOT: '/mods/vault' } }) as never)
+  on('process.run', async (_, e) => {
+    seen.push({ argv: e.argv, ...(e.init?.cwd ? { cwd: e.init.cwd } : {}) })
+    return { value: { exitCode: 0, stdout: 'none', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.command.run({ command: 'residue', args: '', origin: { kind: 'composer' } } as unknown as Parameters<typeof $.command.run>[0])
+  const own = seen.find(s => s.argv.some(a => a.includes('residue.mjs')))
+  expect(own?.cwd?.replace(/\\/g, '/')).toContain('/scripts')
 })

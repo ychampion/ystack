@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // residue: finds secrets that agent sessions left in plain text on this machine, and blanks them out on request.
-// Reads the logs of Claude Code, Codex and Gemini / Antigravity. Prints the kind of secret, a short fingerprint,
+// Reads the logs of Claude Code, Codex and Gemini / Antigravity. Prints the kind of secret, an id for this run,
 // how often and how old: never a value. Uses nothing but node (or bun) itself.
 //
 //   residue                      list what is there
@@ -8,12 +8,12 @@
 //   residue --files              also name the files
 //   residue --redact             dry run: exactly what would be blanked, and a plan number
 //   residue --redact <plan>      do it, if nothing changed since that dry run
-//   residue --only <fp>[,<fp>]   only these fingerprints (with either form)
+//   residue --only <kind>        only this kind, as listed, such as github-token (with any form)
 //   residue --home <dir>         look under another home folder
 
-import { createHash } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fstatSync, futimesSync, lstatSync, openSync, readFileSync, readSync, readdirSync, writeSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
+import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -62,9 +62,12 @@ export function isMadeUp(value) {
   return new Set(tail).size < Math.min(8, Math.ceil(tail.length / 2.5))
 }
 
-const SALT = `${hostname()}|${homedir()}`
-/** Salted, so that a weak password can't be looked up from its fingerprint in a table. */
-export const fingerprint = value => createHash('sha256').update(SALT).update('|').update(value, 'latin1').digest('hex').slice(0, 8)
+/**
+ * Tells one secret from another within a run. The key is new each time and never leaves this process, so nobody can
+ * test a guessed password against an id they saw.
+ */
+const KEY = randomBytes(32)
+export const fingerprint = value => createHmac('sha256', KEY).update(value, 'latin1').digest('hex').slice(0, 8)
 
 /** Every secret in a piece of text: kind, place and length of the secret itself. Text is latin1, one char a byte. */
 export function secretsIn(text) {
@@ -189,6 +192,8 @@ function untouchable(f, tool, running, now) {
   return now - f.mtimeMs < 24 * HOUR ? 'written to in the last day' : undefined
 }
 
+const slug = kind => kind.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
 export function scan(home, env, only) {
   const now = Date.now()
   const out = { hits: [], files: 0, bytes: 0, unread: 0 }
@@ -207,7 +212,7 @@ export function scan(home, env, only) {
           out.unread++
           continue
         }
-        const spots = only ? found.filter(s => only.has(s.fp)) : found
+        const spots = only ? found.filter(s => slug(s.kind) === only) : found
         if (spots.length > 0) out.hits.push({ ...f, tool, spots, keep: untouchable(f, tool, running, now) })
       }
   return out
@@ -216,9 +221,11 @@ export function scan(home, env, only) {
 /** Names exactly what would be changed: the files as they are, and every place in them. */
 export function planOf(hits) {
   const h = createHash('sha256')
-  for (const f of hits.filter(x => !x.keep)) h.update(`${f.path}|${f.size}|${f.mtimeMs}|${f.spots.map(s => `${s.start}:${s.length}:${s.fp}`).join()}\n`)
+  for (const f of hits.filter(x => !x.keep)) h.update(`${f.path}|${f.size}|${f.mtimeMs}|${f.spots.map(s => `${s.kind}:${s.start}:${s.length}`).join()}\n`)
   return h.digest('hex').slice(0, 10)
 }
+
+const BLANK = '[redacted]'
 
 /**
  * Writes over each secret in place, byte for byte as long, so the file keeps its size, its lines stay valid JSON and
@@ -232,8 +239,7 @@ export function redactFile(f) {
     for (const s of f.spots) {
       const buf = Buffer.alloc(s.length)
       if (readSync(fd, buf, 0, s.length, s.start) !== s.length || fingerprint(buf.latin1Slice()) !== s.fp) continue
-      const label = `[redacted ${s.fp}]`
-      writeSync(fd, Buffer.from((s.length >= label.length ? label : '').padEnd(s.length, '*'), 'latin1'), 0, s.length, s.start)
+      writeSync(fd, Buffer.from((s.length >= BLANK.length ? BLANK : '').padEnd(s.length, '*'), 'latin1'), 0, s.length, s.start)
       done++
     }
     // The clean-up by age goes by this time: a redaction must not make an old log live longer.
@@ -287,14 +293,18 @@ function advice(home, env) {
 
 export function main(argv, env = process.env, print = console.log) {
   const value = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)
+  if (value('--only') !== undefined && !KINDS.some(k => slug(k.kind) === value('--only'))) {
+    print(`--only takes one of: ${KINDS.map(k => slug(k.kind)).join(', ')}`)
+    return 2
+  }
   const known = new Set(['--summary', '--files', '--redact', '--only', '--home', '--help'])
   const odd = argv.find(a => a.startsWith('--') && !known.has(a))
   if (odd || argv.includes('--help')) {
-    print(`${odd ? `Unknown option ${odd}.\n` : ''}Usage: residue [--summary | --files | --redact [<plan>]] [--only <fingerprint>[,...]] [--home <dir>]`)
+    print(`${odd ? `Unknown option ${odd}.\n` : ''}Usage: residue [--summary | --files | --redact [<plan>]] [--only <kind>] [--home <dir>]`)
     return odd ? 2 : 0
   }
   const home = value('--home') ?? homedir()
-  const only = value('--only') ? new Set(value('--only').split(',')) : undefined
+  const only = value('--only')
   const now = Date.now()
   const found = scan(home, value('--home') ? {} : env, only)
   const rows = table(found.hits, now)
@@ -310,8 +320,8 @@ export function main(argv, env = process.env, print = console.log) {
     return 0
   }
   if (!argv.includes('--redact')) {
-    print(`Secrets in plain text in agent logs (${size}). Values are not shown.\n`)
-    print(`${'kind'.padEnd(28)} ${'fingerprint'.padEnd(12)} ${'times'.padStart(6)} ${'files'.padStart(6)}  ${'file age'.padEnd(14)} where`)
+    print(`Secrets in plain text in agent logs (${size}). Values are not shown; the id tells one from another in this list and is new each time.\n`)
+    print(`${'kind'.padEnd(28)} ${'id'.padEnd(12)} ${'times'.padStart(6)} ${'files'.padStart(6)}  ${'file age'.padEnd(14)} where`)
     for (const r of rows) {
       print(`${r.kind.padEnd(28)} ${r.fp.padEnd(12)} ${String(r.times).padStart(6)} ${String(r.files.size).padStart(6)}  ${r.ages.padEnd(14)} ${[...r.tools].join(', ')}`)
       if (argv.includes('--files')) for (const f of r.files) print(`    ${f}`)
@@ -328,9 +338,9 @@ export function main(argv, env = process.env, print = console.log) {
   if (!isGo || given !== plan) {
     if (isGo) print(`The logs changed since plan ${given}, so nothing was done. This is how it is now:\n`)
     print(`Dry run, nothing changed. Would blank ${count(change.reduce((n, f) => n + f.spots.length, 0), 'place')} in ${count(change.length, 'file')}:`)
-    for (const f of change) print(`  ${relative(home, f.path)}: ${f.spots.map(s => `${s.kind} ${s.fp} at byte ${s.start}`).slice(0, 6).join('; ')}${f.spots.length > 6 ? `; and ${f.spots.length - 6} more` : ''}`)
+    for (const f of change) print(`  ${relative(home, f.path)}: ${f.spots.map(s => `${s.kind} at byte ${s.start}`).slice(0, 6).join('; ')}${f.spots.length > 6 ? `; and ${f.spots.length - 6} more` : ''}`)
     for (const f of kept) print(`  left alone (${f.keep}): ${relative(home, f.path)}`)
-    if (change.length > 0) print(`\nTo do exactly this: --redact ${plan}${only ? ` --only ${[...only].join(',')}` : ''}. It can't be undone.`)
+    if (change.length > 0) print(`\nTo do exactly this: --redact ${plan}${only ? ` --only ${only}` : ''}. It can't be undone.`)
     return 0
   }
   let done = 0

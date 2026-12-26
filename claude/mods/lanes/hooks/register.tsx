@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { LaneRow, LanesView } from '../types'
+import type { LaneRow, LanesView, YardView } from '../types'
+import { laneEnv } from './env.ts'
 import {
   type SessionRecord,
   baseName,
@@ -21,9 +22,14 @@ import {
   sessionOf,
   whoHas,
 } from './lanes.ts'
+import { MAKES_MIGRATION, MIGRATIONS, changedFiles, isMigration, migrationNote, otherMigrations } from './migrations.ts'
+import { reap } from './reap.ts'
+import { describeRow, removeTree, sizes, yard, yardText } from './yard.ts'
 
 const PANE = 'lanes'
+const YARD = 'lanes-yard'
 const view = atom({ plugin: 'lanes', key: 'view' } as const, { repo: '', sessions: [] } as LanesView, { shape: 'view-1' })
+const yardView = atom({ plugin: 'lanes', key: 'yard' } as const, { rows: [], ticked: [], note: '', now: 0 } as YardView, { shape: 'yard-1' })
 
 type RepoInfo = { repoId: string; worktree: string; branch: string }
 const repos = new Map<string, { info?: RepoInfo; at: number }>() // folder -> repo, cached
@@ -132,6 +138,8 @@ async function takeNotices($: EngineInterface): Promise<string[]> {
         for (const n of typeof text === 'string' ? (JSON.parse(text) as { at: number; text: string }[]) : [])
           if (n.at > seenNoticeAt) {
             out.push(n.text)
+            // Told by the other side: don't say it again when this side next touches a migration.
+            if (n.text.includes(MIGRATIONS)) warnedConflict.add(`${me}|${f.name.slice(`notice-${me}-`.length, -5)}|migrations`)
             newest = Math.max(newest, n.at)
           }
       } catch {
@@ -153,11 +161,62 @@ async function refreshView($: EngineInterface) {
   await update($, view, () => ({ repo: rootRepo ? baseName(rootRepo.worktree) : '', sessions: rows }))
 }
 
+/** The first migration two worktrees both touch, told once per pair: a note for this lane, a notice for the other. */
+async function warnMigration($: EngineInterface, info: RepoInfo, rel: string, agent: string | undefined): Promise<string[]> {
+  const me = laneId(await myId($), agent)
+  const own = [...mine.values()].filter(r => r.repoId === info.repoId)
+  const all = [...(await records($, info.repoId)).filter(r => !own.some(o => o.sessionId === r.sessionId)), ...own]
+  const notes: string[] = []
+  for (const { lane, file } of otherMigrations(all, { sessionId: me, worktree: info.worktree }, await $.clock.now())) {
+    const key = `${me}|${lane.sessionId}|migrations`
+    if (warnedConflict.has(key)) continue
+    warnedConflict.add(key)
+    notes.push(migrationNote(lane, file, rel))
+    const mineNow = mine.get(`${me}|${info.repoId}`)
+    if (mineNow && sessionOf(lane.sessionId) !== sessionOf(me)) await sendNotice($, info.repoId, sessionOf(lane.sessionId), migrationNote(mineNow, rel, file))
+  }
+  return notes
+}
+
+async function homeDir($: EngineInterface): Promise<string> {
+  return (await lanesDir($)).replace(/\/\.claude\/lanes$/, '')
+}
+
+async function openYard($: EngineInterface): Promise<string> {
+  const here = await $.session.root()
+  const recs = rootRepo ? await records($, rootRepo.repoId, true) : []
+  const rows = await yard($, here, await homeDir($), recs, await myId($))
+  if (!rows) return 'This folder is not in a git repo.'
+  const now = await $.clock.now()
+  const known = await sizes($, rows.filter(r => r.why.length === 0).map(r => r.path))
+  const all = rows.map(r => ({ ...r, ...(known.has(r.path) ? { size: known.get(r.path) as number } : {}) }))
+  await update($, yardView, () => ({ rows: all, ticked: [], note: '', now }))
+  return yardText(all, now, (await $.env.get('OS')) !== 'Windows_NT' && (await $.fs.exists('/System/Library').catch(() => false)))
+}
+
+async function clearYard($: EngineInterface, paths: string[]): Promise<string> {
+  const here = await $.session.root()
+  const home = await homeDir($)
+  const me = await myId($)
+  const said: string[] = []
+  for (const p of paths) said.push(await removeTree($, p, here, home, rootRepo ? await records($, rootRepo.repoId, true) : [], me))
+  const note = said.join('\n')
+  const gone = new Set(paths.filter((_p, i) => !/: (kept|could|git would)/.test(said[i] ?? '')))
+  await update($, yardView, v => ({ ...v, rows: v.rows.filter(r => !gone.has(r.path)), ticked: [], note }))
+  return note
+}
+
 export const register: Register = (on, options) => {
   const isBlocking = options.block === true
+  const hasMigrations = options.migrations === true
+  const hasTools = options.worktreeTools === true
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'lanes', description: 'Show the Claude sessions working in this repo, their branches and the files they hold' })
+    await $.command.register({
+      name: 'lanes',
+      description: 'Show the Claude sessions working in this repo, their branches and the files they hold',
+      ...(hasTools ? { argumentHint: '[env | yard | yard remove <n>]' } : {}),
+    })
     const root = await $.session.root()
     label = sessionLabel(baseName(root))
     seenNoticeAt = await $.clock.now()
@@ -178,6 +237,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
+    if (options.reapServers === true && e.reason !== 'unload') await reap($, e.sessionId, e.reason !== 'clear' && e.reason !== 'resume').catch(() => undefined)
     const now = await $.clock.now()
     for (const rec of mine.values()) await save($, { ...rec, files: {}, isEnded: true, lastActive: now })
     mine.clear()
@@ -186,7 +246,23 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'lanes' }, async $ => {
+  on('command.run', { command: 'lanes' }, async ($, e) => {
+    const [verb, what, ...rest] = e.args.trim().split(/\s+/)
+    if (hasTools && verb === 'env') return { text: await laneEnv($, await $.session.root()) }
+    if (hasTools && verb === 'yard' && what === 'remove') {
+      if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge' && e.origin.kind !== 'sdk') return { text: 'Only you can remove worktrees: type the command yourself.' }
+      const v = await read($, yardView)
+      // Numbers belong to a list the person has seen; without one, show it.
+      if (v.rows.length === 0) return { text: await openYard($) }
+      const picked = rest.map(n => v.rows[Number(n) - 1])
+      if (picked.length === 0 || picked.some(r => !r)) return { text: 'Give the numbers from /lanes yard, such as /lanes yard remove 1 2.' }
+      return { text: await clearYard($, picked.flatMap(r => (r ? [r.path] : []))) }
+    }
+    if (hasTools && verb === 'yard') {
+      const text = await openYard($)
+      if ((await read($, yardView)).rows.length > 0) await $.ui.open({ id: YARD, title: 'Worktrees' })
+      return { text }
+    }
     await refreshView($)
     await $.ui.open({ id: PANE, title: 'Lanes' })
     const n = (await read($, view)).sessions.length
@@ -222,6 +298,20 @@ export const register: Register = (on, options) => {
         const myRec = mine.get(`${me}|${info.repoId}`)
         if (myRec && sessionOf(o.sessionId) !== sessionOf(me)) await sendNotice($, info.repoId, sessionOf(o.sessionId), conflictNote(myRec, rel))
       }
+      if (hasMigrations && isMigration(rel)) notes.push(...(await warnMigration($, info, rel, e.agentId)))
+      return withNotices($, ran, notes)
+    }
+
+    if (hasMigrations && (e.tool === 'Bash' || e.tool === 'PowerShell') && MAKES_MIGRATION.test(e.command)) {
+      const ran = await next(e)
+      if (ran.deny !== undefined) return ran
+      const info = await repoOf($, await $.session.cwd())
+      const st = info ? await $.process.run(['git', '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'], { cwd: info.worktree, timeoutMs: 10_000 }) : undefined
+      const made = info && st?.exitCode === 0 ? changedFiles(st.stdout).filter(isMigration) : []
+      if (info && made.length > 0) {
+        for (const rel of made.slice(0, 20)) await save($, claim(await myRecord($, info, e.agentId), rel, now))
+        notes.push(...(await warnMigration($, info, made[0] as string, e.agentId)))
+      }
       return withNotices($, ran, notes)
     }
 
@@ -250,6 +340,34 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey || v.sessions.length < 2) return next(e)
     const { Text } = $.ui.resolve(e)
     return <Text dimColor>lanes: {v.sessions.length} sessions in this repo (/lanes)</Text>
+  })
+
+  on('ui.render', { component: 'Pane', requestId: YARD }, async ($, e) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const v = await read($, yardView)
+    const free = v.rows.filter(r => r.why.length === 0)
+    const toggle = (path: string) => update($, yardView, s => ({ ...s, ticked: s.ticked.includes(path) ? s.ticked.filter(p => p !== path) : [...s.ticked, path] }))
+    return (
+      <Box flexDirection="column">
+        {free.length === 0 && <Text dimColor>No worktree can go: each holds something that is nowhere else, or is in use.</Text>}
+        {free.map(r => (
+          <Button key={`tick-${r.path}`} plain onPress={() => void toggle(r.path)}>
+            {v.ticked.includes(r.path) ? '[x]' : '[ ]'} {baseName(r.path)} <Text dimColor>{`${r.branch}, ${describeRow(r, v.now)}`}</Text>
+          </Button>
+        ))}
+        {v.ticked.length > 0 && (
+          <Button key="remove" onPress={() => void clearYard($, v.ticked)}>
+            {`Move ${v.ticked.length} to the trash`}
+          </Button>
+        )}
+        {v.note !== '' && <Text>{v.note}</Text>}
+        {v.rows
+          .filter(r => r.why.length > 0)
+          .map(r => (
+            <Text dimColor>{`stays: ${baseName(r.path)} (${r.branch}): ${r.why.join('; ')}`}</Text>
+          ))}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
