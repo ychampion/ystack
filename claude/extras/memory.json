@@ -1,0 +1,26 @@
+[
+  {
+    "id": "memory-expire-days",
+    "mod": "memory-recall",
+    "option": "expireDays",
+    "value": 21,
+    "title": "Archive memory notes nobody uses",
+    "line": "Unused notes move to memory/.archive/; /memory-archive restore <name> brings one back.",
+    "cost": "no extra tokens; reads the transcripts once",
+    "status": "tested",
+    "measured": "60-day replay, 559 notes: at 21 days 8 go, 0 needed later; at 14 days 24 go, 6 needed later, 5 of them found by recall",
+    "changelog": "`memory-recall` 0.6.0: `expireDays` (off) moves notes nobody used for that many working days to `memory/.archive/`, never deleting one. The first run only lists them, archived notes are still recalled, and `/memory-archive restore <name>` puts note and index line back exactly."
+  },
+  {
+    "id": "weekly-memory-list",
+    "mod": "weekly-digest",
+    "option": "memoryDiff",
+    "value": true,
+    "title": "Weekly list of notes to promote or prune",
+    "line": "Once a week, /digest memory lists up to 5 notes for CLAUDE.md and 5 to archive, each with your yes.",
+    "cost": "no extra tokens; reads 90 days of transcripts weekly",
+    "status": "experimental",
+    "measured": "live run of every answer and undo; how good the picks are was only checked by name on one store",
+    "changelog": "`weekly-digest` 0.3.0: `memoryDiff` (off) lists once a week the notes opened often enough to belong in CLAUDE.md, with the exact line, and the notes nobody uses. Nothing changes without a yes per item, and each can be undone."
+  }
+]

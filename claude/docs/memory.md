@@ -88,4 +88,13 @@ That is the direction worth moving a memory folder in. A note is the cheapest wa
 
 It only reports. Nothing is edited or deleted. Fix what it finds by hand, or ask Claude to fix the items you choose.
 
+### Letting old notes go
+
+Two options, both off by default. Neither calls a model or adds anything to Claude's context by itself.
+
+- `memory-recall`'s `expireDays` moves a note nobody used for that many days to `memory/.archive/` and takes its line out of `MEMORY.md`. Only days on which Claude ran in the project count, so a holiday empties nothing. Reading, editing or recalling a note is a use, and so is using a note that links to it. What you said, and facts about accounts, deploys and safety, get three times as long; `pinned: true` in the frontmatter or `/memory-archive keep <name>` holds a note for good. The first run only lists what would go. Archived notes are still recalled, and `/memory-archive restore <name>` puts the note and its index line back exactly.
+- `weekly-digest`'s `memoryDiff` lists, once a week, up to five notes opened so often that they belong in `CLAUDE.md` (with the exact line) and up to five nobody uses. `/digest memory` shows them, and each waits for your yes.
+
+Replayed over 60 days on a store of 559 notes: with 14 days, 24 notes went and 6 were used again later, 5 of them found by recall in the archive. With 21 days, 8 went and none was missed. Counting calendar days instead would have emptied most of the store.
+
 A monthly audit is enough for most folders. Run one sooner after moving or renaming a project, since stale paths pile up then.

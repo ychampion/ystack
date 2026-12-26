@@ -103,7 +103,7 @@ export async function archiveCommand($: EngineInterface, f: Folder, limit: numbe
     await keepNote($, f.dir, note.file)
     return `${note.file} stays, however long it goes unused.`
   }
-  if (limit > 0 && verb === 'now') return (await sweep($, f, limit, true)) ?? 'Nothing to move.'
+  if (limit > 0 && verb === 'now') return ((await sweep($, f, limit, true)) ?? 'Nothing to move.').replace(/^memory-recall: /, '')
   if (verb !== '') return `Use /memory-archive, /memory-archive restore <name|all>${limit > 0 ? ', /memory-archive keep <name> or /memory-archive now' : ''}.`
   const out = [list.length === 0 ? 'No archived notes in this project.' : `Archived (${list.length}), back with /memory-archive restore <name>:`, ...list.map(a => `- ${a.stored} (${dayOf(a.at)})`)]
   if (limit > 0) {
