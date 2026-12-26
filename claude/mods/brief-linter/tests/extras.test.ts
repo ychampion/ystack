@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, type Engine } from 'claude-code/testing'
+import type { On } from 'claude-code'
 
 import { accessLacked, accessQuestion, lacksTarget } from '../hooks/extras.ts'
 
@@ -20,7 +21,7 @@ test('the access line is read from a report, and "none" is not a gap', async () 
 })
 
 type Seen = { briefs: string[]; inbox: { question?: string }[] }
-function world(on: Parameters<Parameters<typeof test>[1] & object>[1], tools: string[]): Seen {
+function world(on: On, tools: string[]): Seen {
   const seen: Seen = { briefs: [], inbox: [] }
   on('tool.list' as never, (() => ({ value: tools.map(name => ({ name })) })) as never)
   on('session.root' as never, (() => ({ value: '/work' })) as never)
@@ -32,7 +33,6 @@ function world(on: Parameters<Parameters<typeof test>[1] & object>[1], tools: st
   return seen
 }
 const FULL = 'Build X. Verify with bun test. Write the full log to a file and return its path. Stop after 2 fix cycles. End with Assumptions I made. Use the decision-inbox.'
-type Engine = Parameters<Parameters<typeof test>[1] & object>[0]
 const spawn = ($: Engine, prompt: string) => $.agent.spawn({ prompt, subagentType: 'opus-medium', description: 'Build X' } as never)
 const report = ($: Engine, text: string) => $.classic.SubagentStop({ agent_id: 'a1', stop_hook_active: false, last_assistant_message: text } as never)
 
