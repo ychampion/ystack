@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { budget, repoAt, type Repo } from '../claude/mods/undo/hooks/git.ts'
+import { budget, ensureSide, repoAt, type Repo } from '../claude/mods/undo/hooks/git.ts'
 import { apply, compare } from '../claude/mods/undo/hooks/restore.ts'
 import { KEEP_MS, buildTree, list, prune, take } from '../claude/mods/undo/hooks/snapshot.ts'
 
@@ -400,9 +400,130 @@ describe('undo on real repositories', () => {
     expect(spawnSync('git', ['for-each-ref'], { cwd: bare, encoding: 'utf8' }).stdout).not.toContain('ystack')
   })
 
+  test('filters named in the config never run, whatever they are called, and neither do hooks or fsmonitor', async () => {
+    const ran = join(root, `ran-${n}`)
+    const cmd = `sh -c "echo x >> '${ran.replace(/\\/g, '/')}'; cat"`
+    put('.gitattributes', '*.lfs filter=lfs\n*.odd filter=o.d_d\n*.p filter=proc\n')
+    put('a.odd', 'odd v1\n')
+    put('b.p', 'proc v1\n')
+    sh('add', '-A')
+    sh('commit', '-qm', 'filtered')
+    for (const name of ['o.d_d', 'spa ced.=x', 'proc']) {
+      sh('config', `filter.${name}.clean`, cmd)
+      sh('config', `filter.${name}.smudge`, cmd)
+      sh('config', `filter.${name}.required`, 'true')
+    }
+    sh('config', 'filter.proc.process', cmd)
+    sh('config', 'core.fsmonitor', cmd)
+    for (const h of ['post-index-change', 'post-checkout']) {
+      put(`.git/hooks/${h}`, `#!/bin/sh\necho hook >> '${ran.replace(/\\/g, '/')}'\n`)
+      fs.chmodSync(join(dir, '.git/hooks', h), 0o755)
+    }
+    put('a.odd', 'odd v2\n') // same size, so git has to read it
+    put('new.odd', 'new\n')
+    const s = await snap()
+    rm('a.odd')
+    rm('new.odd')
+    rm('b.p')
+    const r = await undo(s)
+    await prune($, await repo(), await clock())
+    expect(r.left).toEqual([])
+    expect([get('a.odd'), get('new.odd'), get('b.p')]).toEqual(['odd v2\n', 'new\n', 'proc v1\n'])
+    expect(fs.existsSync(ran)).toBe(false)
+  })
+
+  test('LFS files come back byte for byte without running git-lfs', async () => {
+    const body = Buffer.from('\x00\x01real content\r\n\xff', 'latin1')
+    const id = new Bun.CryptoHasher('sha256').update(body).digest('hex')
+    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${id}\nsize ${body.length}\n`
+    // As git-lfs leaves things: the pointer in git, the content in the store and on disk.
+    put('.gitattributes', '*.psd filter=lfs diff=lfs merge=lfs -text\n')
+    put('kept.psd', pointer)
+    put('lost.psd', pointer.replace(id, 'f'.repeat(64)))
+    sh('add', '.gitattributes')
+    for (const f of ['kept.psd', 'lost.psd']) sh('update-index', '--add', '--cacheinfo', `100644,${sh('hash-object', '-w', '--no-filters', f).trim()},${f}`)
+    sh('commit', '-qm', 'lfs')
+    put(`.git/lfs/objects/${id.slice(0, 2)}/${id.slice(2, 4)}/${id}`, body)
+    const s = await snap()
+    rm('kept.psd')
+    rm('lost.psd')
+    const r = await undo(s)
+    expect(fs.readFileSync(join(dir, 'kept.psd')).equals(body)).toBe(true)
+    expect(r.left.map(x => x.path)).toEqual(['lost.psd'])
+    // Its content on disk against the pointer in the snapshot is no change; an edit is, and comes back.
+    expect((await compare($, await repo(), s, await clock())).changes.map(c => c.path)).toEqual([])
+    put('kept.psd', 'edited')
+    const edited = await snap()
+    fs.writeFileSync(join(dir, 'kept.psd'), body)
+    await undo(edited)
+    expect(get('kept.psd')).toBe('edited')
+    await undo(s)
+    expect(fs.readFileSync(join(dir, 'kept.psd')).equals(body)).toBe(true)
+  })
+
+  test('a clean file whose line endings differ from what git writes is not reported as failed', async () => {
+    sh('config', 'core.autocrlf', 'true')
+    put('lf.txt', 'a\nb\n')
+    sh('add', '-A')
+    sh('commit', '-qm', 'lf')
+    const s = await snap()
+    rm('lf.txt')
+    const r = await undo(s)
+    expect(r.left).toEqual([])
+    expect(get('lf.txt').replace(/\r/g, '')).toBe('a\nb\n')
+  })
+
+  test.skipIf(process.platform === 'win32')('the store is open to its owner only, and private files keep their bits and are never on show', async () => {
+    const mode = (p: string) => (fs.statSync(join(dir, p)).mode & 0o777).toString(8)
+    put('.env', 'KEY=1')
+    fs.chmodSync(join(dir, '.env'), 0o600)
+    put('group.txt', 'g')
+    fs.chmodSync(join(dir, 'group.txt'), 0o640)
+    put('open.txt', 'o')
+    fs.chmodSync(join(dir, 'open.txt'), 0o664)
+    put('run.sh', 'r')
+    fs.chmodSync(join(dir, 'run.sh'), 0o700)
+    fs.chmodSync(join(dir, 'a.txt'), 0o600) // tracked and unchanged: git has no word for this
+    const s = await snap()
+    expect(mode('.git/ystack-undo')).toBe('700')
+    for (const f of ['.env', 'group.txt', 'open.txt', 'run.sh', 'a.txt']) rm(f)
+    // Every state a file passes through under the project, seen after each step of the restore.
+    const seen: string[] = []
+    const e = engine() as unknown as { process: { run: (...a: unknown[]) => Promise<unknown> }; fs: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    const look = () => {
+      for (const f of ['.env', 'a.txt', 'run.sh']) if (has(f) && fs.statSync(join(dir, f)).size > 0) seen.push(`${f} ${mode(f)}`)
+    }
+    const { run } = e.process
+    e.process.run = async (...a) => run(...a).finally(look)
+    const { rename } = e.fs
+    e.fs.rename = async (...a) => rename?.(...a).finally(look)
+    const r = await apply(e as never, await repo(), s, { clock: await clock(), isExact: false })
+    expect(r.left).toEqual([])
+    expect(['.env', 'group.txt', 'open.txt', 'run.sh', 'a.txt'].map(mode)).toEqual(['600', '640', '664', '700', '600'])
+    expect([...new Set(seen)].sort()).toEqual(['.env 600', 'a.txt 600', 'run.sh 700'])
+    expect(get('.env')).toBe('KEY=1')
+  })
+
   test('outside git there is no repository to snapshot', async () => {
     const out = fs.mkdtempSync(join(root, 'plain'))
     expect(await repoAt($, out, await clock())).toBeUndefined()
+  })
+
+  test('a file that changed is stored again, one that did not is not', async () => {
+    const r = await repo()
+    const cache = new Map()
+    await ensureSide($, r, await clock())
+    put('x.txt', 'one')
+    put('y.txt', 'same')
+    for (const f of ['x.txt', 'y.txt']) fs.utimesSync(join(dir, f), 1000, 1000)
+    await buildTree($, r, { clock: await clock(), cache })
+    expect(cache.size).toBe(2)
+    put('x.txt', 'two')
+    const s = await take($, r, { clock: await clock(), why: 'c', cache })
+    rm('x.txt')
+    rm('y.txt')
+    if (s) await undo(s)
+    expect([get('x.txt'), get('y.txt')]).toEqual(['two', 'same'])
   })
 
   test('buildTree leaves no temporary index behind', async () => {

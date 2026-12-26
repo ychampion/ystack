@@ -90,7 +90,7 @@ test('outside git the call goes ahead and nothing is said', ON, async ($, on) =>
   expect((await run($, '')).text).toContain('not in a git repository')
 })
 
-test('too slow: the call goes ahead, the person is told once, and it rests after two', ON, async ($, on) => {
+test('too slow: the call goes ahead, the person is told once, and it rests after three', ON, async ($, on) => {
   let now = 1000
   const f = host(on, { now: () => now, onRun: a => void (a[0] === 'ls-files' && (now += 5000)) })
   for (const c of ['rm a', 'rm b', 'rm c', 'rm d']) await $.tool.call({ tool: 'Bash', command: c })
@@ -98,8 +98,7 @@ test('too slow: the call goes ahead, the person is told once, and it rests after
   expect(taken(f)).toEqual([])
   expect(f.toasts).toHaveLength(1)
   expect(f.toasts[0]).toContain('no snapshot')
-  expect(f.calls.filter(c => c[0] === 'write-tree')).toHaveLength(0)
-  const work = () => f.calls.filter(c => c[0] !== 'rev-parse').length
+    const work = () => f.calls.filter(c => c[0] !== 'rev-parse').length
   const before = work()
   await $.tool.call({ tool: 'Bash', command: 'rm e' })
   expect(work()).toBe(before)

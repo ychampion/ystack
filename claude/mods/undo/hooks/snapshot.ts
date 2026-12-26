@@ -6,6 +6,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { filtered, hashes, isWindowsPath, modesOf, noFilters, privateFiles } from './content.ts'
 import { besideEnv, ensureSide, git, must, nul, sideArgs, split0, type Clock, type Repo } from './git.ts'
 
 export type Skipped = { path: string; why: string }
@@ -18,13 +19,15 @@ export type Meta = {
   branch?: string
   /** Paths stored byte for byte; the others are as git has them. */
   raw: string[]
+  /** Permission bits of raw files, where they are not the usual 644 or 755. */
+  modes: Record<string, string>
   /** Paths the snapshot doesn't hold, and why. */
   skipped: Skipped[]
   /** Ignored files it holds because a command named them. */
   ignored: string[]
 }
 export type Snapshot = { n: number; ref: string; commit: string; tree: string; session: string; meta: Meta }
-export type Tree = { tree: string; raw: string[]; skipped: Skipped[] }
+export type Tree = { tree: string; raw: string[]; modes: Record<string, string>; skipped: Skipped[] }
 
 export const REFS = 'refs/ystack/undo'
 export const MAX_FILE = 20 * 1024 * 1024
@@ -51,22 +54,39 @@ async function entries($: EngineInterface, repo: Repo, env: Record<string, strin
   return map
 }
 
-/** One line per path for `hash-object --stdin-paths`, which reads a leading quote as C quoting. */
-const quoted = (p: string) => (/^"|[\n\r]/.test(p) ? `"${p.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"` : p)
+async function linkAbove($: EngineInterface, repo: Repo, path: string): Promise<string | undefined> {
+  const parts = path.split('/')
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join('/')
+    if ((await $.fs.stat(`${repo.top}/${dir}`).catch(() => undefined))?.isLink) return dir
+  }
+  return undefined
+}
 
-export type TreeInit = { clock: Clock; /** ignored files to take too */ extras?: readonly string[]; /** paths to store raw even if unchanged */ forced?: readonly string[] }
+/** Files already stored, by path: hashing hundreds of changed files again each turn is what takes long on Windows. */
+export type Cache = Map<string, { size: number; mtimeMs: number; oid: string; at: number }>
+/** Under the hour after which `prune` may drop an object no snapshot holds. */
+const CACHE_MS = 45 * 60_000
+
+export type TreeInit = { clock: Clock; cache?: Cache; /** ignored files to take too */ extras?: readonly string[]; /** paths to store raw even if unchanged */ forced?: readonly string[] }
 
 /** The files on disk as a tree. Reads the project's index through a copy; writes only to the side repository. */
 export async function buildTree($: EngineInterface, repo: Repo, init: TreeInit): Promise<Tree> {
   const { clock } = init
   const index = await scratch($, repo, 'index')
-  const env = besideEnv(repo, index)
   try {
     // A copy keeps the modification time, which git needs to tell which entries it must read again.
-    if ((await $.fs.stat(`${repo.gitDir}/index`).catch(() => undefined)) !== undefined) await $.fs.copy(`${repo.gitDir}/index`, index)
-    const listed = split0(await must($, ['ls-files', '-z', '-m', '-o', '--exclude-standard', '--full-name'], { cwd: repo.top, env, clock }))
+    const copied = $.fs.stat(`${repo.gitDir}/index`).then(() => true, () => false).then(is => (is ? $.fs.copy(`${repo.gitDir}/index`, index) : undefined))
+    const [filters, hidden] = await Promise.all([noFilters($, repo, clock), privateFiles($, repo, clock), copied])
+    const env = { ...besideEnv(repo, index), ...filters.env }
+    const [listed, unfiltered] = await Promise.all([
+      must($, ['ls-files', '-z', '-m', '-o', '--exclude-standard', '--full-name'], { cwd: repo.top, env, clock }).then(split0),
+      filtered($, repo, filters, env, clock),
+    ])
     const all = [...new Set([...listed, ...(init.extras ?? [])])]
-    const forced = (init.forced ?? []).filter(p => !all.includes(p))
+    const isListed = new Set(all)
+    // Taken raw although unchanged, but only if git tracks them: `hidden` has ignored files too.
+    const forced = [...new Set([...(init.forced ?? []), ...unfiltered, ...hidden])].filter(p => !isListed.has(p))
     if (all.length > MAX_FILES) throw new Error(`${all.length} changed or new files, more than ${MAX_FILES}`)
 
     const skipped: Skipped[] = all.filter(p => p.endsWith('/')).map(path => ({ path, why: 'a git repository of its own' }))
@@ -90,36 +110,58 @@ export async function buildTree($: EngineInterface, repo: Repo, init: TreeInit):
       if (s?.kind === 'file' && !s.isLink) isRegular.add(p)
     })
 
+    // Windows has no modes to read from disk, so there the bytes are hashed once, below, instead of twice.
+    const isWindows = isWindowsPath(repo.top)
+    if (isWindows) todo = todo.filter(p => !isRegular.has(p))
     // A file git can't open (locked by a running program) is left out by name; the rest still counts.
     for (let tries = 0; todo.length > 0; tries++) {
       const r = await git($, ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], { cwd: repo.top, env, stdin: nul(todo), clock })
       if (r.ok) break
       const bad = /Unable to process path ([^\n]+)/.exec(r.err)?.[1]?.trim()
       if (tries >= 5 || bad === undefined || !todo.includes(bad)) throw new Error(r.err || 'git update-index failed')
-      skipped.push({ path: bad, why: 'could not be read' })
-      isRegular.delete(bad)
-      todo = todo.filter(p => p !== bad)
+      const link = await linkAbove($, repo, bad)
+      const isOut = (p: string) => (link !== undefined ? p.startsWith(`${link}/`) : p === bad)
+      if (link === undefined) skipped.push({ path: bad, why: 'could not be read' })
+      // Its folder is a link now: what is seen there belongs to another place, and the file itself is gone.
+      else await git($, ['update-index', '--force-remove', '-z', '--stdin'], { cwd: repo.top, env, stdin: nul(todo.filter(isOut)), clock })
+      for (const p of todo.filter(isOut)) isRegular.delete(p)
+      todo = todo.filter(p => !isOut(p))
     }
 
-    const raw: string[] = []
-    const regular = [...isRegular]
-    if (regular.length > 0) {
-      const [hashed, have] = await Promise.all([
-        must($, ['hash-object', '-w', '--no-filters', '--stdin-paths'], { cwd: repo.top, env, stdin: regular.map(p => `${quoted(p)}\n`).join(''), clock }),
-        entries($, repo, env, regular, clock),
-      ])
-      const oids = hashed.trim().split(/\r?\n/)
+    let raw: string[] = []
+    let modes: Record<string, string> = {}
+    if (isRegular.size > 0) {
+      const have = await entries($, repo, env, [...isRegular], clock)
+      const regular = [...isRegular].filter(p => (have.get(p)?.mode ?? (isWindows && isListed.has(p) ? '100644' : '')).startsWith('100'))
+      const sizes = new Map([...files, ...forced].map((p, i) => [p, stats[i]] as const))
+      const at = await $.clock.now()
+      const known = regular.map(p => {
+        const c = init.cache?.get(p)
+        const s = sizes.get(p)
+        return c && s && c.size === s.size && c.mtimeMs === s.mtimeMs && at - c.at < CACHE_MS ? c.oid : undefined
+      })
+      const fresh = regular.filter((_, i) => known[i] === undefined)
+      const [made, bits] = await Promise.all([hashes($, repo, env, fresh, true, clock, true), modesOf($, repo, regular, clock)])
+      const byPath = new Map(fresh.map((p, i) => [p, made[i]] as const))
+      const oids = regular.map((p, i) => known[i] ?? byPath.get(p))
+      for (const [p, oid] of byPath) {
+        const s = sizes.get(p)
+        // One written in the last two seconds could change again within the same time stamp.
+        if (oid && s && at - s.mtimeMs > 2000) init.cache?.set(p, { size: s.size, mtimeMs: s.mtimeMs, oid, at })
+      }
       const lines: string[] = []
       regular.forEach((p, i) => {
         const e = have.get(p)
-        if (!e || !e.mode.startsWith('100') || !oids[i]) return
-        raw.push(p) // also when git stores the same bytes: on the way out it might still turn LF into CRLF
-        if (e.oid !== oids[i]) lines.push(`${e.mode} ${oids[i]}\t${p}`)
+        if (!oids[i]) skipped.push({ path: p, why: 'could not be read' })
+        else if (e?.oid !== oids[i]) lines.push(`${e?.mode ?? '100644'} ${oids[i]}\t${p}`)
       })
+      // Also where git stores the same bytes: on the way out it might still turn LF into CRLF.
+      raw = regular.filter((_, i) => oids[i])
+      modes = bits
       if (lines.length > 0) await must($, ['update-index', '-z', '--index-info'], { cwd: repo.top, env, stdin: nul(lines), clock })
     }
     const tree = (await must($, ['write-tree', '--missing-ok'], { cwd: repo.top, env, clock })).trim()
-    return { tree, raw, skipped }
+    return { tree, raw, modes, skipped }
   } finally {
     await $.fs.remove(index).catch(() => undefined)
   }
@@ -142,7 +184,7 @@ export async function take($: EngineInterface, repo: Repo, init: TakeInit): Prom
   if (t.tree === init.last) return undefined
   const branch = (await $.fs.read(`${repo.gitDir}/HEAD`).catch(() => ''))?.toString().match(/^ref: refs\/heads\/(.+)/)?.[1]?.trim()
   const session = (await $.session.id()).replace(/[^\w-]/g, '') || 'session'
-  const meta: Meta = { v: 1, at: await $.clock.now(), top: repo.top, why: init.why, ...(head.ok ? { head: head.out.trim() } : {}), ...(branch ? { branch } : {}), raw: t.raw, skipped: t.skipped, ignored: [...(init.extras ?? [])] }
+  const meta: Meta = { v: 1, at: await $.clock.now(), top: repo.top, why: init.why, ...(head.ok ? { head: head.out.trim() } : {}), ...(branch ? { branch } : {}), raw: t.raw, modes: t.modes, skipped: t.skipped, ignored: [...(init.extras ?? [])] }
   const commit = (await must($, [...sideArgs(repo), 'commit-tree', t.tree, '-F', '-'], { cwd, env: WHO, stdin: `undo snapshot\n\n${JSON.stringify(meta)}\n`, clock })).trim()
   let n = refs.split(/\r?\n/).reduce((m, r) => Math.max(m, Number(r.split('/').pop()) || 0), 0)
   for (let tries = 0; tries < 5; tries++) {

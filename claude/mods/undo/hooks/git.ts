@@ -17,7 +17,7 @@ export async function budget($: EngineInterface, ms: number): Promise<Clock> {
   return { left: async () => end - (await $.clock.now()) }
 }
 
-const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.safecrlf=false', '-c', 'core.splitIndex=false', '-c', 'core.quotePath=false', '-c', 'core.longpaths=true', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
+const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.safecrlf=false', '-c', 'core.splitIndex=false', '-c', 'core.quotePath=false', '-c', 'core.longpaths=true', '-c', 'core.fsyncObjectFiles=false', '-c', 'core.fsync=none', '-c', 'core.looseCompression=1', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
 
 export type RunInit = { cwd: string; env?: Record<string, string>; stdin?: string; clock: Clock }
 
@@ -25,7 +25,8 @@ export async function git($: EngineInterface, args: readonly string[], init: Run
   const left = await init.clock.left()
   if (left <= 0) throw new TooSlow()
   try {
-    const env = { GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C', ...init.env }
+    // No network either: in a partial clone a missing object would start a fetch.
+    const env = { GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', LC_ALL: 'C', ...init.env }
     const r = await $.process.run(['git', ...SAFE, ...args], { cwd: init.cwd, env, timeoutMs: Math.max(1, Math.ceil(left)), ...(init.stdin !== undefined ? { stdin: init.stdin } : {}) })
     return { ok: r.exitCode === 0, out: r.stdout, err: r.stderr.trim().slice(0, 300), isCut: r.isStdoutTruncated }
   } catch (err) {
@@ -49,11 +50,15 @@ export async function repoAt($: EngineInterface, dir: string, clock: Clock): Pro
   return { top, gitDir, common, side: `${common}/ystack-undo`, objects, format: format || 'sha1' }
 }
 
-/** The side repository, made on first use. A half-made one is made again: `git init` is safe to repeat. */
+/**
+ * The side repository, made on first use. It holds copies of untracked files, keys among them, so only its owner
+ * may open it (0700, files 0600). Windows has no such bits: it takes the permissions of the .git folder around it.
+ * A half-made one is made again: `git init` is safe to repeat.
+ */
 export async function ensureSide($: EngineInterface, repo: Repo, clock: Clock): Promise<void> {
   const link = `${repo.side}/objects/info/alternates`
   if ((await $.fs.read(link).catch(() => undefined)) === `${repo.objects}\n`) return
-  await must($, ['init', '-q', '--bare', '--template=', ...(repo.format === 'sha1' ? [] : [`--object-format=${repo.format}`]), repo.side], { cwd: repo.top, clock })
+  await must($, ['init', '-q', '--bare', '--shared=0600', '--template=', ...(repo.format === 'sha1' ? [] : [`--object-format=${repo.format}`]), repo.side], { cwd: repo.top, clock })
   await $.fs.write(link, `${repo.objects}\n`)
 }
 

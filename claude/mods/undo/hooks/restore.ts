@@ -3,10 +3,11 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { hashes, isWindowsPath, lfsContent, noFilters } from './content.ts'
 import { besideEnv, ensureSide, git, must, nul, sideArgs, split0, type Clock, type Repo } from './git.ts'
 import { buildTree, scratch, take, type Skipped, type Snapshot } from './snapshot.ts'
 
-export type Change = { path: string; kind: 'changed' | 'deleted' | 'added'; mode: string; oid: string }
+export type Change = { path: string; kind: 'changed' | 'deleted' | 'added'; mode: string; oid: string; now: string }
 export type Comparison = { changes: Change[]; tree: string; unread: Skipped[] }
 
 /** The mode of a submodule's entry. */
@@ -24,9 +25,24 @@ async function diffTrees($: EngineInterface, repo: Repo, snap: Snapshot, tree: s
     if (!m || left.has(path)) continue
     if (isWindows && m[3] === m[4] && m[5] === 'M') continue // only the mode, which Windows doesn't have
     const kind = m[5] === 'A' ? 'added' : m[5] === 'D' ? 'deleted' : 'changed'
-    found.push({ path, kind, mode: (kind === 'added' ? m[2] : m[1]) as string, oid: m[3] as string })
+    found.push({ path, kind, mode: (kind === 'added' ? m[2] : m[1]) as string, oid: m[3] as string, now: m[4] as string })
   }
-  return found
+  return settle($, repo, snap, found, clock)
+}
+
+/**
+ * Drops files that only look changed: the snapshot has the form git stores (LF, an LFS pointer) and the file now
+ * was read raw, because its time stamp moved.
+ */
+async function settle($: EngineInterface, repo: Repo, snap: Snapshot, changes: Change[], clock: Clock): Promise<Change[]> {
+  const isRaw = new Set(snap.meta.raw)
+  const unsure = changes.filter(c => c.kind === 'changed' && c.mode.startsWith('100') && !isRaw.has(c.path))
+  if (unsure.length === 0) return changes
+  const { env } = await noFilters($, repo, clock)
+  const lfs = await lfsContent($, repo, unsure.map(c => c.oid), clock)
+  const [converted, stored] = await Promise.all([hashes($, repo, env, unsure.map(c => c.path), false, clock), hashes($, repo, env, unsure.map(c => lfs.get(c.oid)?.path ?? c.path), true, clock)])
+  const same = new Set(unsure.filter((c, i) => converted[i] === c.oid || (lfs.has(c.oid) && stored[i] === c.now)).map(c => c.path))
+  return changes.filter(c => !same.has(c.path))
 }
 
 /** Files the snapshot holds that are on disk but that git doesn't list now (ignored since): they need saving and comparing too. */
@@ -88,7 +104,8 @@ export async function apply($: EngineInterface, repo: Repo, snap: Snapshot, init
       else wanted.push(c)
     }
   }
-  if (wanted.length > 0) await write($, repo, snap, wanted, clock)
+  const pointers = wanted.length > 0 ? await write($, repo, snap, wanted, clock) : []
+  left.push(...pointers)
 
   const removed: string[] = []
   if (init.isExact)
@@ -106,7 +123,7 @@ export async function apply($: EngineInterface, repo: Repo, snap: Snapshot, init
 
   // Look again rather than trust exit codes: a file another program holds open stays as it was.
   const after = new Set((await compare($, repo, snap, clock)).changes.map(c => c.path))
-  const failed = wanted.filter(c => after.has(c.path))
+  const failed = wanted.filter(c => after.has(c.path) && !pointers.some(p => p.path === c.path))
   left.push(...failed.map(c => ({ path: c.path, why: 'could not be written (is a program using it?)' })))
   return { saved, restored: wanted.filter(c => !after.has(c.path)).map(c => c.path), removed, added: added.map(c => c.path).filter(p => !removed.includes(p)), left }
 }
@@ -132,28 +149,63 @@ async function blockedBy($: EngineInterface, repo: Repo, path: string, isSaved: 
   return undefined
 }
 
-/** Writes these files from the snapshot. git makes the folders, links and modes; raw ones are then put in place byte for byte. */
-async function write($: EngineInterface, repo: Repo, snap: Snapshot, wanted: Change[], clock: Clock): Promise<void> {
+/**
+ * Writes these files from the snapshot. Links and files as git has them are checked out by git. A raw or LFS file is
+ * first laid out in the side repository, which only its owner can open, given its permission bits there, and then
+ * moved into place: it is never on show with wider permissions, or half written.
+ */
+async function write($: EngineInterface, repo: Repo, snap: Snapshot, wanted: Change[], clock: Clock): Promise<Skipped[]> {
   const index = await scratch($, repo, 'index')
   const out = await scratch($, repo, 'out')
-  const env = besideEnv(repo, index)
+  const filters = await noFilters($, repo, clock)
+  const env = { ...besideEnv(repo, index), ...filters.env }
+  const cwd = repo.top
   const isRaw = new Set(snap.meta.raw)
-  const raw = wanted.filter(c => isRaw.has(c.path))
+  const lfs = await lfsContent($, repo, wanted.filter(c => !isRaw.has(c.path) && c.mode.startsWith('100')).map(c => c.oid), clock)
+  const pointers: Skipped[] = []
+  for (const c of wanted) {
+    const at = isRaw.has(c.path) ? undefined : lfs.get(c.oid)
+    if (!at || (await $.fs.stat(at.path).catch(() => undefined))?.size === at.size) continue
+    lfs.delete(c.oid)
+    pointers.push({ path: c.path, why: 'only its LFS pointer: the content is not on this machine, `git lfs pull` fetches it' })
+  }
+  const staged = wanted.filter(c => isRaw.has(c.path) || lfs.has(c.oid))
+  const plain = wanted.filter(c => !staged.includes(c))
   try {
-    const cwd = repo.top
-    await must($, ['update-index', '--add', '-z', '--index-info'], { cwd, env, stdin: nul(wanted.map(c => `${c.mode} ${c.oid}\t${c.path}`)), clock })
-    await git($, ['checkout-index', '-f', '-z', '--stdin'], { cwd, env, stdin: nul(wanted.map(c => c.path)), clock })
-    if (raw.length === 0) return
-    // Under plain numbers no attribute matches, so git writes the bytes as stored.
-    await $.fs.remove(index).catch(() => undefined)
-    const plain = { GIT_INDEX_FILE: index, GIT_ATTR_NOSYSTEM: '1' }
-    const side = ['--git-dir', repo.side, '--work-tree', repo.side, '-c', 'core.bare=false', '-c', 'core.autocrlf=false', '-c', 'core.attributesFile=/dev/null']
-    await must($, [...side, 'update-index', '--add', '-z', '--index-info'], { cwd: repo.side, env: plain, stdin: nul(raw.map((c, i) => `${c.mode} ${c.oid}\t${i}`)), clock })
-    await must($, [...side, 'checkout-index', '-f', '-a', `--prefix=${out.slice(repo.side.length + 1)}/`], { cwd: repo.side, env: plain, clock })
-    for (const [i, c] of raw.entries()) await $.fs.rename(`${out}/${i}`, `${repo.top}/${c.path}`).catch(() => undefined)
+    // Where the folder is gone, or a link or file stands in the way, git first puts an empty file there: it clears the way safely.
+    const stats = await Promise.all(staged.map(c => $.fs.stat(`${repo.top}/${c.path}`).catch(() => undefined)))
+    const missing = staged.filter((_, i) => stats[i] === undefined || stats[i]?.isLink)
+    const empty = missing.length > 0 ? (await must($, ['hash-object', '-w', '--stdin'], { cwd, env, stdin: '', clock })).trim() : ''
+    const direct = [...plain.map(c => ({ ...c })), ...missing.map(c => ({ ...c, oid: empty }))]
+    if (direct.length > 0) {
+      await must($, ['update-index', '--add', '-z', '--index-info'], { cwd, env, stdin: nul(direct.map(c => `${c.mode} ${c.oid}\t${c.path}`)), clock })
+      await git($, ['checkout-index', '-f', '-z', '--stdin'], { cwd, env, stdin: nul(direct.map(c => c.path)), clock })
+      await $.fs.remove(index).catch(() => undefined)
+    }
+    const raw = staged.map((c, i) => ({ c, i })).filter(({ c }) => isRaw.has(c.path))
+    if (raw.length > 0) {
+      // Under plain numbers no attribute matches, so git writes the bytes as stored.
+      const plainEnv = { GIT_INDEX_FILE: index, GIT_ATTR_NOSYSTEM: '1' }
+      const side = ['--git-dir', repo.side, '--work-tree', repo.side, '-c', 'core.bare=false', '-c', 'core.autocrlf=false', '-c', 'core.attributesFile=/dev/null']
+      await must($, [...side, 'update-index', '--add', '-z', '--index-info'], { cwd: repo.side, env: plainEnv, stdin: nul(raw.map(({ c, i }) => `${c.mode} ${c.oid}\t${i}`)), clock })
+      await must($, [...side, 'checkout-index', '-f', '-a', `--prefix=${out.slice(repo.side.length + 1)}/`], { cwd: repo.side, env: plainEnv, clock })
+    }
+    if (lfs.size > 0) await $.fs.write(`${out}/made`, '') // makes the folder when there was nothing raw
+    for (const [i, c] of staged.entries()) if (!isRaw.has(c.path)) await $.fs.copy(lfs.get(c.oid)?.path as string, `${out}/${i}`)
+    if (!isWindowsPath(repo.top)) {
+      const byMode = new Map<string, string[]>()
+      for (const [i, c] of staged.entries()) {
+        const x = c.mode === '100755'
+        const mode = (Number.parseInt(snap.meta.modes[c.path] ?? (x ? '755' : '644'), 8) | (x ? 0o100 : 0)).toString(8)
+        byMode.set(mode, [...(byMode.get(mode) ?? []), String(i)])
+      }
+      for (const [mode, names] of byMode) await $.process.run(['chmod', mode, ...names], { cwd: out })
+    }
+    for (const [i, c] of staged.entries()) await $.fs.rename(`${out}/${i}`, `${repo.top}/${c.path}`).catch(() => undefined)
+    return pointers
   } finally {
     await $.fs.remove(index).catch(() => undefined)
-    for (let i = 0; i < raw.length; i++) await $.fs.remove(`${out}/${i}`).catch(() => undefined)
+    for (const name of ['made', ...staged.keys()]) await $.fs.remove(`${out}/${name}`).catch(() => undefined)
     await $.fs.remove(out).catch(() => undefined)
   }
 }

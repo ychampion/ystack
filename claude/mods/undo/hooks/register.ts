@@ -3,15 +3,15 @@ import type { EngineInterface, Register } from 'claude-code'
 import { readCommand, type Threat } from './danger.ts'
 import { TooSlow, budget, git, repoAt, split0, type Clock, type Repo } from './git.ts'
 import { apply, compare, type Change } from './restore.ts'
-import { list, prune, take, type Skipped, type Snapshot } from './snapshot.ts'
+import { buildTree, list, prune, take, type Cache, type Skipped, type Snapshot } from './snapshot.ts'
 
 /** What a snapshot may take before the turn's first change, and before a command that destroys files. */
 const TURN_MS = 1500
 const THREAT_MS = 4000
-/** After two that were too slow in a row, leave a repository alone this long. */
+/** After three that were too slow in a row, leave a repository alone this long. */
 const REST_MS = 10 * 60_000
 
-type State = { last?: string; slow: number; restUntil: number; isTold: boolean }
+type State = { cache: Cache; last?: string; slow: number; restUntil: number; isTold: boolean }
 const states = new Map<string, State>() // worktree -> what the last snapshots there were like
 const queue = new Map<string, Promise<unknown>>() // worktree -> the snapshot being taken
 let begun = new Map<string, Promise<void>>() // worktree -> this turn's first snapshot
@@ -66,7 +66,7 @@ async function ignoredUnder($: EngineInterface, repo: Repo, paths: readonly stri
 }
 
 function stateOf(repo: Repo): State {
-  const have = states.get(repo.top) ?? { slow: 0, restUntil: 0, isTold: false }
+  const have = states.get(repo.top) ?? { cache: new Map(), slow: 0, restUntil: 0, isTold: false }
   states.set(repo.top, have)
   return have
 }
@@ -82,12 +82,14 @@ async function snap($: EngineInterface, repo: Repo, why: string, ms: number, tar
     try {
       const clock = await budget($, ms)
       const extras = targets ? await ignoredUnder($, repo, targets, clock) : []
-      const made = await take($, repo, { clock, why, extras, ...(s.last ? { last: s.last } : {}) })
+      const made = await take($, repo, { clock, why, extras, cache: s.cache, ...(s.last ? { last: s.last } : {}) })
       if (made) s.last = made.tree
       s.slow = 0
     } catch (err) {
       const isSlow = err instanceof TooSlow
-      if (!isSlow || ++s.slow >= 2) s.restUntil = (await $.clock.now()) + REST_MS
+      // Finish the slow part, storing many changed files, without holding anyone up: the next one is quick.
+      if (isSlow && s.slow === 0) void budget($, 60_000).then(clock => buildTree($, repo, { clock, cache: s.cache })).catch(() => undefined)
+      if (!isSlow || ++s.slow >= 3) s.restUntil = (await $.clock.now()) + REST_MS
       if (!s.isTold) $.ui.toast(`undo: no snapshot of ${repo.top} this time (${isSlow ? `it took over ${ms / 1000} s` : (err as Error).message.slice(0, 160)}). Claude goes on; /undo can't bring back this step.`, { timeoutMs: 8000 })
       s.isTold = true
     }
