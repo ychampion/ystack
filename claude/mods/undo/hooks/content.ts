@@ -53,7 +53,8 @@ export async function privateFiles($: EngineInterface, repo: Repo, clock: Clock)
   const argv = ['find', '.', '(', '-name', '.git', '-o', '-name', 'node_modules', ')', '-prune', '-o', '-type', 'f', '!', '-perm', '-004', '-print0']
   const r = await $.process.run(argv, { cwd: repo.top, timeoutMs: Math.max(1, Math.ceil(left)) }).catch(() => undefined)
   const found = split0(r?.stdout ?? '').map(p => p.slice(2))
-  return r === undefined || r.isStdoutTruncated || found.length > MANY ? undefined : found
+  // An exit code other than 0 means folders it could not look into.
+  return r === undefined || r.exitCode !== 0 || r.isStdoutTruncated || found.length > MANY ? undefined : found
 }
 
 /** The permission bits of these files, as octal text, where not the usual ones; undefined when they can't be read. */

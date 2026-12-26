@@ -170,6 +170,8 @@ async function listText($: EngineInterface, repo: Repo, all: Snapshot[], clock: 
   ].join('\n')
 }
 
+/** Each hidden file is an argument of the diff command, and a command line has room for only so many. */
+const MAX_HIDDEN = 200
 const KEYS = /(^|\/)(\.env[^/]*|[^/]*\.(env|pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa)|credentials[^/]*|secrets?\.[^/]*)$/i
 
 async function showText($: EngineInterface, repo: Repo, s: Snapshot, clock: Clock): Promise<string> {
@@ -177,8 +179,9 @@ async function showText($: EngineInterface, repo: Repo, s: Snapshot, clock: Cloc
   if (c.changes.length === 0 && c.unread.length === 0) return `Nothing has changed since snapshot ${s.n}.`
   // The listing names files that tend to hold keys; their content stays out of the transcript.
   const hidden = c.changes.map(x => x.path).filter(p => s.meta.ignored.includes(p) || KEYS.test(p))
-  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree, '--', '.', ...hidden.slice(0, 200).map(p => `:(exclude,top,literal)${p}`)]
-  const patch = (await git($, args, { cwd: repo.top, env: { GIT_LITERAL_PATHSPECS: '0' }, clock })).out.split('\n')
+  const canHide = hidden.length <= MAX_HIDDEN
+  const args = ['--git-dir', repo.side, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', s.tree, c.tree, '--', '.', ...hidden.map(p => `:(exclude,top,literal)${p}`)]
+  const patch = canHide ? (await git($, args, { cwd: repo.top, env: { GIT_LITERAL_PATHSPECS: '0' }, clock })).out.split('\n') : [`The diff is left out: ${hidden.length} files may hold keys, too many to take out of it.`]
   const mark = { changed: 'M', deleted: 'D', added: '+' } as const
   return [
     `Since snapshot ${s.n} (${s.meta.why}): ${summary(c.changes)}`,

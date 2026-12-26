@@ -545,12 +545,13 @@ describe('undo on real repositories', () => {
     expect(r.restored).toEqual([])
   })
 
-  test.skipIf(process.platform === 'win32')('when the private files can not be listed, files come back readable by the owner only, and are named', async () => {
+  for (const [how, broken] of [['cut short', { isStdoutTruncated: true }], ['ended with an error', { exitCode: 1 }]] as const)
+  test.skipIf(process.platform === 'win32')(`when the list of private files ${how}, files come back readable by the owner only, and are named`, async () => {
     fs.chmodSync(join(dir, 'a.txt'), 0o600)
     put('open.txt', 'o')
     const e = engine() as unknown as { process: { run: (argv: string[], init?: object) => Promise<object> } }
     const { run } = e.process
-    e.process.run = async (argv, init) => ({ ...(await run(argv, init)), ...(argv[0] === 'find' ? { isStdoutTruncated: true } : {}) })
+    e.process.run = async (argv, init) => ({ ...(await run(argv, init)), ...(argv[0] === 'find' ? { stdout: '', ...broken } : {}) })
     const s = await take(e as never, await repo(), { clock: await clock(), why: 'x' })
     if (!s) throw new Error('no snapshot')
     rm('a.txt')
