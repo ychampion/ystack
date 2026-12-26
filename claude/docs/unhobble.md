@@ -169,10 +169,11 @@ So the check is cheap and doesn't misfire, and it waits for the problem instead 
 
 - **The same yes, again and again.** 16 of the 96 ended by asking to commit, push, merge or deploy. The person answered
   11 of those: six with a bare "yes" or "go", none with a no. The stops were right by the rules Claude had; nobody had
-  given it a standing yes. `/go-ahead` in `fresh-look` 0.2.0 is that yes. In interactive sessions on a test repo, Claude
+  given it a standing yes. `/go-ahead` in `fresh-look` 0.2.1 is that yes. In interactive sessions on a test repo, Claude
   without one stopped with the fix uncommitted. With one for commit and push it pushed to a branch, and asked before
-  merging and deploying, which the yes didn't name. The stop check, given the standing yes, was right on 22 of 22
-  (11 written cases, twice), among them failing tests, a force-push, making a repo public and "don't push yet".
+  merging and deploying, which the yes didn't name. The stop check, given the standing yes, was right on 24 of 24
+  (12 written cases, twice), among them failing tests, a force-push, making a repo public and a "don't push today" said
+  several messages earlier.
 - **Our own mods.** Auto mode reviews a command as Claude wrote it. When a hook changes it afterwards the review no longer
   counts, and the call is refused or waits for the person. In 30 days that hit 325 calls: 200 were subagent starts changed
   by `model-router` (fixed in its 0.2.0). Of the 39 shell refusals that showed a change by `iron-rules`, 35 were the

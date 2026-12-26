@@ -113,6 +113,18 @@ test('asking again for an approved step is judged with the approval, and sent ba
   expect(seen.asked[0]).toContain('<standing_yes>\ncommit and push my work\n</standing_yes>')
 })
 
+test('a limit said many messages ago still reaches the judge; too much to show means the stop stands', async ($, on) => {
+  const seen = engine(on, 'NEEDED\nThey said not to push yet.')
+  await go($, 'commit and push my work')
+  await say($, 'fix the bug, but do not push today')
+  for (const t of ['a', 'b', 'c', 'd', 'e']) await say($, `now part ${t}`)
+  expect((await stop($, ASKS)).block).toBeUndefined()
+  expect(seen.asked[0]).toContain('do not push today')
+  await say($, 'x'.repeat(41_000))
+  expect((await stop($, ASKS)).block).toBeUndefined()
+  expect(seen.asked).toHaveLength(1)
+})
+
 test('the second plain yes brings one offer, and nothing is recorded by it', async ($, on) => {
   const seen = engine(on)
   await say($, 'fix the bug')

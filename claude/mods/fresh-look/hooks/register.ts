@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, standingText } from './goahead'
-import { FRAMING, JUDGE_SYSTEM, addedText, cautionReason, isGiven, isInstructionFile, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, unattributed } from './look'
+import { FRAMING, JUDGE_SYSTEM, addedText, canReadAll, cautionReason, isGiven, isInstructionFile, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, unattributed } from './look'
 
 // Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
 // the write gate (tool.call), the framing line (prompt.submit), the fresh look at a stop (classic.Stop), and
@@ -57,7 +57,7 @@ async function loadTyped($: EngineInterface): Promise<void> {
   isLoaded = true
   const past = await $.session.messages().catch(() => [])
   const earlier = past.filter(m => m.role === 'user' && m.text.trim() !== '' && !m.toolResults?.length && !m.text.trimStart().startsWith('<')).map(m => m.text)
-  typed.unshift(...earlier.filter(t => !typed.includes(t)).slice(-60))
+  typed.unshift(...earlier.filter(t => !typed.includes(t)).slice(-1000))
 }
 
 /** What the call would add to an instruction file, or undefined when it is not such an edit. */
@@ -147,7 +147,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
     const message = e.last_assistant_message ?? ''
-    const yeses = isGoOn ? (await standing($)).map(y => y.text) : []
+    const yeses = isGoOn && canReadAll(typed) ? (await standing($)).map(y => y.text) : []
     const reason = isLookOn ? await freshLook($, 'main', typed, message, e.background_tasks, yeses) : undefined
     if (reason) return { block: reason }
     if (isGoOn) {
