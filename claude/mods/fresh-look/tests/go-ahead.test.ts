@@ -1,0 +1,147 @@
+import { expect, mock, test, type Engine } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+import { askedSteps, isPlainYes, offerText, parseGoArgs, readYeses, repeatedSteps, standingText } from '../hooks/goahead'
+
+const NOW = Date.parse('2026-12-26T12:00:00Z')
+const DAY = 24 * 3600 * 1000
+
+test('the shipping steps a message ends by asking for', async () => {
+  const cases: [string, string[]][] = [
+    ['Tests pass.\n\nWant me to commit this, merge it into main and deploy the site?', ['commit', 'merge', 'deploy']],
+    ['Ready for me to push these three commits to main?', ['push']],
+    ['Do you want PR #12 merged into main?', ['merge']],
+    ['Shall I open a pull request for this?', ['open pull requests for']],
+    ['Committed and pushed. The site is deployed.', []],
+    ['Want me to rename the helper too?', []],
+    ['Did the deploy finish on your side?', []], // a question, not an ask
+    ['Should I deploy?\n\nFirst part.\n\nSecond part.\n\nAll done.', []], // not at the end
+  ]
+  for (const [m, want] of cases) expect([m, askedSteps(m)]).toEqual([m, want])
+})
+
+test('a plain yes carries no condition', async () => {
+  for (const t of ['yes', 'Yes, commit all', 'go', 'ok do it', 'u have my OK', 'ship it']) expect([t, isPlainYes(t)]).toEqual([t, true])
+  for (const t of ['yes but not the deploy', 'no', 'ok, only commit', 'yes after the tests', 'ok, if you feel its right do it', 'yes?', 'go through the logs and tell me what you find in there, then we can talk', 'nah', 'yesterday it broke'])
+    expect([t, isPlainYes(t)]).toEqual([t, false])
+})
+
+test('two yeses in a month make an offer, unless a standing yes names the step', async () => {
+  const twice = [{ steps: ['push', 'deploy'], at: NOW - DAY }, { steps: ['push'], at: NOW }]
+  expect(repeatedSteps(twice, [], NOW)).toEqual(['push'])
+  expect(repeatedSteps(twice, [{ text: 'push when green', at: NOW }], NOW)).toEqual([])
+  expect(repeatedSteps([{ steps: ['push'], at: NOW - 40 * DAY }, { steps: ['push'], at: NOW }], [], NOW)).toEqual([])
+  expect(offerText(['commit', 'push', 'deploy'])).toBe('/go-ahead commit, push and deploy my own work here once its tests pass')
+})
+
+test('arguments, damaged stores and the words Claude gets', async () => {
+  expect(parseGoArgs('')).toEqual({ kind: 'list' })
+  expect(parseGoArgs('--everywhere')).toEqual({ kind: 'list' })
+  expect(parseGoArgs('remove 2')).toEqual({ kind: 'remove', n: 2 })
+  expect(parseGoArgs('remove stale branches')).toEqual({ kind: 'add', text: 'remove stale branches', isEverywhere: false })
+  expect(parseGoArgs('--everywhere commit my work')).toEqual({ kind: 'add', text: 'commit my work', isEverywhere: true })
+  expect(readYeses([{ text: 'a', at: 1 }, { text: 2 }, null, 'x'])).toEqual([{ text: 'a', at: 1 }])
+  const said = standingText([{ text: 'push once green', at: NOW }])
+  expect(said).toContain('"push once green" (2026-12-26)')
+  expect(said).toContain('nothing more')
+})
+
+type Seen = { asked: string[]; toasts: string[]; offers: string[]; contexts: string[][] }
+
+function engine(on: On, verdict = 'CAUTION\nThey approved it.'): Seen {
+  const seen: Seen = { asked: [], toasts: [], offers: [], contexts: [] }
+  const kept = new Map<string, unknown>()
+  mock.clock(on, { now: NOW })
+  on('store.get' as never, ((_: unknown, e: { key: string }) => ({ value: kept.get(e.key) })) as never)
+  on('store.set' as never, ((_: unknown, e: { key: string; value: unknown }) => (kept.set(e.key, e.value), { value: undefined })) as never)
+  on('session.root' as never, (() => ({ value: 'C:\\work\\site' })) as never)
+  on('session.messages' as never, (() => ({ value: [] })) as never)
+  on('session.model' as never, (() => ({ value: 'claude-opus-5-6' })) as never)
+  on('model.complete', (_, e) => {
+    seen.asked.push(String((e as unknown as { prompt: string }).prompt))
+    return { value: { isAnswered: true, text: verdict, usage: { input_tokens: 1, output_tokens: 1 } } as never }
+  })
+  on('ui.toast', (_, e) => {
+    seen.toasts.push((e as unknown as { text: string }).text)
+    return { value: undefined }
+  })
+  on('prompt.suggest' as never, ((_: unknown, e: { text: string }) => (seen.offers.push(e.text), { isShown: true })) as never)
+  on('prompt.submit', (_, e) => {
+    seen.contexts.push([...(e.context ?? [])])
+    return { text: e.text } as never
+  })
+  on('session.compact', (_, e) => ({ messages: e.messages }) as never)
+  on('classic.Stop', () => ({}))
+  return seen
+}
+
+const say = ($: Engine, text: string) => $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false } as Parameters<typeof $.prompt.submit>[0])
+const stop = ($: Engine, message: string) => $.classic.Stop({ stop_hook_active: false, last_assistant_message: message } as Parameters<typeof $.classic.Stop>[0])
+const go = ($: Engine, args: string, kind = 'composer') => $.command.run({ command: 'go-ahead', args, origin: { kind } } as never) as Promise<{ text: string; context?: string[] }>
+const ASKS = 'All tests pass.\n\nWant me to commit this and push it to main?'
+
+test('a standing yes reaches Claude at once, in the next session and after a compaction', async ($, on) => {
+  const seen = engine(on)
+  const r = await go($, 'commit and push my work here once its tests pass')
+  expect(r.context?.[0]).toContain('commit and push my work here')
+  await say($, 'fix the bug')
+  await say($, 'and the typo')
+  await $.session.compact({ messages: [{ role: 'user', text: 'x', toolUses: [] }] } as never)
+  await say($, 'go on')
+  expect(seen.contexts.map(c => c.some(t => t.includes('commit and push my work here')))).toEqual([true, false, true])
+})
+
+test('only the person can give or take one back', async ($, on) => {
+  engine(on)
+  for (const kind of ['sdk', 'plugin', 'peer', 'scheduled-trigger', 'unclassified']) expect((await go($, 'push everything', kind)).text).toContain('Only you')
+  expect((await go($, '')).text).toContain('No standing yes')
+  await go($, 'push my work')
+  expect((await go($, 'remove 1', 'sdk')).text).toContain('Only you')
+  expect((await go($, '')).text).toContain('1. push my work')
+  expect((await go($, 'remove 1')).context?.[0]).toContain('took back')
+  expect((await go($, '')).text).toContain('No standing yes')
+})
+
+test('asking again for an approved step is judged with the approval, and sent back', async ($, on) => {
+  const seen = engine(on)
+  await say($, 'fix the bug')
+  expect((await stop($, ASKS)).block).toBeUndefined()
+  expect(seen.asked).toHaveLength(0) // no standing yes: an ask to push is a needed stop, no model call
+  await go($, 'commit and push my work')
+  await say($, 'fix the other bug')
+  expect((await stop($, ASKS)).block).toContain('a fresh copy of you')
+  expect(seen.asked[0]).toContain('<standing_yes>\ncommit and push my work\n</standing_yes>')
+})
+
+test('the second plain yes brings one offer, and nothing is recorded by it', async ($, on) => {
+  const seen = engine(on)
+  await say($, 'fix the bug')
+  for (let i = 0; i < 4; i++) {
+    await stop($, ASKS)
+    await say($, 'yes')
+  }
+  await stop($, 'Pushed.')
+  expect(seen.offers).toEqual(['/go-ahead commit and push my own work here once its tests pass'])
+  expect((await go($, '')).text).toContain('No standing yes')
+})
+
+test('a yes with a condition is not counted', async ($, on) => {
+  const seen = engine(on)
+  await say($, 'fix the bug')
+  for (let i = 0; i < 3; i++) {
+    await stop($, ASKS)
+    await say($, 'yes but only commit')
+  }
+  await stop($, 'Committed.')
+  expect(seen.offers).toEqual([])
+})
+
+test('the setting turns it off', { options: { goAhead: false } }, async ($, on) => {
+  const seen = engine(on)
+  await say($, 'fix the bug')
+  for (let i = 0; i < 3; i++) {
+    await stop($, ASKS)
+    await say($, 'yes')
+  }
+  expect(seen.offers).toEqual([])
+})

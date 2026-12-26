@@ -37,11 +37,14 @@ const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v)
 
 const COMMIT_SUBCOMMANDS = 'commit|merge|cherry-pick|revert|rebase|am|pull'
 
-/** Adds -c user.name/-c user.email to every git invocation that can create commits. */
+/** The command runs git on another machine or in a container, where this process's environment doesn't reach. */
+export const runsElsewhere = (command: string): boolean => /(?:^|[;&|(\n]\s*)(?:\w+=\S*\s+)*(?:ssh|wsl|docker|podman|kubectl)(?:\.exe)?\s/i.test(command)
+
+/** Adds -c user.name/-c user.email to every git invocation that can create commits; `merge-base` and friends only read. */
 export function addGitIdentity(command: string, name: string, email: string): string {
   if (/user\.email\s*=/.test(command)) return command
   const re = new RegExp(
-    String.raw`\bgit((?:\s+-C\s+(?:"[^"]*"|'[^']*'|\S+))*)(\s+)(` + COMMIT_SUBCOMMANDS + String.raw`)\b`,
+    String.raw`\bgit((?:\s+-C\s+(?:"[^"]*"|'[^']*'|\S+))*)(\s+)(` + COMMIT_SUBCOMMANDS + String.raw`)(?![\w-])`,
     'g',
   )
   return command.replace(

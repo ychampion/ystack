@@ -1,6 +1,6 @@
 {
   "name": "iron-rules",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "House rules on shell calls, each off until you turn it on in /config: bun instead of npm, your git commit identity, no AI attribution in commits and PRs. Always blocks nested Windows shell deletes, whose quoting breaks.",
   "author": {
     "name": "ychampion"
@@ -9,7 +9,7 @@
     "gitName": {
       "type": "string",
       "title": "Git author name",
-      "description": "Added to every git commit, merge and rebase. Leave empty to keep git's own config.",
+      "description": "Set in git's environment for the session, so every commit, merge and rebase carries it. Leave empty to keep git's own config.",
       "default": ""
     },
     "gitEmail": {
@@ -20,14 +20,14 @@
     },
     "useBun": {
       "type": "boolean",
-      "title": "Rewrite npm/npx to bun/bunx",
-      "description": "Rewrites npm/npx commands to bun/bunx before they run.",
+      "title": "Use bun/bunx instead of npm/npx",
+      "description": "Tells Claude to use bun/bunx, and sends an npm/npx command back with the bun version.",
       "default": false
     },
     "noAttribution": {
       "type": "boolean",
-      "title": "Strip AI attribution from commits and PRs",
-      "description": "Removes Co-Authored-By Claude and \"Generated with Claude Code\" lines from commit and PR text.",
+      "title": "No AI attribution in commits and PRs",
+      "description": "Tells Claude to leave out Co-Authored-By Claude and \"Generated with Claude Code\", sends a command that has them back without them, and removes them from message files.",
       "default": false
     }
   }

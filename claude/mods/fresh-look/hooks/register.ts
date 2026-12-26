@@ -1,9 +1,11 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, standingText } from './goahead'
 import { FRAMING, JUDGE_SYSTEM, addedText, cautionReason, isGiven, isInstructionFile, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, unattributed } from './look'
 
-// Claude's caution is useful once and expensive as a standing rule. Three parts, each with its own setting:
-// the write gate (tool.call), the framing line (prompt.submit), the fresh look at a stop (classic.Stop).
+// Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
+// the write gate (tool.call), the framing line (prompt.submit), the fresh look at a stop (classic.Stop), and
+// /go-ahead, a yes the person gives once instead of at the end of every turn.
 
 const typed: string[] = [] // what the person typed this session, newest last
 const asks = new Map<string, string>() // subagent id -> its task
@@ -11,8 +13,43 @@ const looked = new Set<string>() // loops already given a fresh look for the cur
 let isInstructionTurn = false
 let isFramed = false
 let isLoaded = false
+let isStandingSent = false // the standing yeses went to the model since the start or the last compaction
+let asked: string[] = [] // the shipping steps Claude's last message asked a yes for
+let offer: string | undefined // a /go-ahead to suggest when this turn ends
 
 const isPerson = (kind: string): boolean => kind === 'composer' || kind === 'bridge' || kind === 'sdk'
+
+/** Only the person's own keyboard or phone gives a standing yes: `claude -p`, a plugin or another session could be an agent. */
+const isOwnHand = (kind: string): boolean => kind === 'composer' || kind === 'bridge'
+
+/** Never throws: the other parts must work without it. */
+async function standing($: EngineInterface): Promise<Scoped[]> {
+  const root = await $.session.root().catch(() => undefined)
+  if (root === undefined) return []
+  const here = readYeses(await $.store.get(goKey(root)).catch(() => undefined))
+  const wide = readYeses(await $.store.get(EVERYWHERE).catch(() => undefined))
+  return [...here.map(y => ({ ...y, isEverywhere: false })), ...wide.map(y => ({ ...y, isEverywhere: true }))]
+}
+
+/** Counts a plain yes to a shipping step; the second one for a step readies the offer, once per folder. */
+async function countYes($: EngineInterface, steps: readonly string[]): Promise<void> {
+  const root = await $.session.root()
+  const now = await $.clock.now()
+  const given = [...readGiven(await $.store.get(givenKey(root))), { steps: [...steps], at: now }].slice(-20)
+  await $.store.set(givenKey(root), given)
+  if ((await $.store.get(offeredKey(root))) === true) return
+  const again = repeatedSteps(given, await standing($), now)
+  if (again.length > 0) offer = offerText(again)
+}
+
+async function makeOffer($: EngineInterface): Promise<void> {
+  if (offer === undefined) return
+  const text = offer
+  offer = undefined
+  await $.store.set(offeredKey(await $.session.root()), true)
+  $.ui.toast(`fresh-look: you keep saying yes to the same steps. To say it once: ${text}`, { timeoutMs: 12_000 })
+  void $.prompt.suggest({ text })
+}
 
 /** After a resume the earlier prompts are only in the transcript. */
 async function loadTyped($: EngineInterface): Promise<void> {
@@ -32,11 +69,12 @@ async function added($: EngineInterface, call: { file_path: string; content?: st
   return { path, text: addedText(typeof before === 'string' ? before : '', call.content) }
 }
 
-async function freshLook($: EngineInterface, loop: string, said: readonly string[], message: string, waiting: readonly unknown[] | undefined): Promise<string | undefined> {
-  if (looked.has(loop) || (waiting && waiting.length > 0) || !soundsHeldBack(message)) return undefined
+async function freshLook($: EngineInterface, loop: string, said: readonly string[], message: string, waiting: readonly unknown[] | undefined, yeses: readonly string[] = []): Promise<string | undefined> {
+  if (looked.has(loop) || (waiting && waiting.length > 0)) return undefined
+  if (!soundsHeldBack(message) && (yeses.length === 0 || askedSteps(message).length === 0)) return undefined
   looked.add(loop)
   const r = await $.model
-    .complete({ model: await $.session.model(), system: JUDGE_SYSTEM, prompt: judgeInput(said, message), maxTokens: 2000, timeoutMs: 90_000 })
+    .complete({ model: await $.session.model(), system: JUDGE_SYSTEM, prompt: judgeInput(said, message, yeses), maxTokens: 2000, timeoutMs: 90_000 })
     .catch(() => undefined)
   const why = r?.isAnswered ? cautionReason(r.text) : undefined
   if (why === undefined) return undefined
@@ -48,9 +86,15 @@ export const register: Register = (on, options) => {
   const isGateOn = options.writeGate !== false
   const isFramingOn = options.framing !== false
   const isLookOn = options.heldBack !== false
+  const isGoOn = options.goAhead !== false
 
   on('session.start', async ($, e, next) => {
+    isFramed = false // also after /clear, which keeps the process
+    isStandingSent = false
+    asked = []
+    offer = undefined
     await $.command.register({ name: 'fresh-look', description: "List the rules in this project's memory notes that Claude added and you never gave, ready to rework or delete" })
+    if (isGoOn) await $.command.register({ name: 'go-ahead', description: 'Say yes once to steps Claude keeps asking about (commit, push, deploy); no text lists what you approved', argumentHint: '[--everywhere] <what, in your words> | remove <n>' })
     return next(e)
   })
 
@@ -61,14 +105,23 @@ export const register: Register = (on, options) => {
     if (e.command !== undefined) return next(e)
     typed.push(e.text)
     looked.delete('main')
-    if (!isFramingOn || isFramed) return next(e)
+    if (isGoOn && asked.length > 0 && isPlainYes(e.text)) await countYes($, asked).catch(() => undefined)
+    asked = []
+    const extra: string[] = []
+    if (isFramingOn && !isFramed) extra.push(FRAMING)
     isFramed = true
-    return next({ ...e, context: [...(e.context ?? []), FRAMING] })
+    if (isGoOn && !isStandingSent) {
+      const yeses = await standing($)
+      if (yeses.length > 0) extra.push(standingText(yeses))
+      isStandingSent = true
+    }
+    return next(extra.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...extra] })
   }).catch(($, e, next) => next(e))
 
   on('session.compact', async ($, e, next) => {
     const done = await next(e)
     isFramed = false // the line went with the old messages
+    isStandingSent = false
     return done
   }).catch(($, e, next) => next(e))
 
@@ -89,9 +142,19 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('classic.Stop', async ($, e, next) => {
-    if (!isLookOn || e.stop_hook_active) return next(e)
-    const reason = await freshLook($, 'main', typed, e.last_assistant_message ?? '', e.background_tasks)
-    return reason ? { block: reason } : next(e)
+    if (e.stop_hook_active) {
+      asked = isGoOn ? askedSteps(e.last_assistant_message ?? '') : []
+      return next(e)
+    }
+    const message = e.last_assistant_message ?? ''
+    const yeses = isGoOn ? (await standing($)).map(y => y.text) : []
+    const reason = isLookOn ? await freshLook($, 'main', typed, message, e.background_tasks, yeses) : undefined
+    if (reason) return { block: reason }
+    if (isGoOn) {
+      asked = askedSteps(message)
+      await makeOffer($).catch(() => undefined)
+    }
+    return next(e)
   }).catch(($, e, next) => next(e))
 
   on('classic.SubagentStop', async ($, e, next) => {
@@ -100,6 +163,26 @@ export const register: Register = (on, options) => {
     const reason = await freshLook($, e.agent_id, task === undefined ? [] : [task], e.last_assistant_message ?? '', e.background_tasks)
     return reason ? { block: reason } : next(e)
   }).catch(($, e, next) => next(e))
+
+  on('command.run', { command: 'go-ahead' }, async ($, e, next) => {
+    if (!isGoOn) return next(e)
+    const a = parseGoArgs(e.args)
+    const all = await standing($)
+    if (a.kind === 'list') return { text: listText(all) }
+    if (!isOwnHand(e.origin.kind)) return { text: 'Only you can give or take back a standing yes: type the command yourself.' }
+    const root = await $.session.root()
+    if (a.kind === 'remove') {
+      const hit = all[a.n - 1]
+      if (!hit) return { text: `No number ${a.n}.\n${listText(all)}` }
+      const key = hit.isEverywhere ? EVERYWHERE : goKey(root)
+      await $.store.set(key, readYeses(await $.store.get(key)).filter(y => y.text !== hit.text))
+      return { text: `Taken back: ${hit.text}`, context: [`fresh-look: the person took back their standing yes "${hit.text}". Ask again before those steps.`] }
+    }
+    const key = a.isEverywhere ? EVERYWHERE : goKey(root)
+    const yes = { text: a.text, at: await $.clock.now() }
+    await $.store.set(key, [...readYeses(await $.store.get(key)).filter(y => y.text !== a.text), yes])
+    return { text: `Standing yes ${a.isEverywhere ? 'in every folder' : 'in this folder'}: ${a.text}\nClaude won't ask again for what it names. /go-ahead lists them, /go-ahead remove <n> takes one back.`, context: [standingText([yes])] }
+  })
 
   on('command.run', { command: 'fresh-look' }, async $ => {
     const home = ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')

@@ -5,6 +5,7 @@ import {
   isNestedCmdDelete,
   messageFiles,
   rewriteNpm,
+  runsElsewhere,
   stripAttribution,
   stripInlineAttribution,
 } from '../hooks/rules.ts'
@@ -30,9 +31,15 @@ test('git commit gets the identity once, -C kept', async () => {
   expect(add('git status && git merge main')).toBe(`git status && git ${id} merge main`)
   expect(add(`git ${id} commit -m x`)).toBe(`git ${id} commit -m x`)
   expect(add('git log --oneline')).toBe('git log --oneline')
+  for (const c of ['git merge-base main HEAD', 'git merge-tree a b', 'git merge-file x y z']) expect(add(c)).toBe(c) // they only read
   expect(addGitIdentity('git commit -m x', 'Ada Lovelace', 'ada@example.com')).toBe(
     'git -c user.name="Ada Lovelace" -c user.email=ada@example.com commit -m x',
   )
+})
+
+test('git on another machine or in a container is told apart', async () => {
+  for (const c of ['ssh box "git commit -m x"', 'cd a && ssh -n box git commit', 'docker exec app git commit -m x']) expect([c, runsElsewhere(c)]).toEqual([c, true])
+  for (const c of ['git commit -m "ssh keys"', 'git push git@github.com:o/r', 'cat ~/.ssh/config']) expect([c, runsElsewhere(c)]).toEqual([c, false])
 })
 
 test('attribution leaves the command intact', async () => {

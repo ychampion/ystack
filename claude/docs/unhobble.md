@@ -162,7 +162,23 @@ building against it.
   spending, a refused permission, a choice only the person could make). On 14 written cases, run twice, it caught
   every needless stop (16 of 16) and let every needed one stand (12 of 12). One check costs about $0.02 and 2 seconds.
 
-So the check is cheap and doesn't misfire, and it waits for the problem instead of assuming it. What isn't measured
-yet is how often long 5.6 sessions need it: almost none of those 30 days ran on 5.6.
+So the check is cheap and doesn't misfire, and it waits for the problem instead of assuming it. Almost none of those
+30 days ran on 5.6.
+
+**On 5.6 itself** (one heavy user, nine days, 96 turn endings), plain refusals were rare. Two other things cost the time:
+
+- **The same yes, again and again.** 16 of the 96 ended by asking to commit, push, merge or deploy. The person answered
+  11 of those: six with a bare "yes" or "go", none with a no. The stops were right by the rules Claude had; nobody had
+  given it a standing yes. `/go-ahead` in `fresh-look` 0.2.0 is that yes. In interactive sessions on a test repo, Claude
+  without one stopped with the fix uncommitted. With one for commit and push it pushed to a branch, and asked before
+  merging and deploying, which the yes didn't name. The stop check, given the standing yes, was right on 22 of 22
+  (11 written cases, twice), among them failing tests, a force-push, making a repo public and "don't push yet".
+- **Our own mods.** Auto mode reviews a command as Claude wrote it. When a hook changes it afterwards the review no longer
+  counts, and the call is refused or waits for the person. In 30 days that hit 325 calls: 200 were subagent starts changed
+  by `model-router` (fixed in its 0.2.0). Of the 39 shell refusals that showed a change by `iron-rules`, 35 were the
+  commit identity, ten of them on `git merge-base`, which only reads. `iron-rules` 0.3.0 changes no command.
+
+If you write a mod: never change a call's input in `tool.call`. Set the environment, say the rule up front, or send the
+call back with the version you want.
 
 Run the audit on your own setup: ask Claude to "unhobble" it, or name the skill.

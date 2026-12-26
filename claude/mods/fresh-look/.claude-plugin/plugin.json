@@ -1,7 +1,7 @@
 {
   "name": "fresh-look",
-  "version": "0.1.1",
-  "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /fresh-look lists the rules Claude has added.",
+  "version": "0.2.0",
+  "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /go-ahead <what> says yes once to steps it keeps asking about, such as commit, push and deploy. /fresh-look lists the rules Claude has added.",
   "author": {
     "name": "ychampion"
   },
@@ -22,6 +22,12 @@
       "type": "boolean",
       "title": "Take a fresh look when Claude holds back",
       "description": "When Claude ends a turn having held back out of caution, ask a fresh copy of the same model whether anything you said requires it. At most once per request; when unsure, the stop stands.",
+      "default": true
+    },
+    "goAhead": {
+      "type": "boolean",
+      "title": "Standing yes with /go-ahead",
+      "description": "Adds /go-ahead: approve steps once, in your own words, and Claude stops asking for them. Suggests one after you have said a plain yes to the same step twice in a folder; records nothing until you press Enter.",
       "default": true
     }
   }
