@@ -2,6 +2,9 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { type NoteFile, auditMemory, formatAudit, namedPaths } from './audit.ts'
 import { type Entry, type Index, buildIndex, focus, headIndex, match, matchPrompt, parseNote, projectDir, promptPointer } from './index.ts'
+import { findArchived, readArchive } from './archive.ts'
+import { type Folder, archiveCommand, markDay, markUsed, sweep } from './expiry.ts'
+import { notesNamed } from './usage.ts'
 import { type Correction, DRAFT_SYSTEM, alike, correctionsIn, draftInput, draftText, draftedRule, isWritten, readCorrections } from './draft.ts'
 import { type Uses, COVERED_SYSTEM, counted, coveredInput, coveredNote, didNotHold, isCheckable, isRepeatedCorrection, saidBefore, staleTag, unusedNotes } from './trust.ts'
 
@@ -12,6 +15,9 @@ let building: Promise<Indexes> | undefined
 const told = new Set<string>()
 let own: Set<string> | undefined // this session's memory folders: its project's and the home folder's
 let recallOnPrompt = true
+let expireDays = 0
+let lookedOn = 0 // when this session last looked for notes to archive
+let folder: Folder | undefined
 let offer: string | undefined // a drafted CLAUDE.md line, offered when this turn ends
 
 /** Prompts that start or steer a task: typed, sent from a phone, or an SDK host's turn. Not notifications or peers. */
@@ -28,13 +34,16 @@ async function load($: EngineInterface): Promise<Indexes> {
   for (const p of projects) {
     if (p.kind !== 'dir') continue
     const dir = `${h}/.claude/projects/${p.name}/memory`
-    const files = await $.fs.list(dir).catch(() => [])
-    for (const f of files) {
-      if (f.kind !== 'file' || !f.name.endsWith('.md') || f.name === 'MEMORY.md') continue
-      const text = await $.fs.read(`${dir}/${f.name}`).catch(() => undefined)
-      const e = typeof text === 'string' ? parseNote(`${dir}/${f.name}`, text, false) : undefined
-      if (e) notes.push({ ...e, project: p.name })
-      if (notes.length > 3000) break
+    // An archived note is still found, so one that turns out to be needed is offered back.
+    for (const at of expireDays > 0 ? [dir, `${dir}/.archive`] : [dir]) {
+      const files = await $.fs.list(at).catch(() => [])
+      for (const f of files) {
+        if (f.kind !== 'file' || !f.name.endsWith('.md') || f.name === 'MEMORY.md') continue
+        const text = await $.fs.read(`${at}/${f.name}`).catch(() => undefined)
+        const e = typeof text === 'string' ? parseNote(`${at}/${f.name}`, text, false) : undefined
+        if (e) notes.push({ ...e, project: p.name })
+        if (notes.length > 3000) break
+      }
     }
   }
   const skills: Entry[] = []
@@ -56,11 +65,37 @@ async function ownFolders($: EngineInterface) {
   return own
 }
 
+async function ownFolder($: EngineInterface): Promise<Folder> {
+  const project = projectDir(await $.session.root())
+  return (folder ??= { project, dir: `${await home($)}/.claude/projects/${project}/memory` })
+}
+
+/** With expireDays: a use of this project's notes restarts their clock. Lost ones are caught by the next. */
+async function used($: EngineInterface, text: string): Promise<void> {
+  const f = await ownFolder($)
+  const files = notesNamed(text, f.project)
+  if (files.length > 0) await markUsed($, f, files).catch(() => undefined)
+}
+
+/** Once a day, behind a typed prompt: at session start a dialog would hide the message. */
+async function expire($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  if (now - lookedOn < 3_600_000) return
+  lookedOn = now
+  const f = await ownFolder($)
+  await markDay($, f)
+  await ready($) // never move notes from under a half-built index
+  const said = await sweep($, f, expireDays)
+  indexes = building = undefined
+  if (said !== undefined) $.ui.toast(said, { timeoutMs: 15_000 })
+}
+
 /** Counted so /memory-audit can say which notes nobody uses. Never in the way of the recall itself. */
 async function count($: EngineInterface, paths: readonly string[]): Promise<void> {
   try {
     const uses = (await $.store.get('uses')) as Uses | undefined
     await $.store.set('uses', counted(uses, paths, await $.clock.now()))
+    if (expireDays > 0) await used($, paths.join('\n'))
   } catch {
     // a lost count is fine
   }
@@ -78,7 +113,9 @@ async function tagsFor($: EngineInterface, paths: readonly string[]): Promise<Ma
       if (!(await $.fs.exists(p.startsWith('~') ? `${h}${p.slice(1)}` : p).catch(() => true))) gone.push(p)
     }
     const tag = staleTag(gone)
-    if (tag !== '') tags.set(path, tag)
+    const archived = path.match(/\/\.archive\/([^/]+)\.md$/)?.[1]
+    if (archived !== undefined) tags.set(path, `${tag} [archived; if it helps, tell the user /memory-archive restore ${archived} brings it back]`)
+    else if (tag !== '') tags.set(path, tag)
   }
   return tags
 }
@@ -103,6 +140,8 @@ async function auditFolder($: EngineInterface, dir: string, h: string): Promise<
     }
   }
   const audit = auditMemory(notes, typeof index === 'string' ? index : undefined, missing)
+  const archived = await readArchive($, dir).catch(() => [])
+  audit.brokenLinks = audit.brokenLinks.filter(b => !findArchived(archived, b.link))
   const uses = (await $.store.get('uses').catch(() => undefined)) as Uses | undefined
   const unused = unusedNotes(uses, notes.map(n => `${dir}/${n.file}`), await $.clock.now())
   return { text: formatAudit(dir, audit, notes.length, typeof index === 'string', unused), count: notes.length }
@@ -133,6 +172,7 @@ async function earlierCorrections($: EngineInterface, text: string): Promise<Cor
 export const register: Register = (on, options) => {
   const isDraftOn = options.draftRule === true
   recallOnPrompt = options.recallOnPrompt !== false
+  expireDays = typeof options.expireDays === 'number' && options.expireDays > 0 ? Math.ceil(options.expireDays) : 0
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -141,6 +181,11 @@ export const register: Register = (on, options) => {
       description: 'Report broken [[links]], index problems, likely duplicates and stale paths in memory notes (changes nothing)',
       argumentHint: '[all]',
     })
+    // Turned off again, the command stays for as long as there is something to bring back.
+    if (expireDays > 0 || (await $.fs.exists(`${(await ownFolder($)).dir}/.archive/archive.json`).catch(() => false))) {
+      await $.command.register({ name: 'memory-archive', description: 'Notes that expireDays moved to memory/.archive/: list them, or bring one back', argumentHint: '[restore <name|all> | keep <name> | now]' })
+    }
+    if (expireDays > 0) void ownFolder($).then(f => markDay($, f)).catch(() => undefined)
     void ready($) // build in the background; the first prompt or error waits for it at most once
     return started
   })
@@ -148,6 +193,14 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (e.tool === 'Read' && /[\\/]memory[\\/][^\\/]+\.md$/i.test(e.file_path)) void count($, [e.file_path.replace(/\\/g, '/')])
+    if (expireDays > 0 && ran.deny === undefined) {
+      if (e.tool === 'Edit' || e.tool === 'Write') void used($, e.file_path)
+      else if (e.tool === 'Bash' || e.tool === 'PowerShell') void used($, e.command)
+      // Claude may still hold an old MEMORY.md, or follow a [[link]]: say where the note went.
+      const gone = e.tool === 'Read' && ran.isError === true ? e.file_path.replace(/\\/g, '/').match(/^(.*\/memory)\/([^/]+\.md)$/) : null
+      const a = gone ? findArchived(await readArchive($, gone[1]!).catch(() => []), gone[2]!) : undefined
+      if (a && ran.isError === true) return { ...ran, context: [...(ran.context ?? []), `memory-recall: that note was archived because nobody used it. It is at ${gone![1]}/.archive/${a.stored}; if it helps, tell the user /memory-archive restore ${a.file.replace(/\.md$/, '')} brings it back.`] }
+    }
     if (ran.isError !== true || typeof ran.text !== 'string' || ran.text.length < 12) return ran
     const idx = (await ready($)).all
     // The error itself, not the command: a long command's paths and cmdlet names matched generic notes (seen live).
@@ -169,6 +222,7 @@ export const register: Register = (on, options) => {
 
   // Task-start recall: a strong match between a typed request and a note's name and description adds a short pointer.
   on('prompt.submit', async ($, e, next) => {
+    if (expireDays > 0 && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) $.clock.after(0, () => void expire($).catch(() => undefined))
     if ((!recallOnPrompt && !isDraftOn) || e.command || e.isMeta || !TYPED.has(e.origin.kind) || e.text.trim().length < 15) return next(e)
     const { notes } = await ready($)
     const own = await ownFolders($)
@@ -211,6 +265,13 @@ export const register: Register = (on, options) => {
       return next(e)
     }).catch(($, e, next) => next(e))
   }
+
+  on('command.run', { command: 'memory-archive' }, async ($, e) => {
+    const f = await ownFolder($)
+    const text = await archiveCommand($, f, expireDays, e.args).catch((err: unknown) => `Nothing more was changed: ${String(err).slice(0, 200)}`)
+    indexes = building = undefined
+    return { text }
+  })
 
   on('command.run', { command: 'memory-audit' }, async ($, e) => {
     const h = await home($)
