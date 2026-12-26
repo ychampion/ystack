@@ -39,6 +39,7 @@ test('a branch no test enters is tried, an edge that changes nothing is not', {}
   expect(after('  if (n < lo) return lo;')).toEqual(['  if (false) return lo;'])
   expect(after('  if (f(n) < lo) return 0')).toEqual(['  if (false) return 0', '  if (f(n) <= lo) return 0'])
   expect(after('const m = a < b ? a : b')).toEqual([])
+  expect(after('if (kg > 5) cost += (kg - 5) * fee').some(l => l.includes('>='))).toBe(false)
   expect(after('    if total > 50:')).toEqual(['    if False:', '    if total >= 50:'])
 })
 

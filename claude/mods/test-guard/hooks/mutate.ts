@@ -49,6 +49,9 @@ function neverTaken(line: string, plain: string): string | undefined {
 
 /** `if (n < lo) return lo` and `a < b ? a : b` give the same answer with `<=`: no test could tell. */
 function isSameAtEdge(plain: string): boolean {
+  // `if (kg > 5) cost += (kg - 5) * 3`: at 5 it adds nothing either way.
+  const over = /([\w.]+) [<>]=? ([\w.]+)/.exec(plain)
+  if (over && plain.includes(`${over[1]} - ${over[2]}`)) return true
   const m = /([\w.]+) [<>]=? ([\w.]+)\)?\s*(?:return ([\w.]+)|\? ([\w.]+) : ([\w.]+))\s*[;)]*\s*$/.exec(plain)
   if (!m) return false
   const both = [m[1], m[2]]

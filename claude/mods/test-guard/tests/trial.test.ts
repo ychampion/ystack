@@ -1,6 +1,6 @@
 import { expect, mock, test, type Engine } from 'claude-code/testing'
 
-import { runner } from '../hooks/trial.ts'
+import { isNamed, runner } from '../hooks/trial.ts'
 import type { On } from 'claude-code'
 
 const CODE = 'export const big = (n) => n > 10\n'
@@ -82,4 +82,11 @@ test('no shell, and links are checked out as plain files', { options: { mutants:
 test('a project without package.json whose tests use node:test runs them with node', {}, async () => {
   expect(runner(undefined, ['test/a.test.js'], 'python', true)).toEqual(['node', '--test', 'test/a.test.js'])
   expect(runner(undefined, ['test/a.test.js'], 'python')).toBe(undefined)
+})
+
+test('only code the new tests name is changed', {}, async () => {
+  const text = "const { retry } = require('../src/retry')"
+  expect(isNamed('src/retry.js', text)).toBe(true)
+  expect(isNamed('src/split.js', text)).toBe(false)
+  expect(isNamed('src/cart/index.ts', "import { add } from '../src/cart'")).toBe(true)
 })

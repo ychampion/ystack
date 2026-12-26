@@ -27,6 +27,14 @@ export function runner(pkg: string | undefined, tests: readonly string[], python
   return ['bun', 'test', '--bail', ...tests.map(t => `./${t}`)]
 }
 
+/** Whether a test's text names this file, by its name without the ending (or its folder's, for an index file). */
+export function isNamed(rel: string, testText: string): boolean {
+  const parts = rel.replace(/\.\w+$/, '').split('/')
+  const last = parts.pop() ?? ''
+  const name = /^(?:index|__init__|mod)$/.test(last) ? (parts.pop() ?? last) : last
+  return new RegExp(`(?<![\\w-])${name.replace(/[^\w-]/g, '\\$&')}(?![\\w-])`).test(testText)
+}
+
 /** A path with every link followed, or undefined when it leads nowhere. */
 async function real($: EngineInterface, path: string): Promise<string | undefined> {
   const p = (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath
@@ -63,6 +71,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     if (path !== undefined && isIn(path, root)) inside.push({ rel: path.slice(root.length + 1), before })
   }
   const tests: string[] = []
+  let testText = ''
   let isNodeTest = true // the files say so themselves: such a project often has no package.json at all
   const sources: { rel: string; text: string; lines: Set<number> }[] = []
   for (const { rel, before } of inside) {
@@ -73,10 +82,13 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     if (!TEST_FILE.test(rel)) sources.push({ rel, text, lines })
     else if ([...lines].some(n => /\b(?:it|test)(?:\.\w+)*\s*\(|^\s*(?:async\s+)?def\s+test_/.test(text.split('\n')[n - 1] ?? ''))) {
       tests.push(rel)
+      testText += text
       isNodeTest &&= /['"]node:test['"]/.test(text)
     }
   }
   if (tests.length === 0 || sources.length === 0) return undefined
+  // Only code the new tests name: the rest has its own tests, which are not run here, so every change to it would look missed.
+  const aimed = sources.filter(s => isNamed(s.rel, testText))
 
   // The package the first new test belongs to: its folder holds the dependencies and is where the runner starts.
   const listed = await git($, root, ['ls-files', '-co', '--exclude-standard'])
@@ -86,7 +98,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
   const isPython = tests[0]!.endsWith('.py')
   while (home !== '' && !files.includes(`${home}/${isPython ? 'pyproject.toml' : 'package.json'}`)) home = home.includes('/') ? home.replace(/\/[^/]*$/, '') : ''
   // Another workspace package is imported through node_modules, which leads to the real one: a change to its copy would never be seen.
-  const near = sources.filter(s => home === '' || s.rel.startsWith(`${home}/`))
+  const near = aimed.filter(s => home === '' || s.rel.startsWith(`${home}/`))
   const all = spread(near.flatMap(s => mutants(s.text, s.lines).map(m => ({ ...m, file: s.rel, text: s.text }))), MAX_MUTANTS)
   if (all.length === 0) return undefined
   const at = (dir: string): string => (home === '' ? dir : `${dir}/${home}`)
