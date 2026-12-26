@@ -45,20 +45,18 @@ export function listText(settings: Json, dirs: string, list: readonly Extra[] = 
 export type Trigger = { on: 'command' | 'prompt' | 'reply'; match: RegExp }
 
 export const TRIGGERS: Readonly<Record<string, Trigger>> = {
-  numbers: { on: 'reply', match: /\b\d+(?:\.\d+)?\s?(?:ms|%|x faster|times faster|tokens\/s|req\/s)\b/i },
-  disclose: { on: 'command', match: /\bgit rm\b|\brm (?:-\w+ )*\S+\.(?:ts|tsx|js|py|rs|go)\b/ },
-  tamper: { on: 'prompt', match: /\b(?:make|get|fix)\b.{0,40}\btests?\b.{0,20}\b(?:pass|green|work)/i },
-  budget: { on: 'prompt', match: /\b(?:stop|quit|enough|don['’]?t).{0,30}\b(?:re-?)?(?:check|test|verify)ing\b|\bover-?(?:check|verif)/i },
-  mutants: { on: 'prompt', match: /\b(?:write|add)\b.{0,30}\b(?:unit )?tests\b/i },
-  snapshots: { on: 'command', match: /\brm -\w*r|\bgit clean\b|\bRemove-Item\b.*-Recurse/ },
-  devServer: { on: 'command', match: /\b(?:vite|next|astro|webpack)\b.*(?:--host\b|0\.0\.0\.0)/ },
-  migrations: { on: 'command', match: /\bgit worktree add\b/ },
-  strayFiles: { on: 'command', match: /\bgit add (?:-A|--all|\.)(?:\s|$)/ },
-  keepScope: { on: 'prompt', match: /\b(?:for now|for (?:\d+|a few) days|until (?:monday|tuesday|wednesday|thursday|friday|tomorrow|next week)|not yet)\b/i },
-  securityDoc: { on: 'reply', match: /\b(?:security (?:risk|concern|reasons)|could be (?:abused|exploited))\b/i },
-  splitWaits: { on: 'command', match: /\bsleep (?:[3-9]\d\d|\d{4,})\b|\buntil .*; do sleep/ },
-  askDeadline: { on: 'prompt', match: /\b(?:build|make|create)\b.{0,60}\b(?:app|product|platform|site|game)\b/i },
-  oneByOne: { on: 'prompt', match: /\b(?:interview me|ask me questions|one (?:question )?at a time)\b/i },
+  'undo-snapshots': { on: 'command', match: /\brm -\w*r|\bgit (?:clean|reset --hard|checkout -- )|\bRemove-Item\b.*-Recurse/ },
+  'push-guard-dev-server': { on: 'command', match: /\b(?:vite|next|astro|webpack|http\.server|http-server)\b.*(?:--host\b|0\.0\.0\.0)/ },
+  'push-guard-stray-files': { on: 'command', match: /\bgit add (?:-A|--all|\.)(?:\s|$)/ },
+  'lanes-migrations': { on: 'command', match: /\b(?:makemigrations|migrate dev|migration:(?:create|generate)|alembic revision|db:migrate)\b/ },
+  'lanes-worktree-tools': { on: 'command', match: /\bgit worktree add\b/ },
+  'vault-residue': { on: 'prompt', match: /\b(?:leaked|exposed|rotate|revoke)\b.{0,40}\b(?:key|token|secret|password)s?\b/i },
+  'keep-scope': { on: 'prompt', match: /\b(?:don['’]?t|do not|never|no)\b.{0,60}\b(?:for now|yet|this (?:week|pr|time)|until \w+day|until tomorrow|for (?:\d+|a few) days)\b/i },
+  'security-doc': { on: 'reply', match: /\b(?:security (?:risk|concern|reasons)|could be (?:abused|exploited))\b/i },
+  'slop-guard-layout': { on: 'prompt', match: /\b(?:build|make|design|redesign)\b.{0,50}\b(?:screen|dashboard|settings page|landing page|table view)\b/i },
+  'ask-deadline': { on: 'prompt', match: /\b(?:build|make|create)\b.{0,60}\b(?:app|product|platform|site|game)\b/i },
+  'one-by-one': { on: 'prompt', match: /\b(?:interview me|ask me questions|one (?:question )?at a time)\b/i },
+  'too-hard': { on: 'prompt', match: /\b(?:still (?:broken|wrong|not working|fails)|gave up|you can['’]?t do (?:it|this))\b/i },
 }
 
 const DAY = 24 * 3600_000

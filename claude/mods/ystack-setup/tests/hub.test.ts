@@ -3,28 +3,28 @@ import { type TestBody, expect, mock, test } from 'claude-code/testing'
 import { checkAuto, checkHook, checkRules, hookCommands, scriptOf } from '../hooks/doctor.ts'
 import { type Extra, EXTRAS, TRIGGERS, isOn, listText, pickIdea, pluginKey } from '../hooks/extras.ts'
 
-const X: Extra = { id: 'numbers', mod: 'receipts', option: 'numbers', value: true, title: 't', line: 'Checks numbers.', cost: 'no extra tokens', status: 'tested' }
-const installed = { enabledPlugins: { 'receipts@ystack': true } }
+const X: Extra = { id: 'security-doc', mod: 'fresh-look', option: 'securityDoc', value: true, title: 't', line: 'Reads SECURITY.md.', cost: 'no extra tokens', status: 'tested' }
+const installed = { enabledPlugins: { 'fresh-look@ystack': true } }
 const NOW = Date.UTC(2026, 11, 27)
 
 test('an option is found under the name the mod was installed with', () => {
-  expect(pluginKey('receipts', installed, '')).toBe('receipts@ystack')
-  expect(pluginKey('receipts', { enabledPlugins: { 'receipts@ystack': false } }, '')).toBeUndefined()
+  expect(pluginKey('fresh-look', installed, '')).toBe('fresh-look@ystack')
+  expect(pluginKey('fresh-look', { enabledPlugins: { 'fresh-look@ystack': false } }, '')).toBeUndefined()
   expect(pluginKey('verify', {}, 'C:\\m\\pin;C:\\m\\verify')).toBe('verify@inline')
   expect(pluginKey('verify', {}, '/m/pin:/m/verify/')).toBe('verify@inline')
-  expect(isOn(X, 'receipts@ystack', { pluginConfigs: { 'receipts@ystack': { options: { numbers: true } } } })).toBe(true)
-  expect(isOn(X, 'receipts@ystack', {})).toBe(false)
-  expect(listText({}, '', [X])).toContain('needs the receipts mod')
+  expect(isOn(X, 'fresh-look@ystack', { pluginConfigs: { 'fresh-look@ystack': { options: { securityDoc: true } } } })).toBe(true)
+  expect(isOn(X, 'fresh-look@ystack', {})).toBe(false)
+  expect(listText({}, '', [X])).toContain('needs the fresh-look mod')
 })
 
 test('one idea a day, each once, never for what is on or missing', () => {
   const pick = (text: string, said: { id: string; at: number }[] = [], s: Record<string, unknown> = installed) => pickIdea('reply', text, said, NOW, s, '', [X])?.id
-  expect(pick('It is 40 ms now.')).toBe('numbers')
+  expect(pick('I left it out: a security risk.')).toBe('security-doc')
   expect(pick('All done.')).toBeUndefined()
-  expect(pick('It is 40 ms now.', [{ id: 'other', at: NOW - 1000 }])).toBeUndefined()
-  expect(pick('It is 40 ms now.', [{ id: 'numbers', at: 0 }])).toBeUndefined()
-  expect(pick('It is 40 ms now.', [], {})).toBeUndefined()
-  expect(pick('It is 40 ms now.', [], { ...installed, pluginConfigs: { 'receipts@ystack': { options: { numbers: true } } } })).toBeUndefined()
+  expect(pick('I left it out: a security risk.', [{ id: 'other', at: NOW - 1000 }])).toBeUndefined()
+  expect(pick('I left it out: a security risk.', [{ id: 'security-doc', at: 0 }])).toBeUndefined()
+  expect(pick('I left it out: a security risk.', [], {})).toBeUndefined()
+  expect(pick('I left it out: a security risk.', [], { ...installed, pluginConfigs: { 'fresh-look@ystack': { options: { securityDoc: true } } } })).toBeUndefined()
 })
 
 test('every idea names an extra that exists', () => {

@@ -102,6 +102,18 @@
       "source": "./claude/mods/visual-push"
     },
     {
+      "name": "receipts",
+      "source": "./claude/mods/receipts"
+    },
+    {
+      "name": "test-guard",
+      "source": "./claude/mods/test-guard"
+    },
+    {
+      "name": "undo",
+      "source": "./claude/mods/undo"
+    },
+    {
       "name": "operator-context",
       "source": "./claude/mods/operator-context"
     },

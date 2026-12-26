@@ -2,12 +2,13 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { TARGET, rows, source } from '../ops/extras-catalogue'
+import { DOC, TARGET, doc, rows, source } from '../ops/extras-catalogue'
 
 const root = join(import.meta.dir, '..')
 
 test('the list in ystack-setup matches claude/extras', () => {
   expect(readFileSync(TARGET, 'utf8').replace(/\r\n/g, '\n')).toBe(source())
+  expect(readFileSync(DOC, 'utf8').replace(/\r\n/g, '\n')).toBe(doc())
 })
 
 test('every extra is a real option that is off by default', () => {

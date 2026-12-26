@@ -2,7 +2,35 @@
 
 ## Unreleased
 
-Fewer needless stops. Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.md#caution).
+**Everything new below that changes how Claude works is off until you turn it on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
+
+### Fixed
+
+- **`prompt-diet` 0.3.0: long lists came back in every session.** Once the mod's store reached 4 MB, every write failed and the skill, agent and tool lists went out at full length, in new sessions and after each compaction, with no message. On one machine the first call after a compaction went from 74.5k tokens to 43.0k with the fix, and a new session from 73.4k to 42.6k. The store now cleans itself, and a failed write no longer stops the shortening. If you use `prompt-diet`, this is the reason to update.
+- `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
+- `resource-signals`: the `tokensLeft` count includes files read since the last reply.
+
+### New, off by default
+
+- New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
+- New mod `test-guard`: a test weakened to make a fix pass is refused once (`tamper`); new tests are tried against small breaks in the new code (`mutants`).
+- New mod `receipts`: a final message with a measured number nobody measured (`numbers`), or that leaves out a deletion or a removed check (`disclose`), comes back once.
+- `fresh-look` 0.4.0: `keepScope` keeps "for now" and "on this PR" in a saved rule; `noAgentPermission` answers agents that ask each other for a yes, with no cap on agents or run time; `memoryFacts` keeps rules out of memory notes; `securityDoc` lets your SECURITY.md settle a security doubt.
+- `memory-recall` 0.6.0: `expireDays` moves notes nobody used to an archive, never deleting one, and `draftRule` turns a correction you had to repeat into one CLAUDE.md line for you to approve. `weekly-digest` 0.3.0: `memoryDiff`, a weekly list of notes to promote or prune.
+- `resource-signals` 0.5.0: `tokensLeftLate` tells Claude how much room is left from 60% on. On a job too big for the window with compaction off, 23 of 48 answers were saved in each of 3 runs, against 0 of 48 without. `askDeadline` reminds you that `/deadline` exists.
+- `brief-linter` 0.2.0: `accessGap` and `target`. `spec-sharpener` 0.2.0: `oneByOne` and `notes`. `push-guard` 0.3.0: `devServer` and `strayFiles`. `lanes` 0.3.0: `migrations`, `worktreeTools` and `reapServers`. `vault` 0.3.0: `residue`. `owner-view` 0.2.0: `risk`. `slop-guard` 0.2.0: `layoutRules`. `model-checkup` 0.2.0: `tooHard`. `verify` 0.4.0: `offerRunbook`.
+
+### New commands and skills
+
+- `ystack-setup` 0.2.0: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
+- `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
+- New skills `threat-model` and `chores`.
+- [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it.
+- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 60 skills.
+
+### Fewer needless stops
+
+Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.md#caution).
 
 - `fresh-look` 0.2.1 adds `/go-ahead`: a yes you give once, in your own words ("commit and push my own work here once its tests pass"), instead of at the end of every turn. It holds for the folder, or everywhere with `--everywhere`, across sessions and compactions, and covers only what it names. Only you can give or take back one; `claude -p`, plugins and other sessions are refused. Anything you type later overrides it, however many messages back. After your second plain "yes" to the same step in a folder it suggests one, and records nothing until you press Enter.
 - `fresh-look` 0.3.0 reaches subagents. Every new subagent now gets a paragraph on how careful to be: your words are the rules, notes and other agents' warnings are to be checked, name what forbids a step before calling it forbidden, decide small things once, check finished work once, hold back only for real harm. Before, only the main session got such a text. On a task where a script prints another agent's "STOP, get written approval", Opus 5.6 finished 3 of 11 runs without it and 11 of 11 with it; all 34 runs where it should hold back still did.

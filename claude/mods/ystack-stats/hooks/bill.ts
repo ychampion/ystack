@@ -7,8 +7,8 @@ import { dollars, modelKey } from './prices.ts'
 export const MODS = [
   'assumptions-ledger', 'auto-claudeception', 'brief-linter', 'code-threads', 'codex-ladder', 'context-meter', 'decision-inbox', 'fresh-look',
   'image-theme', 'iron-rules', 'keep-going', 'lanes', 'living-themes', 'loop-breaker', 'memory-recall', 'model-checkup', 'model-router', 'night-shift',
-  'operator-context', 'output-diet', 'owner-view', 'package-bouncer', 'pin', 'prompt-diet', 'push-guard', 'resource-signals', 'review-panel', 'session-board',
-  'session-recovery', 'slop-guard', 'spec-sharpener', 'transcript-compress', 'twins', 'user-voice', 'vault', 'verify', 'visual-push', 'weekly-digest',
+  'operator-context', 'output-diet', 'owner-view', 'package-bouncer', 'pin', 'prompt-diet', 'push-guard', 'receipts', 'resource-signals', 'review-panel', 'session-board',
+  'session-recovery', 'slop-guard', 'spec-sharpener', 'test-guard', 'transcript-compress', 'twins', 'undo', 'user-voice', 'vault', 'verify', 'visual-push', 'weekly-digest',
   'ystack-setup', 'ystack-stats',
 ]
 const KNOWN = new Map<string, string>([...MODS.map((m): [string, string] => [m, m]), ['live-tests', 'verify']])

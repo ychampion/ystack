@@ -7,7 +7,7 @@
     "title": "Short lists stay short after a compaction",
     "line": "Update prompt-diet: once its store was full, every session got the long lists again.",
     "cost": "no extra tokens",
-    "status": "tested",
+    "status": "fix",
     "measured": "Same machine, before and after the fix: first call after a real compaction 74.5k tokens, then 43.0k; a new session 73.4k, then 42.6k.",
     "changelog": "prompt-diet 0.3.0: when its store reached the 4 MB limit, the mod stopped shortening the skill, agent and tool lists, in new sessions and after every compaction. A failed write no longer stops it, and the store cleans itself (4.9 MB became 0.7 MB)."
   },
