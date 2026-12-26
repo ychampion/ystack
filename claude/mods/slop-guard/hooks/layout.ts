@@ -64,6 +64,13 @@ function maps(text: string): [number, number][] {
   return out
 }
 
+/** The component of this file around `at`, when a `.map()` draws it: its body is the row. */
+function rowComponent(text: string, rows: readonly [number, number][], at: number): [number, number] | undefined {
+  const start = [...text.slice(0, at).matchAll(/^(?:export\s+)?(?:default\s+)?(?:function\s+|const\s+)([A-Z]\w*)\s*(?:\(|=\s*(?:\(|\w+\s*=>|memo))/gm)].pop()
+  if (!start || !rows.some(([a, b]) => new RegExp(`<${start[1]}\\b`).test(text.slice(a, b)))) return undefined
+  return [start.index, at + 1]
+}
+
 export function scanLayout(text: string, isMarkup: boolean, add: (rule: RuleId, line: number, match: string, note?: string) => void) {
   creamOrange(text, add)
   if (!isMarkup) return
@@ -88,7 +95,7 @@ export function scanLayout(text: string, isMarkup: boolean, add: (rule: RuleId, 
     if (CARD.test(t.name) && around.some(a => CARD.test(a.name))) add('card-in-card', t.line, `<${t.name}>`)
 
     // The innermost row this sits in; a condition anywhere between the row's start and the badge makes it say something.
-    const row = rows.filter(([a, b]) => t.at > a && t.at < b).pop()
+    const row = rows.filter(([a, b]) => t.at > a && t.at < b).pop() ?? rowComponent(text, rows, t.at)
     if (row && BADGE.test(t.name) && !/&&|\?(?![.?])|\bif\b/.test(text.slice(row[0], t.at)) && !/&&|\?(?![.?])/.test(text.slice(t.end, closeOf(t)))) add('badge-every-row', t.line, `<${t.name}> in .map()`)
 
     if (t.name === 'img' && !/\{\s*\.\.\./.test(t.attrs)) {

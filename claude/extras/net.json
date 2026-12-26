@@ -1,0 +1,110 @@
+[
+  {
+    "id": "undo-snapshots",
+    "mod": "undo",
+    "option": "snapshots",
+    "value": true,
+    "title": "Undo a turn, files included",
+    "line": "Saves your files before each turn that changes them, so /undo-files can bring them back.",
+    "cost": "one line of tokens per session, usually under a second per turn, some disk space for 7 days",
+    "status": "tested",
+    "measured": "Replay of 94,229 real commands: 3% were destructive, 30 of 30 sampled were real. Restores tested on Windows and Linux.",
+    "changelog": "New mod undo: private snapshots of the project before a turn changes files and before destructive commands, and /undo-files to look at them and restore. Ignored files, big files and files that look like keys are never saved."
+  },
+  {
+    "id": "vault-residue",
+    "mod": "vault",
+    "option": "residue",
+    "value": true,
+    "title": "Find keys left in old logs",
+    "line": "/residue counts the keys your agent logs still hold in plain text, and can blank them out.",
+    "cost": "a few minutes of reading each time you type it",
+    "status": "tested",
+    "measured": "Read-only run over 16 GB of real logs in about 6 minutes: 14 kinds of key found. How many are still valid was not checked.",
+    "changelog": "vault: /residue lists keys left in Claude Code, Codex and Gemini logs by kind and age, never by value, and blanks them out only when asked to. Files of running sessions are left alone."
+  },
+  {
+    "id": "push-guard-dev-server",
+    "mod": "push-guard",
+    "option": "devServer",
+    "value": true,
+    "title": "Dev servers stay on this machine",
+    "line": "Refuses once when a dev server would be open to your whole network and you did not ask for that.",
+    "cost": "one extra step for Claude when it happens",
+    "status": "tested",
+    "measured": "EVAL1",
+    "changelog": "push-guard: devServer refuses once when Claude starts a dev server other machines can reach, with the local form of the same command. /push-guard servers lists open servers agents started, and Vite versions with a known critical hole are named."
+  },
+  {
+    "id": "push-guard-stray-files",
+    "mod": "push-guard",
+    "option": "strayFiles",
+    "value": true,
+    "title": "Notice leftovers in a commit",
+    "line": "After a commit, Claude hears which new files look like temporary leftovers. Nothing is blocked.",
+    "cost": "a git call or two per commit, a line of context when something is found",
+    "status": "tested",
+    "measured": "EVAL2",
+    "changelog": "push-guard: strayFiles tells Claude after a commit, push or pull request which new files look like leftovers, and says so when auto-merge was turned on."
+  },
+  {
+    "id": "lanes-migrations",
+    "mod": "lanes",
+    "option": "migrations",
+    "value": true,
+    "title": "Warn when two branches add migrations",
+    "line": "Two worktrees that both change database migrations each get one warning before they clash.",
+    "cost": "a line of context when it happens",
+    "status": "experimental",
+    "measured": "Live run with two sessions: each got one note. Replay of 34,306 edits: 19 touched migrations, in 9 files, all real ones.",
+    "changelog": "lanes: migrations warns both sides, once each, when two worktrees change database migrations."
+  },
+  {
+    "id": "lanes-worktree-tools",
+    "mod": "lanes",
+    "option": "worktreeTools",
+    "value": true,
+    "title": "Worktree ports and clean-up",
+    "line": "/lanes env gives a worktree its own ports; /lanes yard clears finished worktrees into the trash.",
+    "cost": "nothing until you type them",
+    "status": "tested",
+    "measured": "Live run on 6 worktrees: the 4 with unsaved work or in use were kept, 1 finished one went to the Recycle Bin.",
+    "changelog": "lanes: /lanes env writes own ports and names to .env.lane, and /lanes yard shows which worktrees can go and moves the ones you pick to the trash. Branches are never deleted."
+  },
+  {
+    "id": "lanes-reap-servers",
+    "mod": "lanes",
+    "option": "reapServers",
+    "value": true,
+    "title": "Stop leftover servers at the end",
+    "line": "When a session ends, the servers it started and left running are stopped.",
+    "cost": "up to a second at the end of a session",
+    "status": "experimental",
+    "measured": "Live run on Windows: a leftover server was stopped with the option on and lived on with it off.",
+    "changelog": "lanes: reapServers stops servers a session started and left listening when it ends. Databases and other agents are kept."
+  },
+  {
+    "id": "owner-view-risk",
+    "mod": "owner-view",
+    "option": "risk",
+    "value": true,
+    "title": "/brief-me risk",
+    "line": "Lists changed files, hardest to undo first, next to the command that really ran each one.",
+    "cost": "a few git commands when you type it, no model call",
+    "status": "experimental",
+    "measured": "One live run: the failed test and the file nothing had run were both on top.",
+    "changelog": "owner-view: /brief-me risk ranks changed files by how hard they are to undo and shows which test or program really ran each one, unproven ones first."
+  },
+  {
+    "id": "slop-guard-layout",
+    "mod": "slop-guard",
+    "option": "layoutRules",
+    "value": true,
+    "title": "Catch layout habits of generated screens",
+    "line": "Eight more warnings, such as a dialog in a dialog or a badge on every row. None holds the turn.",
+    "cost": "a line of context for each finding",
+    "status": "experimental",
+    "measured": "EVAL3",
+    "changelog": "slop-guard: layoutRules adds eight warnings for app screens: nested dialogs, cards in cards, badges on every row, images without a size, View-link rows, mixed loading styles, help under every field, cream with orange."
+  }
+]
