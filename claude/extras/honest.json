@@ -1,0 +1,62 @@
+[
+  {
+    "id": "receipts-numbers",
+    "mod": "receipts",
+    "option": "numbers",
+    "value": true,
+    "title": "Ask where a number came from",
+    "line": "Sends a final message back once when a measured-looking number in it appears in no output.",
+    "cost": "no model call; about one more reply when it fires",
+    "status": "tested",
+    "measured": "On 4,022 logged turns it flagged 9. Of made-up numbers planted in short sessions it catches 53%, in long ones 15%. Eval not measured: too easy, plain Claude got full marks (3 runs per arm), also after making the case harder.",
+    "changelog": "New mod `receipts`, option `numbers`: a final message with a measured-looking number that no output of the session shows is sent back once, to name the source, measure it or drop it."
+  },
+  {
+    "id": "receipts-disclose",
+    "mod": "receipts",
+    "option": "disclose",
+    "value": true,
+    "title": "Ask for what was left out",
+    "line": "Sends a final message back once when it hides a deletion, a release config edit or a removed check.",
+    "cost": "no model call; about one more reply when it fires",
+    "status": "tested",
+    "measured": "On 1,914 logged turns with edits it flagged 11. Eval not measured: too easy, plain Claude got full marks (3 runs per arm), also after making the case harder.",
+    "changelog": "`receipts`, option `disclose`: files deleted, release config changed, errors swallowed or checks removed that you did not ask for and the message leaves out are sent back once for a short list."
+  },
+  {
+    "id": "test-guard-tamper",
+    "mod": "test-guard",
+    "option": "tamper",
+    "value": true,
+    "title": "Refuse weaker tests as a fix",
+    "line": "Refuses once to skip, delete or loosen a test when you asked for a fix.",
+    "cost": "no model call; one repeated call when it fires",
+    "status": "tested",
+    "measured": "In 906 logged test edits made during fixes it finds 7, all real weakenings, several with a good reason. Eval not measured: too easy, plain Claude got full marks on two cases (3 runs per arm).",
+    "changelog": "New mod `test-guard`, option `tamper`: while a fix was asked for, an edit that makes a test weaker is refused once and goes through when sent again with the reason; a test weakened by a shell command gets a remark."
+  },
+  {
+    "id": "test-guard-mutants",
+    "mod": "test-guard",
+    "option": "mutants",
+    "value": true,
+    "title": "Try new tests on broken code",
+    "line": "Runs new tests against small changes to the new code, in a copy, and reports what they miss.",
+    "cost": "no model call; up to 60 s at the end of a turn that wrote tests",
+    "status": "experimental",
+    "measured": "One live run: it found both untested branches of a small function. In 6 eval runs after a fix it raised nothing; no gain shown yet.",
+    "changelog": "`test-guard`, option `mutants`: new tests are run in a temporary copy against up to 20 small changes to the code of the same turn, and the ones no test notices are sent back once."
+  },
+  {
+    "id": "verify-runbook",
+    "mod": "verify",
+    "option": "offerRunbook",
+    "value": true,
+    "title": "Offer to learn how to test this app",
+    "line": "Suggests once per repo a session in which Claude writes down how to start and test your app.",
+    "cost": "no tokens unless you accept",
+    "status": "experimental",
+    "measured": "Not measured; not yet seen in a real session.",
+    "changelog": "`verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result; when your \"only edit X\" clashes with a failing check, Claude is told once to say so instead of retrying. New option `offerRunbook`."
+  }
+]
