@@ -1,8 +1,22 @@
 {
   "name": "brief-linter",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Appends the missing standing requirements (real check, long output to a file, Assumptions I made, loop cap, decision inbox) to every subagent brief, leaving out what the agent's own file already says.",
   "author": {
     "name": "ychampion"
+  },
+  "userConfig": {
+    "accessGap": {
+      "type": "boolean",
+      "title": "Collect the access agents lacked",
+      "description": "Ask every subagent to say which login, key or machine it lacked, and put each gap in the decision inbox once. About 60 tokens per brief; needs the decision-inbox mod for the second half.",
+      "default": false
+    },
+    "target": {
+      "type": "boolean",
+      "title": "Ask for a target when a brief has none",
+      "description": "When a brief lists three steps or more but no result to reach, add one line asking the agent to state the measurable target it works to. About 50 tokens, only on such briefs.",
+      "default": false
+    }
   }
 }

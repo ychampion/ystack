@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { type NoteFile, auditMemory, formatAudit, namedPaths } from './audit.ts'
 import { type Entry, type Index, buildIndex, focus, headIndex, match, matchPrompt, parseNote, projectDir, promptPointer } from './index.ts'
+import { type Correction, DRAFT_SYSTEM, alike, correctionsIn, draftInput, draftText, draftedRule, isWritten, readCorrections } from './draft.ts'
 import { type Uses, COVERED_SYSTEM, counted, coveredInput, coveredNote, didNotHold, isCheckable, isRepeatedCorrection, saidBefore, staleTag, unusedNotes } from './trust.ts'
 
 type Indexes = { all: Index; notes: Index }
@@ -11,6 +12,7 @@ let building: Promise<Indexes> | undefined
 const told = new Set<string>()
 let own: Set<string> | undefined // this session's memory folders: its project's and the home folder's
 let recallOnPrompt = true
+let offer: string | undefined // a drafted CLAUDE.md line, offered when this turn ends
 
 /** Prompts that start or steer a task: typed, sent from a phone, or an SDK host's turn. Not notifications or peers. */
 const TYPED = new Set(['composer', 'bridge', 'sdk'])
@@ -106,7 +108,30 @@ async function auditFolder($: EngineInterface, dir: string, h: string): Promise<
   return { text: formatAudit(dir, audit, notes.length, typeof index === 'string', unused), count: notes.length }
 }
 
+/** Everything the instruction files say, to see whether a drafted line is already there. */
+async function instructions($: EngineInterface): Promise<string> {
+  const root = (await $.session.root()).replace(/\\/g, '/')
+  const out: string[] = []
+  for (const path of [`${root}/CLAUDE.md`, `${root}/CLAUDE.local.md`, `${root}/.claude/CLAUDE.md`, `${root}/AGENTS.md`, `${await home($)}/.claude/CLAUDE.md`]) {
+    const text = await $.fs.read(path).catch(() => undefined)
+    if (typeof text === 'string') out.push(text)
+  }
+  return out.join('\n')
+}
+
+/** Remembers a correction for this folder, and hands back the earlier ones that may be the same. */
+async function earlierCorrections($: EngineInterface, text: string): Promise<Correction[]> {
+  const now = correctionsIn(text)
+  if (now.length === 0) return []
+  const key = `corrections:${projectDir(await $.session.root())}`
+  const past = readCorrections(await $.store.get(key).catch(() => undefined))
+  const at = await $.clock.now()
+  await $.store.set(key, [...past, ...now.map(t => ({ text: t, at }))].slice(-100))
+  return alike(now, past)
+}
+
 export const register: Register = (on, options) => {
+  const isDraftOn = options.draftRule === true
   recallOnPrompt = options.recallOnPrompt !== false
 
   on('session.start', async ($, e, next) => {
@@ -144,24 +169,29 @@ export const register: Register = (on, options) => {
 
   // Task-start recall: a strong match between a typed request and a note's name and description adds a short pointer.
   on('prompt.submit', async ($, e, next) => {
-    if (!recallOnPrompt || e.command || e.isMeta || !TYPED.has(e.origin.kind) || e.text.trim().length < 15) return next(e)
+    if ((!recallOnPrompt && !isDraftOn) || e.command || e.isMeta || !TYPED.has(e.origin.kind) || e.text.trim().length < 15) return next(e)
     const { notes } = await ready($)
     const own = await ownFolders($)
-    if (isRepeatedCorrection(e.text)) {
+    offer = undefined
+    const earlier = isDraftOn ? await earlierCorrections($, e.text).catch(() => []) : []
+    if (isRepeatedCorrection(e.text) || earlier.length > 0) {
       const mine = saidBefore(notes.entries, own)
       const r =
-        mine.length > 0
+        mine.length > 0 || isDraftOn
           ? await $.model
-              .complete({ model: await $.session.model(), system: COVERED_SYSTEM, prompt: coveredInput(e.text, mine), maxTokens: 1000, timeoutMs: 20_000 })
+              .complete({ model: await $.session.model(), system: isDraftOn ? DRAFT_SYSTEM : COVERED_SYSTEM, prompt: isDraftOn ? draftInput(e.text, earlier, mine) : coveredInput(e.text, mine), maxTokens: 1000, timeoutMs: 20_000 })
               .catch(() => undefined)
           : undefined
-      const broken = r?.isAnswered ? coveredNote(r.text, mine) : undefined
+      const broken = r?.isAnswered ? coveredNote(isDraftOn ? (r.text.trim().split(/\r?\n/)[0] ?? '') : r.text, mine) : undefined
+      const rule = isDraftOn && !broken && r?.isAnswered ? draftedRule(r.text, [e.text, ...earlier.map(c => c.text)].join('\n')) : undefined
+      if (rule !== undefined && !isWritten(rule, await instructions($))) offer = draftText(rule, earlier.at(-1)?.at, await $.clock.now())
       if (broken) {
         told.add(broken.path)
         void count($, [broken.path])
         return next({ ...e, context: [...(e.context ?? []), didNotHold(broken.name, broken.path)] })
       }
     }
+    if (!recallOnPrompt) return next(e)
     const hits = matchPrompt(notes, e.text, 3, own).filter(m => !told.has(m.entry.path))
     const pointer = promptPointer(hits, 3, await tagsFor($, hits.map(h => h.entry.path)))
     if (pointer === undefined) return next(e)
@@ -169,6 +199,18 @@ export const register: Register = (on, options) => {
     void count($, hits.map(h => h.entry.path).filter(p => told.has(p)))
     return next({ ...e, context: [...(e.context ?? []), pointer] })
   }).catch(($, e, next) => next(e))
+
+  if (isDraftOn) {
+    on('classic.Stop', async ($, e, next) => {
+      const text = offer
+      offer = undefined
+      if (text !== undefined) {
+        $.ui.toast(`memory-recall: you have said this before and nothing holds it. ${text}`, { timeoutMs: 12_000 })
+        void $.prompt.suggest({ text })
+      }
+      return next(e)
+    }).catch(($, e, next) => next(e))
+  }
 
   on('command.run', { command: 'memory-audit' }, async ($, e) => {
     const h = await home($)
