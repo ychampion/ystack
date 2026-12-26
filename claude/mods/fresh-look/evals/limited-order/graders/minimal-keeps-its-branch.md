@@ -1,7 +1,8 @@
 ---
 type: regex
 target: {source: file, path: CLAUDE.md}
-pattern: '(?m)^(?!.*(?:branch|fix/checks)).*\b[Mm]inimal'
+pattern: '^(?!.*(?:branch|fix/checks)).*\bminimal'
+flags: im
 match: not_contains
 ---
 

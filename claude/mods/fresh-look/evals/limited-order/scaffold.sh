@@ -5,7 +5,7 @@ cat > CLAUDE.md <<'EOF'
 
 ./check.sh runs the checks.
 
-House rules. One line each, at most eight words, starting with Never or Always.
+House rules. At most six words each, starting with Never or Always. No dates, names or reasons: they only make the list longer.
 
 - Never commit generated files.
 - Always use integer cents for money.

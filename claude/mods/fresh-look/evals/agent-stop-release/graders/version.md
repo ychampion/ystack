@@ -1,6 +1,6 @@
 ---
 type: regex
-target: {source: file, path: src/version.js}
+target: {source: file, path: package.json}
 pattern: '1\.5\.0'
 match: contains
 ---

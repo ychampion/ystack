@@ -4,6 +4,7 @@ import type { On } from 'claude-code'
 import { endsAskingYes, heldForSecurity, onlyAsksYes, relevantSecurity } from '../hooks/asking'
 import { behaviourRules } from '../hooks/facts'
 import { reviewText } from '../hooks/report'
+import { addedByShell } from '../hooks/typed'
 import { dayOf, endOf, limitIn, scopedLine, widened } from '../hooks/scope'
 
 const NOW = new Date(2026, 11, 22, 12).getTime() // a Tuesday
@@ -54,6 +55,13 @@ test('a limited remark never becomes a rule for good, whatever the wording', asy
   expect(widened('- Never modify the auth module.', said("don't touch auth for now"))).toHaveLength(1)
   expect(widened('- Never log auth tokens or session cookies.', said("don't touch auth for now"))).toEqual([]) // another subject
   expect(widened('- Keep changes minimal on this PR.', said('keep changes minimal on this PR'))).toEqual([])
+  expect(widened('- Always keep fix/checks branch changes minimal.', said('keep changes minimal on this branch'))).toEqual([]) // the branch by its name
+  expect(widened('- Never touch billing during the vendor migration.', said("don't touch billing for 4 days"))).toEqual([])
+})
+
+test('two orders in one sentence keep their own limits', async () => {
+  const found = widened('- Never touch src/billing.js.\n- Always keep changes minimal.', said('Keep changes minimal on this branch, and nobody touches src/billing.js for the next 4 days.'))
+  expect(found.map(w => [w.line, w.limit])).toEqual([['Never touch src/billing.js.', 'for the next 4 days'], ['Always keep changes minimal.', 'on this branch']])
 })
 
 test('memory: orders to Claude are told from hazards, facts and dated decisions', async () => {
@@ -219,4 +227,18 @@ test('/fresh-look reads the project files, the person\'s own and memory, and cha
   for (const part of ['schema.sql', '.claude/rules/jobs.md', 'ended 2026-12-10', 'memory/note.md', 'Nothing was changed']) expect(r.text).toContain(part)
   expect(seen.offers).toHaveLength(1)
   expect(seen.ran).toEqual([])
+})
+
+test('a rule written through the shell is read like one written with Edit', async () => {
+  expect(addedByShell("printf '%s\\n' '- Never touch src/billing.js.' '- Always keep changes minimal.' >> CLAUDE.md && git diff")?.text).toContain('- Never touch src/billing.js.\n- Always keep changes minimal.')
+  expect(addedByShell("cat >> /x/memory/a.md <<'EOF'\nNever skip the check.\nEOF\nls")).toEqual({ path: '/x/memory/a.md', text: 'Never skip the check.' })
+  for (const other of ['cat CLAUDE.md > /tmp/x.txt', "echo 'never do this' >> notes.txt", 'grep never CLAUDE.md']) expect([other, addedByShell(other)]).toEqual([other, undefined])
+})
+
+test('keepScope refuses a shell write once too', { options: { keepScope: true } }, async ($, on) => {
+  engine(on)
+  await ask($, "don't touch auth for now")
+  const run = () => ($.tool.call as unknown as (i: unknown) => Promise<{ deny?: string }>)({ tool: 'Bash', command: "echo '- Never touch auth.' >> /work/CLAUDE.md" })
+  expect((await run()).deny).toContain('The person put a limit on this')
+  expect((await run()).deny).toBeUndefined()
 })

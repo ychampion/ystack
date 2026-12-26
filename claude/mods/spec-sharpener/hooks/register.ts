@@ -21,8 +21,9 @@ export const register: Register = (on, options) => {
 
   on('prompt.submit', async ($, e, next) => {
     const isPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
-    if (!isPerson || e.command !== undefined || e.isMeta) return next(e)
-    const isAsking = isOpenBuild(e.text)
+    const isAlone = e.origin.kind === 'sdk' // `claude -p`: nobody there to answer, all the more reason to keep notes
+    if ((!isPerson && !isAlone) || e.command !== undefined || e.isMeta) return next(e)
+    const isAsking = isPerson && isOpenBuild(e.text)
     const isNoting = options.notes === true && !isNoted && isBuild(e.text)
     if ((!isAsking && !isNoting) || (await $.store.get('off')) === true) return next(e)
     if (isNoting) isNoted = true

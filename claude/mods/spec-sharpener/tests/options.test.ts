@@ -36,3 +36,9 @@ test('one question at a time, and the notes line once per conversation', { optio
   await ask($, 'fix the typo in the landing page')
   expect(seen).toEqual([[ONE_BY_ONE_NOTE, NOTES_NOTE], [], [NOTES_NOTE], []])
 })
+
+test('claude -p gets the notes line and no question', { options: { oneByOne: true, notes: true } }, async ($, on) => {
+  const seen = world(on)
+  await $.prompt.submit({ text: OPEN, origin: { kind: 'sdk' } } as never)
+  expect(seen).toEqual([[NOTES_NOTE]])
+})

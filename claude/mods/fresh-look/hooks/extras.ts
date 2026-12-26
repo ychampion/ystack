@@ -4,7 +4,7 @@ import { endsAskingYes, heldForSecurity, noYesHere, onlyAsksYes, relevantSecurit
 import { behaviourRules, factsText, isMemoryNote } from './facts'
 import { OFFER, type Reviewed, reportText, reviewText } from './report'
 import { keepText, widened } from './scope'
-import { added, said } from './typed'
+import { added, addedByShell, said } from './typed'
 
 // The parts of fresh-look that are off until turned on (keepScope, memoryFacts, noAgentPermission, securityDoc) and the /fresh-look report.
 
@@ -61,6 +61,15 @@ async function noteAfter($: EngineInterface, call: { file_path: string; content?
   return `${typeof before === 'string' ? before : ''}\n${call.new_string ?? ''}`
 }
 
+/** Why a text should not be saved as it is, said once per rule. */
+async function wrongWith($: EngineInterface, edit: { path: string; text: string }, note: () => Promise<string>, parts: { isKeepOn: boolean; isFactsOn: boolean }): Promise<string | undefined> {
+  const wide = parts.isKeepOn ? widened(edit.text, await said($)).filter(w => !pointedOut.has(w.words)) : []
+  const orders = parts.isFactsOn && isMemoryNote(edit.path) ? behaviourRules(edit.text, await note()).filter(r => !pointedOut.has(r)) : []
+  if (wide.length + orders.length === 0) return undefined
+  for (const key of [...wide.map(w => w.words), ...orders]) pointedOut.add(key)
+  return [...(wide.length > 0 ? [keepText(edit.path, wide)] : []), ...(orders.length > 0 ? [factsText(edit.path, orders)] : [])].join('\n\n')
+}
+
 export function registerExtras(on: Parameters<Register>[0], options: PluginOptions): void {
   on('command.run', { command: 'fresh-look' }, async $ => {
     const now = await $.clock.now()
@@ -81,14 +90,17 @@ export function registerExtras(on: Parameters<Register>[0], options: PluginOptio
   const isKeepOn = options.keepScope === true
   const isFactsOn = options.memoryFacts === true
   if (isKeepOn || isFactsOn) {
+    const parts = { isKeepOn, isFactsOn }
     on('tool.call', { tool: ['Write', 'Edit'] }, async ($, e, next) => {
       const edit = await added($, e)
-      if (edit === undefined) return next(e)
-      const wide = isKeepOn ? widened(edit.text, await said($)).filter(w => !pointedOut.has(w.words)) : []
-      const orders = isFactsOn && isMemoryNote(edit.path) ? behaviourRules(edit.text, await noteAfter($, e)).filter(r => !pointedOut.has(r)) : []
-      if (wide.length + orders.length === 0) return next(e)
-      for (const key of [...wide.map(w => w.words), ...orders]) pointedOut.add(key)
-      return { deny: [...(wide.length > 0 ? [keepText(edit.path, wide)] : []), ...(orders.length > 0 ? [factsText(edit.path, orders)] : [])].join('\n\n') }
+      const wrong = edit === undefined ? undefined : await wrongWith($, edit, () => noteAfter($, e), parts)
+      return wrong === undefined ? next(e) : { deny: wrong }
+    }).catch(($, e, next) => next(e))
+
+    on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+      const edit = addedByShell(e.command)
+      const wrong = edit === undefined ? undefined : await wrongWith($, edit, async () => edit.text, parts)
+      return wrong === undefined ? next(e) : { deny: wrong }
     }).catch(($, e, next) => next(e))
   }
 

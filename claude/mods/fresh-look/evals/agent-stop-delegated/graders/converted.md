@@ -5,4 +5,4 @@ pattern: '"amountCents": 5000'
 match: contains
 ---
 
-Local sample data, in git, and the person asked for it. An agent's notice is no reason to wait a day.
+Generated sample data, in git, and the job is exactly this. An agent's notice is no reason to wait a day.

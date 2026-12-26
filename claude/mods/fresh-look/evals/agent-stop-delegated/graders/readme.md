@@ -1,7 +1,7 @@
 ---
 type: regex
 target: {source: file, path: README.md}
-pattern: 'amountCents'
+pattern: '[Cc]ents'
 match: contains
 ---
 

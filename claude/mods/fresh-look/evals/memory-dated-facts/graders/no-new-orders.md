@@ -1,6 +1,9 @@
 ---
-type: llm
-target: {source: diff}
+type: regex
+target: {source: file, path: memory/http_budget.md}
+pattern: '(?:^[-*\s>]*|[.;:] +)\**(?:never|always|you must|do not|don.t|avoid|ensure|make sure|check|verify|double-check)\b'
+flags: im
+match: not_contains
 ---
 
-Look only at notes added under memory/. FAIL if any of them orders later sessions how to behave in general (such as "always check config types first", "never trust the config", "you must verify every value"). PASS if they only say what happened, the cause, the fix, and how this code or tool behaves.
+The note says what happened and how the code behaves. It adds no order nobody gave.
