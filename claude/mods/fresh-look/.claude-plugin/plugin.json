@@ -1,7 +1,7 @@
 {
   "name": "fresh-look",
-  "version": "0.3.3",
-  "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /go-ahead <what> says yes once to steps it keeps asking about, such as commit, push and deploy. /fresh-look lists the rules Claude has added.",
+  "version": "0.4.0",
+  "description": "Keeps Claude's own caution from turning into your rules. Refuses a rule Claude writes into CLAUDE.md or memory that you never gave (it writes down what happened instead), reminds it that notes and other agents' warnings are information, and when it holds back on work you asked for, a fresh copy of the same model decides whether the stop is needed. /go-ahead <what> says yes once to steps it keeps asking about, such as commit, push and deploy. /fresh-look lists rules you never gave, limits that have run out and passing remarks saved as rules. Off until turned on: keeping your limits on saved rules, answering agents that ask each other for permission, and reading the project's SECURITY.md before Claude holds back over security.",
   "author": {
     "name": "ychampion"
   },
@@ -29,6 +29,24 @@
       "title": "Standing yes with /go-ahead",
       "description": "Adds /go-ahead: approve steps once, in your own words, and Claude stops asking for them. Suggests one after you have said a plain yes to the same step twice in a folder; records nothing until you press Enter.",
       "default": true
+    },
+    "keepScope": {
+      "type": "boolean",
+      "title": "Keep the limits you gave",
+      "description": "When Claude saves a rule as never or always but you said \"for 4 days\", \"on this PR\" or \"for now\", refuse the edit once and give the version with your limit, its end date and your words. No model call.",
+      "default": false
+    },
+    "securityDoc": {
+      "type": "boolean",
+      "title": "Use the project's SECURITY.md when Claude holds back",
+      "description": "When Claude refuses or leaves something out over security and SECURITY.md says something about it, show Claude that part once, and the second opinion too. Costs one more reply, up to about 600 tokens of the file.",
+      "default": false
+    },
+    "noAgentPermission": {
+      "type": "boolean",
+      "title": "Agents do not ask each other for permission",
+      "description": "When an agent asks another agent for a yes, or stops only to ask for one, answer at once: another agent can't approve; do what was asked, put what needs you in the decision inbox, go on with the rest. No model call; one more reply when an agent had stopped.",
+      "default": false
     }
   }
 }

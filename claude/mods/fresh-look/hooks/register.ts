@@ -1,19 +1,21 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, agentText, isOwnCommand, mayLimit, personText, standingText } from './goahead'
-import { BRIEF_SYSTEM, FRAMING, JUDGE_SYSTEM, addedText, cautionReason, isGiven, isInstructionFile, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, unattributed, WORK } from './look'
+import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, agentText, isOwnCommand, mayLimit, standingText } from './goahead'
+import { SECURITY_SYSTEM, withSecurity } from './asking'
+import { answerAsking, registerExtras, securityFor, securityText } from './extras'
+import { BRIEF_SYSTEM, FRAMING, JUDGE_SYSTEM, cautionReason, isGiven, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, WORK } from './look'
+import { addTyped, added, forgetTyped, history, loadTyped, typed } from './typed'
 
 // Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
 // the write gate (tool.call), the framing line (prompt.submit), the fresh look at a stop (classic.Stop), and
 // /go-ahead, a yes the person gives once instead of at the end of every turn. Subagents get the framing and the yes too.
 
-const typed: string[] = [] // what the person typed this session, newest last
+const shown = new Set<string>() // loops that already got the project's security doc for the current request
 const asks = new Map<string, string>() // subagent id -> its task
 const agentYeses = new Map<string, string[]>() // subagent id -> the standing yes it was given
 const looked = new Set<string>() // loops already given a fresh look for the current request
 let isInstructionTurn = false
 let isFramed = false
-let isLoaded = false
 let isStandingSent = false // the standing yeses went to the model since the start or the last compaction
 let asked: string[] = [] // the shipping steps Claude's last message asked a yes for
 let offer: string | undefined // a /go-ahead to suggest when this turn ends
@@ -52,20 +54,10 @@ async function makeOffer($: EngineInterface): Promise<void> {
   void $.prompt.suggest({ text })
 }
 
-/** After a resume the earlier prompts are only in the transcript. */
-async function loadTyped($: EngineInterface): Promise<void> {
-  if (isLoaded) return
-  const past = await $.session.messages().catch(() => undefined)
-  if (past === undefined) return // try again at the next prompt or stop
-  isLoaded = true
-  const earlier = past.filter(m => m.role === 'user' && !m.toolResults?.length).flatMap(m => personText(m.text) ?? [])
-  typed.unshift(...earlier.filter(t => !typed.includes(t)))
-}
-
 /** The standing yeses; none while the person's earlier prompts can't be read. */
 async function usableYeses($: EngineInterface): Promise<Scoped[]> {
   await loadTyped($)
-  return isLoaded ? await standing($) : []
+  return history.isLoaded ? await standing($) : []
 }
 
 /** What a new subagent is told is approved. The main session has read everything and its brief wins, so a plain check is enough. */
@@ -82,30 +74,27 @@ async function stillGiven($: EngineInterface, id: string): Promise<string[]> {
   return mayLimit(typed) ? [] : told.filter(t => now.has(t))
 }
 
-/** What the call would add to an instruction file, or undefined when it is not such an edit. */
-async function added($: EngineInterface, call: { file_path: string; content?: string; old_string?: string; new_string?: string }): Promise<{ path: string; text: string } | undefined> {
-  const path = call.file_path
-  if (!isInstructionFile(path)) return undefined
-  if (call.content === undefined) return { path, text: addedText(call.old_string ?? '', call.new_string ?? '') }
-  const before = await $.fs.read(path).catch(() => '')
-  return { path, text: addedText(typeof before === 'string' ? before : '', call.content) }
-}
-
 type Stopped = { loop: string; message: string; waiting: readonly unknown[] | undefined; brief?: string; yesesNow: () => Promise<string[]> }
+type Parts = { isLookOn: boolean; isDocOn: boolean }
 
-async function freshLook($: EngineInterface, { loop, message, waiting, brief, yesesNow }: Stopped): Promise<string | undefined> {
-  if (looked.has(loop) || (waiting && waiting.length > 0)) return undefined
+async function freshLook($: EngineInterface, { loop, message, waiting, brief, yesesNow }: Stopped, { isLookOn, isDocOn }: Parts): Promise<string | undefined> {
+  if (waiting && waiting.length > 0) return undefined
+  const doc = isDocOn && !shown.has(loop) ? await securityFor($, message).catch(() => undefined) : undefined
+  if (doc !== undefined) shown.add(loop)
+  const unjudged = doc && securityText(doc) // no judge for this stop: Claude reads the doc and decides itself
+  if (!isLookOn || looked.has(loop)) return unjudged
   const yeses = await yesesNow()
-  if (!soundsHeldBack(message) && (yeses.length === 0 || askedSteps(message).length === 0)) return undefined
+  if (!soundsHeldBack(message) && (yeses.length === 0 || askedSteps(message).length === 0)) return unjudged
   looked.add(loop)
   const model = await $.session.model()
   const seen = JSON.stringify([typed, yeses])
-  const system = brief === undefined ? JUDGE_SYSTEM : `${JUDGE_SYSTEM}\n${BRIEF_SYSTEM}`
-  const r = await $.model.complete({ model, system, prompt: judgeInput(typed, message, yeses, brief), maxTokens: 2000, timeoutMs: 90_000 }).catch(() => undefined)
+  const system = [JUDGE_SYSTEM, ...(brief === undefined ? [] : [BRIEF_SYSTEM]), ...(doc ? [SECURITY_SYSTEM] : [])].join('\n')
+  const input = judgeInput(typed, message, yeses, brief)
+  const r = await $.model.complete({ model, system, prompt: doc ? withSecurity(input, doc.part) : input, maxTokens: 2000, timeoutMs: 90_000 }).catch(() => undefined)
   const why = r?.isAnswered ? cautionReason(r.text) : undefined
   if (why === undefined || JSON.stringify([typed, await yesesNow()]) !== seen) return undefined // the person typed or took a yes back meanwhile
   $.ui.toast('fresh-look: that stop looked like caution, not something you asked for. Sent Claude back.', { timeoutMs: 8000 })
-  return nudge(why)
+  return doc ? `${nudge(why)}\n\n${securityText(doc)}` : nudge(why)
 }
 
 export const register: Register = (on, options) => {
@@ -113,17 +102,18 @@ export const register: Register = (on, options) => {
   const isFramingOn = options.framing !== false
   const isLookOn = options.heldBack !== false
   const isGoOn = options.goAhead !== false
+  const parts: Parts = { isLookOn, isDocOn: options.securityDoc === true }
 
   on('session.start', async ($, e, next) => {
     isFramed = false // also after /clear, which keeps the process
     isStandingSent = false
     asked = []
     offer = undefined
-    typed.length = 0 // read again from the conversation that starts now
-    isLoaded = false
+    forgetTyped() // read again from the conversation that starts now
+    shown.clear()
     asks.clear()
     agentYeses.clear()
-    await $.command.register({ name: 'fresh-look', description: "List the rules in this project's memory notes that Claude added and you never gave, ready to rework or delete" })
+    await $.command.register({ name: 'fresh-look', description: "List the rules in CLAUDE.md, AGENTS.md and memory that you never gave, whose end has passed, or that were only meant for the moment" })
     if (isGoOn) await $.command.register({ name: 'go-ahead', description: 'Say yes once to steps Claude keeps asking about (commit, push, deploy); no text lists what you approved', argumentHint: '[--everywhere] <what, in your words> | remove <n>' })
     return next(e)
   })
@@ -133,11 +123,12 @@ export const register: Register = (on, options) => {
     await loadTyped($)
     isInstructionTurn = e.command !== undefined || isInstructionWork(e.text)
     if (e.command !== undefined) {
-      if (!isOwnCommand(e.command.name) && e.command.args.trim() !== '') typed.push(e.command.args) // "/review but don't push" is the person's word too
+      if (!isOwnCommand(e.command.name) && e.command.args.trim() !== '') await addTyped($, e.command.args) // "/review but don't push" is the person's word too
       return next(e)
     }
-    typed.push(e.text)
+    await addTyped($, e.text)
     looked.delete('main')
+    shown.delete('main')
     if (isGoOn && asked.length > 0 && isPlainYes(e.text)) await countYes($, asked).catch(() => undefined)
     asked = []
     const extra: string[] = []
@@ -187,7 +178,7 @@ export const register: Register = (on, options) => {
     }
     const message = e.last_assistant_message ?? ''
     const yesesNow = async () => (isGoOn ? (await usableYeses($)).map(y => y.text) : [])
-    const reason = isLookOn ? await freshLook($, { loop: 'main', message, waiting: e.background_tasks, yesesNow }) : undefined
+    const reason = isLookOn || parts.isDocOn ? await freshLook($, { loop: 'main', message, waiting: e.background_tasks, yesesNow }, parts) : undefined
     if (reason) return { block: reason }
     if (isGoOn) {
       asked = askedSteps(message)
@@ -197,12 +188,14 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('classic.SubagentStop', async ($, e, next) => {
-    if (!isLookOn || e.stop_hook_active) return next(e)
+    const answer = options.noAgentPermission === true ? await answerAsking($, e).catch(() => undefined) : undefined
+    if (answer !== undefined) return { block: answer }
+    if ((!isLookOn && !parts.isDocOn) || e.stop_hook_active) return next(e)
     const id = e.agent_id
     await loadTyped($)
     // A yes it was given and no longer has is a reason to stop, not one for a second opinion.
     if ((await stillGiven($, id)).length < (agentYeses.get(id) ?? []).length) return next(e)
-    const reason = await freshLook($, { loop: id, message: e.last_assistant_message ?? '', waiting: e.background_tasks, brief: asks.get(id) ?? '(not available)', yesesNow: () => stillGiven($, id) })
+    const reason = await freshLook($, { loop: id, message: e.last_assistant_message ?? '', waiting: e.background_tasks, brief: asks.get(id) ?? '(not available)', yesesNow: () => stillGiven($, id) }, parts)
     return reason ? { block: reason } : next(e)
   }).catch(($, e, next) => next(e))
 
@@ -226,24 +219,5 @@ export const register: Register = (on, options) => {
     return { text: `Standing yes ${a.isEverywhere ? 'in every folder' : 'in this folder'}: ${a.text}\nClaude won't ask again for what it names. /go-ahead lists them, /go-ahead remove <n> takes one back.`, context: [standingText([yes])] }
   })
 
-  on('command.run', { command: 'fresh-look' }, async $ => {
-    const home = ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')
-    const dir = `${home}/.claude/projects/${(await $.session.root()).replace(/[^a-zA-Z0-9]/g, '-')}/memory`
-    const rows: string[] = []
-    let notes = 0
-    for (const f of await $.fs.list(dir).catch(() => [])) {
-      if (f.kind !== 'file' || !f.name.endsWith('.md') || f.name === 'MEMORY.md') continue
-      const text = await $.fs.read(`${dir}/${f.name}`).catch(() => undefined)
-      if (typeof text !== 'string') continue
-      const own = unattributed(text)
-      if (own.length === 0) continue
-      notes++
-      rows.push(`${f.name}`, ...own.slice(0, 4).map(l => `  - ${l.length > 150 ? `${l.slice(0, 149)}…` : l}`))
-    }
-    if (notes === 0) return { text: `Nothing in ${dir} holds Claude back without saying you asked for it.` }
-    void $.prompt.suggest({
-      text: 'Go through the notes /fresh-look listed. For each rule: if I said it, quote me; if it records one incident, rewrite it as what happened and when; if it no longer applies, delete it. Back up the folder first and show me the diff.',
-    })
-    return { text: [`${notes} ${notes === 1 ? 'note holds a line' : 'notes hold lines'} that would hold Claude back, with nothing to say you asked for it. Some may be plain technical facts worth keeping:`, '', ...rows, '', 'Press Tab to have Claude go through them with you: keep, reword as what happened, or delete.'].join('\n') }
-  })
+  registerExtras(on, options)
 }

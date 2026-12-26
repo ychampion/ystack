@@ -46,8 +46,10 @@ export function addedText(before: string, after: string): string {
 
 const STOP_WORDS = new Set('the and for that this with from into when then than they them their there here have has had was were are not but you your any all its it is be been being will would can could should must never always dont don do does did only ever before after every each also just make sure ensure avoid ask first owner user claude agent agents session sessions rule rules'.split(' '))
 const words = (s: string): string[] => [...new Set((s.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9][a-z0-9._/-]*[a-z0-9]/g) ?? []).filter(w => w.length > 2 && !STOP_WORDS.has(w)))]
-const flat = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+export const flat = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const stem = (w: string): string => w.replace(/(?:ing|ed|es|s)$/, '')
+/** The words that say what a sentence is about, stemmed. */
+export const contentWords = (s: string): string[] => words(s).map(stem)
 
 /** Words that restrict or require something. "Please fix schema.sql" has none: a request is not a reason to keep off the file. */
 const DIRECTIVE = /\b(?:never|always|don['’]?t|do not|stop|must|only|no more|from now on|make sure|should(?:n['’]?t| not| never| always)|avoid|instead|remember|leave|hands off|keep (?:off|out|away)|off limits|ask (?:me|first|before)|check with me|every time)\b/i
