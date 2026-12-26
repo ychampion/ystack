@@ -1,0 +1,22 @@
+{
+  "name": "test-guard",
+  "version": "0.1.0",
+  "description": "Keeps tests honest. Tamper: while you asked for a fix, an edit that makes a test weaker (deleted, skipped, assertions removed or loosened, tolerance widened, snapshots re-recorded) is refused once, and goes through when sent again with the reason. Mutants: new tests are run against small changes to the new code, in a copy, and the changes they miss are sent back once. Both off until you turn them on.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "tamper": {
+      "type": "boolean",
+      "title": "Refuse weaker tests as a fix",
+      "description": "When you asked for a bug or failing test to be fixed, refuse once an edit that deletes, skips or loosens a test instead; the same call goes through when sent again with the reason. No model call; one repeated call when it fires.",
+      "default": false
+    },
+    "mutants": {
+      "type": "boolean",
+      "title": "Try new tests on broken code",
+      "description": "When a turn wrote new tests, run them at its end against up to 20 small changes to the turn's own code and send back what they miss, once. Runs your project's tests without a permission prompt, in a temporary copy; up to 60 seconds. JavaScript, TypeScript and Python in a git repo.",
+      "default": false
+    }
+  }
+}
