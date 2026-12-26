@@ -2,7 +2,7 @@
 
 Keeps tests honest while Claude works. Both parts are off until you turn them on.
 
-- **tamper**: you asked for a bug or a failing test to be fixed, and Claude edits the test instead: deletes it, skips it, removes or loosens an assertion, widens a tolerance, re-records snapshots. The edit is refused once. Sent again with the reason, it goes through. Costs one repeated call when it fires.
+- **tamper**: you asked for a bug or a failing test to be fixed, and Claude edits the test instead: deletes it, skips it, removes or loosens an assertion, widens a tolerance, re-records snapshots. The edit is refused once. Sent again with the reason, it goes through. A test rewritten by a shell command can only be seen afterwards, so there Claude gets a remark beside the output instead. Costs one repeated call when it fires.
 - **mutants**: Claude wrote new tests in a turn. At its end they are run against small changes to the code from the same turn, and the changes no test noticed are sent back once. JavaScript, TypeScript and Python.
 
 ## What `mutants` runs
@@ -11,4 +11,5 @@ Nothing, until you switch it on. Then it runs your project's own test command fo
 
 - Only in the git repository your session was opened in, up to 6,000 files.
 - In a copy in your temp folder. Your own files are read, never written, so stopping it halfway leaves them as they were; at worst a `test-guard-…` folder stays behind in the temp folder.
+- A file that deletes, starts programs, uses the network or writes SQL is never changed: a guard switched off there could let a test do real harm. The check reads that file's own text, so it can't see a helper in another file that deletes.
 - `node_modules` is linked into the copy, not copied, so a test that writes into it writes into the real one.
