@@ -17,6 +17,8 @@ import {
   suggestCheck,
 } from './detect.ts'
 import { HANDOFF, LESSON, handoffBlock, judgePrompt, parseVerdict } from './handoff.ts'
+import { runbookPrompt, startsWith } from './runbook.ts'
+import { clashNote, isLookOnly, limitOf, outside } from './scope.ts'
 
 const PANE = 'live-tests'
 const DEBOUNCE_MS = 5000
@@ -51,8 +53,16 @@ let isLiveOn = false
 let handoffBlocks = 0
 const handoffLog: { at: number; missing: string }[] = []
 
+// What the person typed lately, whether this request changed anything, and whether a scope clash was already named.
+let typed: string[] = []
+let hasActed = false
+let isClashTold = false
+let isRunbookOffered = false
+
 async function handoffReason($: EngineInterface, lastText: string): Promise<string | undefined> {
   if (handoffBlocks >= 1 || !HANDOFF.test(lastText)) return undefined
+  // A review or a question that changed nothing hands nothing over; "no diff" is its right result.
+  if (!hasActed && isLookOnly(typed.at(-1) ?? '')) return undefined
   const r = await $.model.fork({ prompt: judgePrompt(lastText), effort: 'medium' }).catch(() => undefined)
   if (!r || !r.isAnswered) return undefined
   const v = parseVerdict(r.text)
@@ -61,6 +71,35 @@ async function handoffReason($: EngineInterface, lastText: string): Promise<stri
   handoffLog.push({ at: await $.clock.now(), missing: v.missing })
   $.ui.toast('verify: sent back to run your path before saying it works', { timeoutMs: 5000 })
   return handoffBlock(v.missing)
+}
+
+/** The clash between the person's limit and a check that needs more, once per request: a loop would only burn time. */
+function clash(loop: string, output: string): string | undefined {
+  if (isClashTold || !loops.get(loop)?.files.size) return undefined
+  const limit = limitOf(typed)
+  const file = limit === undefined ? undefined : outside(limit, output)
+  if (limit === undefined || file === undefined) return undefined
+  isClashTold = true
+  return clashNote(limit, file)
+}
+
+/** One line, once per repo: a session in which Claude learns to start and test this app. */
+async function offerRunbook($: EngineInterface): Promise<void> {
+  if (isRunbookOffered || !hasActed) return
+  isRunbookOffered = true
+  const root = norm(await $.session.root())
+  const key = `runbook:${root.toLowerCase()}`
+  if ((await $.store.get(key)) === true || !(await $.fs.exists(`${root}/.git`))) return
+  const skills = await $.fs.list(`${root}/.claude/skills`).catch(() => [])
+  if (skills.some(s => s.name.startsWith('verify'))) return
+  const pkg = await $.fs.read(`${root}/package.json`).catch(() => undefined)
+  const names = new Set((await $.fs.list(root)).map(f => f.name))
+  const how = startsWith(typeof pkg === 'string' ? pkg : undefined, names)
+  if (how === undefined) return
+  await $.store.set(key, true)
+  const app = root.replace(/^.*\//, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  $.ui.toast(`verify: this app can be started (${how}), but Claude has no notes on testing it end to end. Press Enter on the suggestion to have it learn.`, { timeoutMs: 12_000 })
+  void $.prompt.suggest({ text: runbookPrompt(app) })
 }
 
 const say = (loop: string, text: string) => notes.set(loop, [...(notes.get(loop) ?? []), text])
@@ -191,6 +230,7 @@ async function hintFor($: EngineInterface, loop: string): Promise<string> {
 
 export const register: Register = (on, options) => {
   isLiveOn = options.liveTests === true
+  const isRunbook = options.offerRunbook === true
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'live-tests', description: 'Live related-test runner: open the pane, or `off` / `on`', argumentHint: '[on|off]' })
@@ -219,8 +259,11 @@ export const register: Register = (on, options) => {
     if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') {
       loops.delete('main')
       handoffBlocks = 0
+      hasActed = false
+      isClashTold = false
       await update($, gate, () => ({ edits: 0, checks: 0, files: [] }))
     }
+    if (e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk') typed = [...typed, e.text].slice(-5)
     return next(e)
   })
 
@@ -228,6 +271,12 @@ export const register: Register = (on, options) => {
     const loop = e.agentId ?? 'main'
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
+    const isShell = e.tool === 'Bash' || e.tool === 'PowerShell'
+    if (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'NotebookEdit' || (isShell && ran.isReadOnly !== true)) hasActed = true
+    if (isShell && CHECK_CMD.test(e.command) && (ran.isError === true || /\b[1-9]\d* fail/i.test(ran.text ?? ''))) {
+      const note = clash(loop, ran.text ?? '')
+      if (note !== undefined) say(loop, note)
+    }
 
     if (ran.isError !== true) {
       if (e.tool === 'Edit' || e.tool === 'Write') await onEdit($, loop, e.file_path)
@@ -250,6 +299,7 @@ export const register: Register = (on, options) => {
     if (e.stop_hook_active) return next(e)
     const last = e.last_assistant_message ?? ''
     const reason = gateReason('main', last, await hintFor($, 'main')) ?? (await handoffReason($, last))
+    if (reason === undefined && isRunbook) await offerRunbook($).catch(() => undefined)
     return reason ? { block: reason } : next(e)
   }).catch(($, e, next) => next(e))
 
