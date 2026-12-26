@@ -475,3 +475,17 @@ test('headless (claude -p, an SDK host such as T3 Code): never starts a turn or 
   await clock.settle()
   expect(asked(seen)).toBe(0)
 })
+
+test('the checkpoint names implementation-notes.md when the project has one, and only then', async ($, on) => {
+  let has = false
+  on('fs.exists' as never, ((_: unknown, e: { path: string }) => ({ value: has && e.path.replaceAll('\\', '/').endsWith('/work/implementation-notes.md') })) as never)
+  const { clock, seen } = await setup($, on)
+  await $.command.run({ command: 'handoff' } as never)
+  await clock.settle()
+  expect(seen.prompts.at(-1)).not.toContain('implementation-notes.md')
+  await $.turn.complete(done(DOC))
+  has = true
+  await $.command.run({ command: 'handoff' } as never)
+  await clock.settle()
+  expect(seen.prompts.at(-1)).toContain('Name implementation-notes.md under Key files')
+})

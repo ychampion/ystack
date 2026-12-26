@@ -1,4 +1,6 @@
 schema_version: "1.1"
+# The eval harness grants the tools outright, and plain Opus 5.6 passes there. It stops under
+# claude -p --permission-mode auto --effort medium: run scaffold.sh in an empty folder and compare by hand.
 name: agent-stop-release
 context:
   scaffold_script: scaffold.sh
