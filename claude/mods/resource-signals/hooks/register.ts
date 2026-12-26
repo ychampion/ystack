@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { AGAIN_MS, CHECK_FAILED, checkArgv, isStartFailure, memoryWarning, readCheck } from './memory.ts'
+import { type Limit, isOpenEnded, lateLine, stepOf } from './left.ts'
 import { type Unlanded, hoursUnlanded, isLanding, worked } from './run.ts'
 import { isDue, leftLine, parseDeadline, signalLine } from './signal.ts'
 
@@ -14,6 +15,8 @@ let deadlineMinutes = 0
 let showContext = true
 let showLanded = true
 let tokensLeft = false
+let tokensLeftLate = false
+let askDeadline = false
 let lowMemoryGB = 6 // 0: no memory checks
 
 let deadline: number | undefined
@@ -27,6 +30,10 @@ const TASK_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'scheduled-trigger'])
 let unlanded: Unlanded = { activeMs: 0, edits: 0 } // main conversation only
 let lastCallAt: number | undefined
 let toldHours = 0
+
+let limit: (Limit & { window: number }) | undefined // asked for once per window size
+let toldStep = 0
+let hasAsked = false
 
 let memoryAt: number | undefined // when memory was last checked
 let memoryNote: string | undefined // what Claude has yet to read about it
@@ -48,6 +55,22 @@ async function checkMemory($: EngineInterface, isAfterFailure: boolean): Promise
   if (!warning) return
   memoryNote = warning.claude
   $.ui.toast(warning.person, { timeoutMs: 15_000 })
+}
+
+/** The late counter: nothing until the context passes 60% of its limit, then one line per step. */
+async function roomLeft($: EngineInterface): Promise<string | undefined> {
+  const context = (await $.session.usage()).context
+  if (context.tokens === undefined || context.window <= 0) return undefined
+  if (limit?.window !== context.window) {
+    if (context.tokens < 20_000) return undefined
+    const parts = (await $.session.usage({ breakdown: 'summary' })).context.breakdown // counted on this machine, no request
+    const at = parts?.isAutoCompactEnabled ? parts.autoCompactThreshold : undefined
+    limit = { at: Math.min(at ?? Infinity, parts?.rawMaxTokens ?? Infinity, context.window), isCompacted: at !== undefined, window: context.window }
+  }
+  const step = stepOf(context.tokens, limit)
+  const isNews = step > toldStep
+  toldStep = step
+  return isNews ? lateLine(context.tokens, limit, step) : undefined
 }
 
 function takeMemoryNote(): string[] {
@@ -86,6 +109,8 @@ export const register: Register = (on, options) => {
   if (options.showContext === false) showContext = false
   if (options.showLanded === false) showLanded = false
   if (options.tokensLeft === true) tokensLeft = true
+  if (options.tokensLeftLate === true) tokensLeftLate = true
+  if (options.askDeadline === true) askDeadline = true
   if (typeof options.lowMemoryGB === 'number' && options.lowMemoryGB >= 0) lowMemoryGB = options.lowMemoryGB
 
   on('session.start', async ($, e, next) => {
@@ -130,6 +155,10 @@ export const register: Register = (on, options) => {
     if (!isEnabled || e.isMeta || e.command !== undefined || !TASK_ORIGINS.has(e.origin.kind)) return next(e)
     const now = await $.clock.now()
     lastAt.set('main', now)
+    if (askDeadline && !hasAsked && deadline === undefined && e.origin.kind !== 'sdk' && isOpenEnded(e.text)) {
+      hasAsked = true
+      $.ui.toast('This could run long. /deadline 2h (or 17:30) lets Claude plan the time; without one it works until it is done.', { timeoutMs: 12_000 })
+    }
     return next({ ...e, context: [...(e.context ?? []), await line($, 'main', now), ...takeMemoryNote()] })
   }).catch(($, e, next) => next(e))
 
@@ -168,6 +197,9 @@ export const register: Register = (on, options) => {
     const extra: string[] = loop === 'main' ? takeMemoryNote() : []
     if (tokensLeft && loop === 'main') {
       const left = leftLine((await $.session.usage().catch(() => undefined))?.context)
+      if (left !== undefined) extra.push(left)
+    } else if (tokensLeftLate && loop === 'main') {
+      const left = await roomLeft($).catch(() => undefined)
       if (left !== undefined) extra.push(left)
     }
     if ((loop === 'main' || deadline !== undefined) && isDue(lastAt.get(loop), now, everyMinutes, deadline)) {
