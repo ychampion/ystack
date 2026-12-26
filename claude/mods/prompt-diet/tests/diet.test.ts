@@ -81,16 +81,22 @@ test('reminders that make things reachable are never dropped', async () => {
 })
 
 // An in-memory $.store, session id and clock beneath the plugin, standing for the engine.
-function engine(on: On, seed: Record<string, unknown> = {}, surfaces: string[] = ['terminal']) {
+function engine(on: On, seed: Record<string, unknown> = {}, surfaces: string[] = ['terminal'], limit = 4 * 1024 * 1024) {
   const store = new Map<string, unknown>(Object.entries(seed))
   const invalidated: string[] = []
   on('session.id', () => ({ value: 'now' }))
   on('clock.now', () => ({ value: 100 }))
   on('session.surfaces', () => ({ value: surfaces as never }))
-  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  const versions = new Map<string, number>()
+  const version = (key: string) => versions.get(key) ?? (store.has(key) ? 1 : 0)
+  on('store.get', (_, e) => ({ value: store.get(e.key), version: version(e.key) }))
   on('store.set', (_, e) => {
+    if (e.ifVersion !== undefined && e.ifVersion !== version(e.key)) return { value: { isSet: false, version: version(e.key) } }
+    const next = new Map(store).set(e.key, e.value)
+    if (JSON.stringify(Object.fromEntries(next)).length > limit) throw new Error('store over its limit')
+    versions.set(e.key, version(e.key) + 1)
     store.set(e.key, JSON.parse(JSON.stringify(e.value)))
-    return { value: undefined }
+    return { value: { isSet: true, version: version(e.key) } }
   })
   on('store.delete', (_, e) => {
     store.delete(e.key)
@@ -373,4 +379,35 @@ test('find_skill answers from the stored catalog after a reload', async ($, on) 
   on('tool.call', () => ({ result: 'unanswered' }))
   const found = String((await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'rails' } as unknown as Parameters<typeof $.tool.call>[0])).result)
   expect(found).toContain('agent rails-reviewer: Reviews Rails code.')
+})
+
+const skillsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `skill-${i}`, label: `skill-${i}`, description: `Does thing ${i}. ${'x'.repeat(200)}` }))
+const listing = (text: string) => ({ type: 'skill_listing', text, origin: { kind: 'engine' } }) as const
+
+test('a store that refuses every write does not turn the shortening off', async ($, on) => {
+  engine(on, {}, ['terminal'], 0)
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  const r = await $.prompt.attachment(listing(LISTING))
+  expect(r.text).toContain('- browse\n')
+  expect(r.text).not.toContain('Drive a real browser')
+})
+
+test('a full store of whole catalogs is cleared: each text is kept once, and every session still finds its own', async ($, on) => {
+  const whole = skillsOf(50)
+  const seed: Record<string, unknown> = {}
+  for (let i = 0; i < 45; i++) seed[`catalog:s${i}`] = whole
+  for (let i = 0; i < 300; i++) seed[`plan:p${i}`] = { at: i, recentTools: [] }
+  const size = JSON.stringify(seed).length
+  const { store } = engine(on, seed, ['terminal'], size)
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  await $.prompt.attachment(listing(LISTING))
+  for (let i = 0; i < 500 && !(store.has('plan:now') && store.has('names:now')); i++) await $.prompt.attachment(listing(LISTING)) // the clearing runs beside the turn
+  const keys = [...store.keys()]
+  expect(keys.filter(k => k.startsWith('catalog:')).length).toBe(0)
+  expect(keys.filter(k => k.startsWith('plan:')).length).toBe(121)
+  expect(store.has('plan:now')).toBe(true)
+  expect((store.get('names:s44') as string[]).length).toBe(50)
+  const texts = store.get('texts') as Record<string, { id: string }>
+  expect((store.get('names:s44') as string[]).map(id => texts[id]?.id)).toEqual(whole.map(s => s.id))
+  expect(JSON.stringify(Object.fromEntries(store)).length < size / 5).toBe(true)
 })

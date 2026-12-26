@@ -1,6 +1,16 @@
 {
   "name": "model-checkup",
-  "version": "0.1.2",
-  "description": "The first time you use a model you haven't used before, suggests /doctor prompt-audit, which checks your CLAUDE.md, skills and agents for wording that works against that model, and says when a pinned model id keeps your subagents on the old one.",
-  "author": { "name": "ychampion" }
+  "version": "0.2.0",
+  "description": "The first time you use a model you haven't used before, suggests /doctor prompt-audit, which checks your CLAUDE.md, skills and agents for wording that works against that model, and says when a pinned model id keeps your subagents on the old one. /model-checkup upgrade lists everything still set for the old model and what to run, in one go.",
+  "author": {
+    "name": "ychampion"
+  },
+  "userConfig": {
+    "tooHard": {
+      "type": "boolean",
+      "title": "Keep tasks that were too hard",
+      "description": "/too-hard <note> keeps the task on this machine, and the first session on a newer model reminds you to try it again. No tokens, no model calls.",
+      "default": false
+    }
+  }
 }

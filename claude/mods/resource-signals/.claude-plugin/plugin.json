@@ -1,6 +1,6 @@
 {
   "name": "resource-signals",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Shows Claude what a run can't see by itself: the clock, the time left, how full the context is, and how long nothing has been committed, pushed or deployed. On Windows it also warns when memory runs low enough that programs and hooks fail to start. A short line with each prompt, then every few minutes on a tool result. Set a deadline with /deadline 45m, CLAUDE_DEADLINE=45m for headless runs, or the deadlineMinutes setting.",
   "author": {
     "name": "ychampion"
@@ -34,6 +34,18 @@
       "type": "boolean",
       "title": "Count down the context on every tool result",
       "description": "Add \"tokens remaining: N\" to each tool result of the main conversation, so Claude sees how much room it has left at every step.",
+      "default": false
+    },
+    "tokensLeftLate": {
+      "type": "boolean",
+      "title": "Say how much room is left once it matters",
+      "description": "From 60% of the context (or of the size where it is compacted), one line at 60, 70, 80, 85, 90 and 95% on a tool result, so Claude saves its results in time. About 40 tokens per line, at most six between compactions.",
+      "default": false
+    },
+    "askDeadline": {
+      "type": "boolean",
+      "title": "Suggest a deadline for open-ended tasks",
+      "description": "When you give a large task and name no time, a short notice reminds you of /deadline, once per session. You see it, Claude does not: no tokens.",
       "default": false
     },
     "showLanded": {

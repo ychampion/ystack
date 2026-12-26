@@ -18,7 +18,6 @@ import {
   formatFound,
   freezePlan,
   hasHistory,
-  isInteractiveUsage,
   isProtectedAttachment,
   k,
   mergeCatalog,
@@ -30,9 +29,9 @@ import {
   serverOf,
   shouldAutoDefer,
 } from './diet.ts'
+import { prune, readCatalog, saveCatalog, trySet } from './keep.ts'
 
 const PANE = 'diet'
-const KEEP_SESSIONS = 60
 const CACHE_NOTE = 'Applies from your next message. That one message re-sends Claude’s instructions without the prompt cache, so it costs more once.'
 
 const view = atom(
@@ -53,17 +52,19 @@ const tools = new Map<string, { providerPlugin: string; isDeferred: boolean; cha
 // Kept in $.store per session too: a resume or reload re-sends the shortened text, or sends it without asking.
 const catalog = new Map<string, SkillEntry>()
 let catalogP: Promise<void> | undefined
-const catalogKey = async ($: EngineInterface) => `catalog:${await $.session.id()}`
+let saving: Promise<void> = Promise.resolve()
 async function loadCatalog($: EngineInterface) {
   catalogP ??= (async () => {
-    const stored = (await $.store.get(await catalogKey($))) as SkillEntry[] | undefined
-    if (Array.isArray(stored)) mergeCatalog(catalog, stored)
+    mergeCatalog(catalog, await readCatalog($, await $.session.id()))
   })().catch(() => undefined)
   return catalogP
 }
 async function remember($: EngineInterface, entries: readonly SkillEntry[]) {
   await loadCatalog($)
-  if (mergeCatalog(catalog, entries)) await $.store.set(await catalogKey($), [...catalog.values()])
+  if (!mergeCatalog(catalog, entries)) return
+  const sid = await $.session.id()
+  // One save at a time, nothing waits for it, and a failed one only costs a resumed session its full texts.
+  saving = saving.then(() => saveCatalog($, sid, [...catalog.values()])).catch(() => undefined)
 }
 // MCP servers this session knows of, as tool names spell them: tells a server's heading from one inside its instructions.
 const knownServers = new Set<string>()
@@ -96,16 +97,9 @@ async function loadPlan($: EngineInterface): Promise<Plan> {
     if (u && typeof u.at === 'number') history.push({ ...u, id: kk.slice(6) })
   }
   const plan = freezePlan(history, sid, unusedSessions, await $.clock.now(), await isInteractiveSession($))
-  await $.store.set(key, plan)
-  // Keep the store small: the newest sessions' usage and plans only, of each kind, so a burst of headless runs
-  // never pushes out the interactive history.
-  const sorted = history.sort((a, b) => b.at - a.at)
-  const old = [...sorted.filter(h => isInteractiveUsage(h)).slice(KEEP_SESSIONS), ...sorted.filter(h => !isInteractiveUsage(h)).slice(KEEP_SESSIONS)]
-  for (const h of old) {
-    await $.store.delete(`usage:${h.id}`)
-    await $.store.delete(`plan:${h.id}`)
-    await $.store.delete(`catalog:${h.id}`)
-  }
+  await trySet($, key, plan)
+  // Clearing can take a moment, and a full store takes the plan only after it.
+  saving = saving.then(() => prune($, sid, history)).then(async () => void (await trySet($, key, (await planP) ?? plan))).catch(() => undefined)
   return plan
 }
 
@@ -116,7 +110,7 @@ async function plan($: EngineInterface): Promise<Plan> {
 
 async function savePlan($: EngineInterface, next: Plan) {
   planP = Promise.resolve(next)
-  await $.store.set(`plan:${await $.session.id()}`, next)
+  await trySet($, `plan:${await $.session.id()}`, next)
 }
 
 async function loadUsage($: EngineInterface): Promise<{ key: string; u: Usage }> {
@@ -131,7 +125,7 @@ async function noteUse($: EngineInterface, tool: string, skill: string | undefin
   u.tools[tool] = (u.tools[tool] ?? 0) + 1
   if (skill) u.skills[skill] = (u.skills[skill] ?? 0) + 1
   if (agent) u.agents = { ...u.agents, [agent]: (u.agents?.[agent] ?? 0) + 1 }
-  await $.store.set(key, u)
+  await trySet($, key, u)
 }
 
 async function isDeferredByPlan($: EngineInterface, tool: string, providerPlugin: string, isDeferred: boolean): Promise<boolean> {

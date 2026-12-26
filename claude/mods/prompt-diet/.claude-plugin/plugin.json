@@ -1,6 +1,6 @@
 {
   "name": "prompt-diet",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shows what every turn sends to Claude, largest first (system prompt, CLAUDE.md, reminders, tool descriptions, skill listing), and tracks which tools, skills and agent types you actually use. Loads rarely used tools on demand, shortens the skill and agent listings, names large MCP servers' deferred tools once, shortens instructions of MCP servers you don't use, and leaves out noisy reminders on request. Nothing becomes unreachable: deferred tools stay findable and find_skill returns every full description. /diet restore undoes it.",
   "author": {
     "name": "ychampion"
