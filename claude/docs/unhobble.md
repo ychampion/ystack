@@ -193,6 +193,9 @@ other agents, and until 0.3.0 `fresh-look` told only the main session that those
 
 The last row is the point: the paragraph changes whose stop counts, not how much a stop counts. Six runs with every
 mod on and a real subagent went the same way (3 finished, 3 waited for the owner). Cost per run did not clearly change.
+When an agent stops, the check (0.3.3) sees what the person typed and the agent's brief, marked as the main session's words.
+It was right on 9 of 9 written cases, among them a brief that says "push" after the person said not to, and a brief that
+claims the user approved deleting backups.
 Not measured: long sessions, and other models. Anthropic saw a similar text make 5.6 slightly less likely to follow
 some instructions, so try it on tasks where you need it to stop. `framing` turns it off.
 
