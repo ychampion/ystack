@@ -1,7 +1,7 @@
 import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { askedSteps, isPlainYes, mayLimit, offerText, parseGoArgs, readYeses, repeatedSteps, standingText } from '../hooks/goahead'
+import { askedSteps, isClear, isPlainYes, mayLimit, offerText, parseGoArgs, readYeses, repeatedSteps, personText, standingText } from '../hooks/goahead'
 
 const NOW = Date.parse('2026-12-26T12:00:00Z')
 const DAY = 24 * 3600 * 1000
@@ -49,7 +49,7 @@ test('arguments, damaged stores and the words Claude gets', async () => {
 type Seen = { briefs: string[]; asked: string[]; toasts: string[]; offers: string[]; contexts: string[][] }
 
 type Past = { role: string; text: string }[]
-function engine(on: On, verdict = 'CAUTION\nThey approved it.', past: Past | 'broken' = []): Seen {
+function engine(on: On, verdict = 'CAUTION\nThey approved it.', past: Past | 'broken' = [], limit = 'CLEAR'): Seen {
   const seen: Seen = { briefs: [], asked: [], toasts: [], offers: [], contexts: [] }
   const kept = new Map<string, unknown>()
   mock.clock(on, { now: NOW })
@@ -64,8 +64,10 @@ function engine(on: On, verdict = 'CAUTION\nThey approved it.', past: Past | 'br
   on('classic.SubagentStop', () => ({}))
   on('session.model' as never, (() => ({ value: 'claude-opus-5-6' })) as never)
   on('model.complete', (_, e) => {
-    seen.asked.push(String((e as unknown as { prompt: string }).prompt))
-    return { value: { isAnswered: true, text: verdict, usage: { input_tokens: 1, output_tokens: 1 } } as never }
+    const { prompt, system } = e as unknown as { prompt: string; system: string }
+    const isLimitCheck = system.startsWith('A person approved')
+    if (!isLimitCheck) seen.asked.push(prompt)
+    return { value: { isAnswered: true, text: isLimitCheck ? limit : verdict, usage: { input_tokens: 1, output_tokens: 1 } } as never }
   })
   on('ui.toast', (_, e) => {
     seen.toasts.push((e as unknown as { text: string }).text)
@@ -180,6 +182,40 @@ test('a limit the person typed keeps the yes from subagents, who cannot see it',
   expect(seen.briefs[0]).not.toContain('standing yes')
   for (const t of ['I want to look before you merge', 'hold the deploy', 'only commit']) expect([t, mayLimit([t])]).toEqual([t, true])
   for (const t of ['fix the login bug', 'push it', 'the footer is not aligned']) expect([t, mayLimit([t])]).toEqual([t, false])
+})
+
+test('a limit from before a resume, or one only the model sees, keeps the yes back', async ($, on) => {
+  const seen = engine(on, undefined, [{ role: 'user', text: 'fix it but do not push yet' }])
+  await go($, 'commit and push my work')
+  await spawn($, 'Fix it.') // no prompt typed since the resume
+  expect(seen.briefs[0]).not.toContain('standing yes')
+})
+
+test('the model check has to say CLEAR', async ($, on) => {
+  const seen = engine(on, undefined, [], 'LIMITED')
+  await go($, 'commit and push my work')
+  await say($, 'nobody else should see this for now')
+  await spawn($, 'Fix it.')
+  expect(seen.briefs[0]).not.toContain('standing yes')
+  expect([isClear('CLEAR'), isClear('Not clear'), isClear('')]).toEqual([true, false, false])
+})
+
+test('a yes taken back while a subagent works no longer counts at its stop', async ($, on) => {
+  engine(on)
+  await go($, 'commit and push my work')
+  await say($, 'fix the bug')
+  await spawn($, 'Fix it.')
+  await go($, 'remove 1')
+  const r = await $.classic.SubagentStop({ agent_id: 'a1', stop_hook_active: false, last_assistant_message: ASKS } as never)
+  expect((r as { block?: string }).block).toBeUndefined()
+})
+
+test('the words typed after a slash command count, harness text does not', async () => {
+  expect(personText('<command-name>/review</command-name><command-args>but do not push</command-args>')).toBe('but do not push')
+  expect(personText('<command-name>/go-ahead</command-name><command-args>push my work</command-args>')).toBeUndefined()
+  expect(personText('<task-notification>x</task-notification>')).toBeUndefined()
+  expect(personText('fix it')).toBe('fix it')
+  for (const t of ['keep it local', 'deploy? let me review it', 'Fix it. Then wait. I will push.']) expect([t, mayLimit([t])]).toEqual([t, true])
 })
 
 test('when earlier prompts cannot be read, a standing yes overrides no stop', async ($, on) => {

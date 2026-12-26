@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, agentText, mayLimit, standingText } from './goahead'
+import { EVERYWHERE, type Scoped, askedSteps, givenKey, goKey, isPlainYes, listText, offerText, offeredKey, parseGoArgs, readGiven, readYeses, repeatedSteps, LIMIT_SYSTEM, agentText, isClear, isOwnCommand, limitInput, mayLimit, personText, standingText } from './goahead'
 import { FRAMING, JUDGE_SYSTEM, addedText, canReadAll, cautionReason, isGiven, isInstructionFile, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, unattributed, WORK } from './look'
 
 // Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
@@ -15,6 +15,7 @@ let isInstructionTurn = false
 let isFramed = false
 let isLoaded = false
 let isHistoryWhole = false // everything the person typed is in `typed`; without that a standing yes never overrides a stop
+let lastClear = '' // the last approval and prompts the model found no limit in
 let isStandingSent = false // the standing yeses went to the model since the start or the last compaction
 let asked: string[] = [] // the shipping steps Claude's last message asked a yes for
 let offer: string | undefined // a /go-ahead to suggest when this turn ends
@@ -59,7 +60,7 @@ async function loadTyped($: EngineInterface): Promise<void> {
   const past = await $.session.messages().catch(() => undefined)
   if (past === undefined) return // try again at the next prompt or stop
   isLoaded = true
-  const earlier = past.filter(m => m.role === 'user' && m.text.trim() !== '' && !m.toolResults?.length && !m.text.trimStart().startsWith('<')).map(m => m.text)
+  const earlier = past.filter(m => m.role === 'user' && !m.toolResults?.length).flatMap(m => personText(m.text) ?? [])
   typed.unshift(...earlier.filter(t => !typed.includes(t)))
   // A conversation that goes on from a summary has lost the earlier prompts.
   isHistoryWhole = !past.some(m => /^\s*This session is being continued from a previous conversation/i.test(m.text))
@@ -69,6 +70,27 @@ async function loadTyped($: EngineInterface): Promise<void> {
 async function usableYeses($: EngineInterface): Promise<Scoped[]> {
   await loadTyped($)
   return isHistoryWhole && typed.length > 0 && canReadAll(typed) ? await standing($) : []
+}
+
+/** What a new subagent may be told is approved: nothing once anything the person typed might limit it. */
+async function yesesForAgent($: EngineInterface): Promise<Scoped[]> {
+  const yeses = await usableYeses($) // reads the history first, so an old limit counts
+  if (yeses.length === 0 || mayLimit(typed)) return []
+  const prompt = limitInput(typed, yeses.map(y => y.text))
+  if (prompt !== lastClear) {
+    const r = await $.model.complete({ model: await $.session.model(), system: LIMIT_SYSTEM, prompt, maxTokens: 2000, timeoutMs: 30_000 })
+    if (!r.isAnswered || !isClear(r.text)) return []
+    lastClear = prompt
+  }
+  return yeses
+}
+
+/** What a subagent was told, less what the person has taken back or limited since. */
+async function stillGiven($: EngineInterface, id: string): Promise<string[]> {
+  const told = agentYeses.get(id) ?? []
+  if (told.length === 0) return []
+  const now = new Set((await usableYeses($)).map(y => y.text))
+  return mayLimit(typed) ? [] : told.filter(t => now.has(t))
 }
 
 /** What the call would add to an instruction file, or undefined when it is not such an edit. */
@@ -107,6 +129,8 @@ export const register: Register = (on, options) => {
     typed.length = 0 // read again from the conversation that starts now
     isLoaded = false
     isHistoryWhole = false
+    asks.clear()
+    agentYeses.clear()
     await $.command.register({ name: 'fresh-look', description: "List the rules in this project's memory notes that Claude added and you never gave, ready to rework or delete" })
     if (isGoOn) await $.command.register({ name: 'go-ahead', description: 'Say yes once to steps Claude keeps asking about (commit, push, deploy); no text lists what you approved', argumentHint: '[--everywhere] <what, in your words> | remove <n>' })
     return next(e)
@@ -116,7 +140,10 @@ export const register: Register = (on, options) => {
     if (!isPerson(e.origin.kind)) return next(e)
     await loadTyped($)
     isInstructionTurn = e.command !== undefined || isInstructionWork(e.text)
-    if (e.command !== undefined) return next(e)
+    if (e.command !== undefined) {
+      if (!isOwnCommand(e.command.name) && e.command.args.trim() !== '') typed.push(e.command.args) // "/review but don't push" is the person's word too
+      return next(e)
+    }
     typed.push(e.text)
     looked.delete('main')
     if (isGoOn && asked.length > 0 && isPlainYes(e.text)) await countYes($, asked).catch(() => undefined)
@@ -141,7 +168,7 @@ export const register: Register = (on, options) => {
 
   on('agent.spawn', async ($, e, next) => {
     const isNew = !e.fork && e.resume === undefined // a fork has the conversation, a resumed agent its first brief
-    const yeses = isGoOn && isNew && !mayLimit(typed) ? await usableYeses($).catch(() => []) : []
+    const yeses = isGoOn && isNew ? await yesesForAgent($).catch(() => []) : []
     const extra = isNew ? [...(isFramingOn ? [WORK] : []), ...(yeses.length > 0 ? [agentText(yeses)] : [])] : []
     const r = await next(extra.length === 0 ? e : { ...e, prompt: [e.prompt, ...extra].join('\n\n') })
     const id = (r as { agentId?: string }).agentId
@@ -180,7 +207,9 @@ export const register: Register = (on, options) => {
   on('classic.SubagentStop', async ($, e, next) => {
     if (!isLookOn || e.stop_hook_active) return next(e)
     const task = asks.get(e.agent_id)
-    const reason = await freshLook($, e.agent_id, task === undefined ? [] : [task], e.last_assistant_message ?? '', e.background_tasks, agentYeses.get(e.agent_id))
+    const yeses = isGoOn ? await stillGiven($, e.agent_id).catch(() => []) : []
+    const said = [...(yeses.length > 0 ? typed : []), ...(task === undefined ? [] : [task])]
+    const reason = await freshLook($, e.agent_id, said, e.last_assistant_message ?? '', e.background_tasks, yeses)
     return reason ? { block: reason } : next(e)
   }).catch(($, e, next) => next(e))
 
