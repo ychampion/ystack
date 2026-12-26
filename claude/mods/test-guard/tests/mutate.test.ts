@@ -41,3 +41,11 @@ test('a branch no test enters is tried, an edge that changes nothing is not', {}
   expect(after('const m = a < b ? a : b')).toEqual([])
   expect(after('    if total > 50:')).toEqual(['    if False:', '    if total >= 50:'])
 })
+
+test('a guard is never switched off in a file that deletes, runs, sends or writes SQL', {}, async () => {
+  const guard = "if (!isInside(dir)) throw new Error('no')"
+  const tries = (rest: string) => mutants(`${guard}\n${rest}`, new Set([1])).some(m => m.after.includes('if (false)'))
+  for (const rest of ['fs.rmSync(dir)', 'await unlink(p)', 'shutil.rmtree(d)', 'os.remove(p)', "import { exec } from 'child_process'", 'spawn(cmd)', 'subprocess.run(c)', 'await fetch(url)', 'requests.post(u)', 'db.run("DELETE FROM users")', "q('drop table x')", 'await $`rm -rf ${dir}`'])
+    expect([rest, tries(rest)]).toEqual([rest, false])
+  for (const rest of ['return a + b', 'const m = /x/.exec(s)', 'return total']) expect([rest, tries(rest)]).toEqual([rest, true])
+})

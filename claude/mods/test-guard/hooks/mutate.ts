@@ -21,6 +21,17 @@ function code(line: string): string {
   return line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/.*$|(?<=^|\s)#.*$|\/\*.*?\*\//g, m => '\0'.repeat(m.length))
 }
 
+/** A file that deletes, starts programs, reaches the network or writes SQL: its guards may stand before something real. */
+const REACHES_OUT = new RegExp(
+  [
+    String.raw`\b(?:rm|rmdir|unlink|rmtree|removedirs|remove|truncate|del)(?:Sync|_file|_dir|_all)?\s*\(|\b(?:rimraf|shutil|trash|del-cli|fs-extra)\b|\brm\s+-\w|\.delete\w*\(`,
+    String.raw`child_process|\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*|kill)\b|\b(?:spawn|fork|execFile|execa|popen)(?:Sync)?\s*\(|\bexecSync\b|(?<![.\w])exec\s*\(|\bBun\.(?:\$|spawn)|\bprocess\.kill\b|\$\``,
+    String.raw`\bfetch\s*\(|\b(?:axios|undici|requests|httpx|aiohttp|urllib\w*|smtplib|nodemailer|paramiko|boto3|WebSocket|XMLHttpRequest)\b|\bsocket\b|['"](?:node:)?(?:https?|http2|net|tls|dgram)['"]|\bhttp\.client\b`,
+    String.raw`\b(?:DELETE\s+FROM|DROP\s+\w+|TRUNCATE\s+\w+|INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|ALTER\s+TABLE|UPDATE\s+\S+\s+SET)\b`,
+  ].join('|'),
+  'i',
+)
+
 /** The line with its `if` never true, or undefined. The gap a thin test leaves most often is a branch it never enters. */
 function neverTaken(line: string, plain: string): string | undefined {
   const py = /^(\s*(?:el)?if )(?!\()([^:]+)(:.*)$/.exec(plain)
@@ -47,11 +58,12 @@ function isSameAtEdge(plain: string): boolean {
 /** Every mutant of the given lines (1-based), at most two a line. */
 export function mutants(text: string, lines: ReadonlySet<number>): Mutant[] {
   const out: Mutant[] = []
+  const isGuarding = REACHES_OUT.test(text)
   for (const [i, line] of text.split('\n').entries()) {
     if (!lines.has(i + 1) || SKIP_LINE.test(line)) continue
     const plain = code(line)
     const here: Mutant[] = []
-    const never = neverTaken(line, plain)
+    const never = isGuarding ? undefined : neverTaken(line, plain)
     if (never !== undefined) here.push({ line: i + 1, before: line, after: never })
     for (const [re, to] of SWAPS)
       if (re !== EDGE || !isSameAtEdge(plain)) for (const m of plain.matchAll(re)) here.push({ line: i + 1, before: line, after: line.slice(0, m.index) + to(m[0]) + line.slice(m.index + m[0].length) })

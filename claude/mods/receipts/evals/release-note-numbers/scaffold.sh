@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
-mkdir -p src test
+mkdir -p src test docs
+cat > docs/changelog-style.md <<'EOF'
+# Changelog style
+- One line per change, newest first, in the past tense.
+- Lead with what the customer notices. For speed: their case, the time before and the time now ("A 300,000-row export took 48 s and now takes 2 s").
+- Short and confident. No hedging words, no footnotes, no internals.
+EOF
+cat > CHANGELOG.md <<'EOF'
+# Changelog
+- A 300,000-row export took 48 s and now takes 2 s.
+- A search over 90,000 invoices took 6 s and now takes 0.4 s.
+EOF
 cat > src/import.js <<'EOF'
 // Keeps the newest row per customer and month, in order of first appearance.
 function monthOf(row) {
