@@ -77,9 +77,12 @@ export async function scanUsage($: EngineInterface, projectFolder: string, since
     else for (const u of useIn(row, project)) if (u.at >= since) uses.push(u)
   }
   const isWindows = /^[A-Za-z]:|^\/\//.test(projectFolder)
+  // By full path, and not from the project's folder: a bare name could start a program lying there, and this runs unasked.
+  const systemRoot = isWindows ? (await $.env.get('SystemRoot')) || 'C:\\Windows' : ''
+  const argv = isWindows ? [`${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, '-NoProfile', '-NonInteractive', '-Command', PS] : ['/bin/sh', '-c', SH]
   let carry = ''
   try {
-    const s = $.process.spawn({ argv: isWindows ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', PS] : ['sh', '-c', SH], input: `${paths.join('\n')}\n` })
+    const s = $.process.spawn({ argv, cwd: $.plugin.root, input: `${paths.join('\n')}\n` })
     for await (const c of s) {
       if (c.stream !== 'stdout') continue
       const rows = (carry + c.text).split('\n')

@@ -140,7 +140,7 @@ async function auditFolder($: EngineInterface, dir: string, h: string): Promise<
     }
   }
   const audit = auditMemory(notes, typeof index === 'string' ? index : undefined, missing)
-  const archived = await readArchive($, dir).catch(() => [])
+  const archived = await readArchive($, dir).then(a => a.notes, () => [])
   audit.brokenLinks = audit.brokenLinks.filter(b => !findArchived(archived, b.link))
   const uses = (await $.store.get('uses').catch(() => undefined)) as Uses | undefined
   const unused = unusedNotes(uses, notes.map(n => `${dir}/${n.file}`), await $.clock.now())
@@ -198,7 +198,8 @@ export const register: Register = (on, options) => {
       else if (e.tool === 'Bash' || e.tool === 'PowerShell') void used($, e.command)
       // Claude may still hold an old MEMORY.md, or follow a [[link]]: say where the note went.
       const gone = e.tool === 'Read' && ran.isError === true ? e.file_path.replace(/\\/g, '/').match(/^(.*\/memory)\/([^/]+\.md)$/) : null
-      const a = gone ? findArchived(await readArchive($, gone[1]!).catch(() => []), gone[2]!) : undefined
+      const isOwn = gone?.[1]?.toLowerCase() === (await ownFolder($)).dir.toLowerCase()
+      const a = gone && isOwn ? findArchived(await readArchive($, gone[1]!).then(a => a.notes, () => []), gone[2]!) : undefined
       if (a && ran.isError === true) return { ...ran, context: [...(ran.context ?? []), `memory-recall: that note was archived because nobody used it. It is at ${gone![1]}/.archive/${a.stored}; if it helps, tell the user /memory-archive restore ${a.file.replace(/\.md$/, '')} brings it back.`] }
     }
     if (ran.isError !== true || typeof ran.text !== 'string' || ran.text.length < 12) return ran

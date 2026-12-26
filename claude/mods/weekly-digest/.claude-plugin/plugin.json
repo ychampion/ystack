@@ -1,6 +1,6 @@
 {
   "name": "weekly-digest",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "/digest [days] writes a plain-English digest of what shipped across the repos your sessions touched: merged PRs and pushed commits, work in flight, decisions waiting on you, and time and usage per repo. Saved as markdown and shown in a pane; never sent anywhere unless you turn on polish. With a founder hub, it also tells you once a day when a decision date in it has passed.",
   "author": {
     "name": "ychampion"
@@ -36,6 +36,12 @@
       "title": "Passed decision dates",
       "description": "Once a day, with your first prompt, say when a 'pass by', 'kill by' or 'decide by' date in bottleneck.md of your founder hub (FOUNDER_HUB, default ~/founder) has gone by. Only you see it.",
       "default": true
+    },
+    "memoryDiff": {
+      "type": "boolean",
+      "title": "Weekly memory list",
+      "description": "Once a week, list at most 5 memory notes opened so often that they belong in CLAUDE.md (with the exact line) and at most 5 nobody uses; /digest memory shows them and nothing changes without your yes on each. No model calls and nothing in Claude's context; reads this project's transcripts of the last 90 days once a week in the background (a minute or two when there are gigabytes).",
+      "default": false
     }
   }
 }

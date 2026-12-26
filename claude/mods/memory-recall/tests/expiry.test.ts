@@ -1,6 +1,6 @@
 import { type MockClock, type TestBody, expect, mock, test } from 'claude-code/testing'
 
-import { type Place, placeOf, putBack, takeOut } from '../hooks/archive.ts'
+import { type Place, isNoteName, placeOf, putBack, takeOut } from '../hooks/archive.ts'
 import { DAY, dayOf, idleNotes, lastUses, notesNamed, readNote, useIn } from '../hooks/usage.ts'
 
 const INDEX = ['# Memory', '', '- [Alpha](alpha.md) — first · really', '- Topic: [Beta](beta.md) · [Gamma](gamma.md) · [Delta](delta.md) — shared', '', '## More', '- [Epsilon](epsilon.md)', ''].join('\n')
@@ -89,7 +89,7 @@ const MEM = `${HOME}/.claude/projects/${P}/memory`
 const key = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/)/, '')
 type OnT = Parameters<TestBody>[1]
 type $T = Parameters<TestBody>[0]
-type Disk = { files: Map<string, { text: string; at: number; v: number }>; toasts: string[]; contexts: (readonly string[] | undefined)[]; clock: MockClock; removed: string[]; commands: string[]; spawns: number }
+type Disk = { files: Map<string, { text: string; at: number; v: number }>; toasts: string[]; contexts: (readonly string[] | undefined)[]; clock: MockClock; removed: string[]; commands: string[]; spawns: { argv: readonly string[]; cwd?: string }[] }
 
 const text = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\nmetadata:\n  type: project\n---\n`
 function world(on: OnT, o: { scan?: 'ok' | 'fails'; days?: number; archive?: boolean } = {}): Disk {
@@ -105,8 +105,9 @@ function world(on: OnT, o: { scan?: 'ok' | 'fails'; days?: number; archive?: boo
   for (let i = 0; i < 30; i++) put(`${HOME}/.claude/projects/-work-other/memory/f${i}.md`, text(`f${i}`, `gardening lettuce topic ${i}`))
   put(`${HOME}/.claude/projects/${P}/s.jsonl`, 'x', NOW)
   if (o.archive) put(`${MEM}/.archive/archive.json`, JSON.stringify({ notes: [{ file: 'old.md', stored: 'old.md', at: 0 }] }))
-  const d: Disk = { files, toasts: [], contexts: [], clock, removed: [], commands: [], spawns: 0 }
+  const d: Disk = { files, toasts: [], contexts: [], clock, removed: [], commands: [], spawns: [] }
   on('session.root', () => ({ value: '/work/app' }))
+  on('tool.call', () => ({ result: null, isError: true, text: 'File does not exist.' }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', (_, e) => (d.commands.push((e as unknown as { name: string }).name), { value: { command: 'x' } }) as never)
   on('ui.toast', (_, e) => (d.toasts.push(e.text), { value: undefined }) as never)
@@ -141,8 +142,8 @@ function world(on: OnT, o: { scan?: 'ok' | 'fails'; days?: number; archive?: boo
     return { value: undefined } as never
   })
   on('fs.remove', (_, e) => (d.removed.push(at(e)), { value: undefined }) as never)
-  on('process.spawn', async function* () {
-    d.spawns++
+  on('process.spawn', async function* (_, e) {
+    d.spawns.push(e)
     yield { stream: 'stdout' as const, text: [use(ago(2), 'Read', { file_path: `${MEM}/beta.md` }), ...every.slice(0, o.days ?? 40).map(x => `#day ${x}`)].join('\n') }
     return { value: { code: o.scan === 'fails' ? 1 : 0, signal: null } } as never
   })
@@ -176,7 +177,7 @@ test('the first run only lists; the next day moves; restore puts note and index 
   expect(d.files.get(`${MEM}/MEMORY.md`)!.text).not.toContain('gamma.md')
   await say($, d)
   expect(d.toasts.length).toBe(2) // once a day
-  expect(d.spawns).toBe(1) // the transcripts are read once, not daily
+  expect(d.spawns.length).toBe(1) // the transcripts are read once, not daily
 
   expect(await run($, '')).toContain('Archived (2)')
   expect(await run($, 'restore nobody')).toContain('No archived note called')
@@ -229,7 +230,7 @@ test('off: no command, no scan, no move', async ($, on) => {
   await say($, d)
   expect(d.commands).toEqual(['memory-audit'])
   expect(d.toasts).toEqual([])
-  expect(d.spawns).toBe(0)
+  expect(d.spawns).toEqual([])
   expect(d.files.has(`${MEM}/alpha.md`)).toBe(true)
 })
 
@@ -238,4 +239,35 @@ test('off with an archive left: the command is there', async ($, on) => {
   await start($)
   expect(d.commands).toContain('memory-archive')
   expect(await run($, 'now')).toContain('Use /memory-archive')
+})
+
+test('a name in archive.json that leads out of the folder is never moved', ON, async ($, on) => {
+  for (const bad of ['../x.md', '..\\\\x.md', 'C:x.md', '/etc/x.md', 'a\u0000.md', 'MEMORY.md', 'x.txt', 7]) expect(isNoteName(bad)).toBe(false)
+  expect(isNoteName('project_x-1.md')).toBe(true)
+  const d = world(on)
+  d.files.set(`${MEM}/.archive/archive.json`, { text: JSON.stringify({ notes: [{ file: '../../evil.md', stored: 'a.md', at: 0 }, { file: 'b.md', stored: '../alpha.md', at: 0 }] }), at: NOW, v: 1 })
+  await start($)
+  const before = [...d.files.keys()].sort()
+  expect(await run($, 'restore evil')).toContain('No archived note called')
+  await run($, 'restore all')
+  expect([...d.files.keys()].sort()).toEqual(before)
+})
+
+test('the word on where an archived note went is only for this session’s own memory folder', ON, async ($, on) => {
+  const d = world(on, { archive: true })
+  const other = `${HOME}/.claude/projects/-work-other/memory`
+  d.files.set(`${other}/.archive/archive.json`, d.files.get(`${MEM}/.archive/archive.json`)!)
+  await start($)
+  const read = async (path: string) => ((await $.tool.call({ tool: 'Read', file_path: path } as never)) as { context?: string[] }).context?.join('\n') ?? ''
+  expect(await read(`${MEM}/old.md`)).toContain(`${MEM}/.archive/old.md`)
+  expect(await read(`${other}/old.md`)).toBe('')
+  expect(await read('/work/app/vendor/memory/old.md')).toBe('')
+})
+
+test('the transcripts are read by a program named by its full path, not from the project folder', ON, async ($, on) => {
+  const d = world(on)
+  await start($)
+  await say($, d)
+  expect(d.spawns[0]!.argv[0]).toMatch(/^(?:\/bin\/sh|[A-Z]:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe)$/i)
+  expect(d.spawns[0]!.cwd).toMatch(/memory-recall$/)
 })

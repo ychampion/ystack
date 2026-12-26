@@ -5,6 +5,7 @@ import type { EngineInterface } from 'claude-code'
 
 /** What left the index: the note's part of its line, the parts beside it, and the lines around it, nearest first. */
 export type Place = { prefix: string; part: string; eol: string; left: string[]; right: string[]; above: string[]; below: string[]; isOnly?: boolean }
+export type Archive = { notes: Archived[]; keep: string[] } // keep: notes the person said to leave where they are
 export type Archived = { file: string; stored: string; at: number; place?: Place }
 
 const SEP = ' · '
@@ -104,16 +105,24 @@ export function putBack(index: string, place: Place): string {
   return lines.join('\n')
 }
 
+/** A plain .md file name: archive.json is a file anyone can edit, and a name in it must not lead out of the folder. */
+export const isNoteName = (name: unknown): name is string => typeof name === 'string' && /^[^\\/:\u0000-\u001f\u007f]+\.md$/i.test(name) && name.toLowerCase() !== 'memory.md'
+
 const listPath = (dir: string) => `${dir}/.archive/archive.json`
 
-export async function readArchive($: EngineInterface, dir: string): Promise<Archived[]> {
+export async function readArchive($: EngineInterface, dir: string): Promise<Archive> {
   const text = await $.fs.read(listPath(dir)).catch(() => undefined)
-  if (typeof text !== 'string') return []
-  const v = JSON.parse(text) as { notes?: unknown } // a broken list throws: better to stop than to write over it
-  return Array.isArray(v.notes) ? (v.notes as Archived[]).filter(a => typeof a?.file === 'string' && typeof a.stored === 'string') : []
+  if (typeof text !== 'string') return { notes: [], keep: [] }
+  const v = JSON.parse(text) as Partial<Archive> // a broken list throws: better to stop than to write over it
+  return { notes: (v.notes ?? []).filter(a => isNoteName(a?.file) && isNoteName(a.stored)), keep: (v.keep ?? []).filter(k => typeof k === 'string') }
 }
-async function saveArchive($: EngineInterface, dir: string, notes: readonly Archived[]): Promise<void> {
-  await $.fs.write(listPath(dir), `${JSON.stringify({ notes }, null, 1)}\n`)
+async function saveArchive($: EngineInterface, dir: string, archive: Archive): Promise<void> {
+  await $.fs.write(listPath(dir), `${JSON.stringify(archive, null, 1)}\n`)
+}
+
+export async function keepNote($: EngineInterface, dir: string, file: string): Promise<void> {
+  const list = await readArchive($, dir)
+  if (!list.keep.includes(file)) await saveArchive($, dir, { ...list, keep: [...list.keep, file] })
 }
 
 /** Changes MEMORY.md only if nobody else wrote it since it was read; three tries. */
@@ -134,16 +143,17 @@ async function editIndex($: EngineInterface, dir: string, change: (index: string
 export async function archiveNotes($: EngineInterface, dir: string, files: readonly string[], now: number): Promise<string[]> {
   const moved: string[] = []
   for (const file of files) {
+    if (!isNoteName(file)) continue
     const list = await readArchive($, dir)
     const index = await $.fs.read(`${dir}/MEMORY.md`).catch(() => '')
     // Neighbours are taken from the index as it was with every archived line in it, so any order of coming back is right.
-    const place = placeOf(list.reduceRight((text, a) => (a.place ? putBack(text, a.place) : text), index), file)
+    const place = placeOf(list.notes.reduceRight((text, a) => (a.place ? putBack(text, a.place) : text), index), file)
     if (place === 'tangled') continue
     const taken = new Set((await $.fs.list(`${dir}/.archive`).catch(() => [])).map(f => f.name.toLowerCase()))
     let stored = file
     for (let k = 2; taken.has(stored.toLowerCase()); k++) stored = file.replace(/\.md$/i, `-${k}.md`)
     // The list first: if anything stops halfway, it still says where the note went and what its line was.
-    await saveArchive($, dir, [...list, { file, stored, at: now, ...(place === 'absent' ? {} : { place }) }])
+    await saveArchive($, dir, { ...list, notes: [...list.notes, { file, stored, at: now, ...(place === 'absent' ? {} : { place }) }] })
     const isMoved = await $.fs.rename(`${dir}/${file}`, `${dir}/.archive/${stored}`).then(() => true, () => false)
     if (!isMoved) {
       await saveArchive($, dir, list)
@@ -163,10 +173,12 @@ export function findArchived(list: readonly Archived[], name: string): Archived 
 
 /** Puts a note and its index line back. Answers what stopped it, or undefined when it is back. */
 export async function restoreNote($: EngineInterface, dir: string, a: Archived): Promise<string | undefined> {
+  if (!isNoteName(a.file) || !isNoteName(a.stored)) return 'That entry in archive.json does not name a note, so nothing was moved.'
   if (await $.fs.exists(`${dir}/${a.file}`)) return `${dir}/${a.file} exists again, so the archived one stays at ${dir}/.archive/${a.stored}. Merge them by hand.`
   await $.fs.rename(`${dir}/.archive/${a.stored}`, `${dir}/${a.file}`)
   const place = a.place
   const isIndexed = !place || (await editIndex($, dir, text => putBack(text, place)))
-  await saveArchive($, dir, (await readArchive($, dir)).filter(x => x.stored !== a.stored))
+  const list = await readArchive($, dir)
+  await saveArchive($, dir, { ...list, notes: list.notes.filter(x => x.stored !== a.stored) })
   return isIndexed ? undefined : `The note is back, but MEMORY.md kept changing, so add its line yourself: ${place!.prefix}${place!.part}`
 }

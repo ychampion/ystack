@@ -3,19 +3,18 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { archiveNotes, findArchived, readArchive, restoreNote } from './archive.ts'
+import { archiveNotes, findArchived, keepNote, readArchive, restoreNote } from './archive.ts'
 import { DAY, type Idle, dayOf, idleNotes, lastUses, readNotes, scanUsage } from './usage.ts'
 
 type State = {
   days: string[] // days Claude ran in this project
   used: Record<string, number> // note file to its last use
-  keep: string[] // notes the person said to keep
   floor: number // no note counts as unused from before this; 0 unless the transcripts could not be read
   scanAt?: number // a first scan is running since then
   listedFor?: number // the limit the first list was made for: a shorter one gets a list of its own
   doneOn?: string // the day of the last list or move
 }
-const EMPTY: State = { days: [], used: {}, keep: [], floor: 0 }
+const EMPTY: State = { days: [], used: {}, floor: 0 }
 const names = (list: readonly { file: string }[], most = 5) => list.slice(0, most).map(n => n.file.replace(/\.md$/, '')).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 const count = (n: number) => `${n} note${n === 1 ? '' : 's'}`
 
@@ -43,7 +42,8 @@ export async function markUsed($: EngineInterface, f: Folder, files: readonly st
 }
 
 async function idle($: EngineInterface, f: Folder, s: State, limit: number): Promise<Idle[]> {
-  const notes = (await readNotes($, f.dir)).filter(n => !s.keep.includes(n.file))
+  const { keep } = await readArchive($, f.dir)
+  const notes = (await readNotes($, f.dir)).filter(n => !keep.includes(n.file))
   const last = lastUses(notes, new Map(Object.entries(s.used)))
   for (const [file, at] of last) if (at < s.floor) last.set(file, s.floor)
   return idleNotes(notes, last, s.days, await $.clock.now(), limit)
@@ -83,7 +83,7 @@ export async function sweep($: EngineInterface, f: Folder, limit: number, isAske
 export async function archiveCommand($: EngineInterface, f: Folder, limit: number, args: string): Promise<string> {
   const [verb = '', ...rest] = args.trim().split(/\s+/)
   const name = rest.join(' ')
-  const list = await readArchive($, f.dir)
+  const { notes: list } = await readArchive($, f.dir)
   if (verb === 'restore' && name !== '') {
     const picked = name === 'all' ? [...list].reverse() : [findArchived(list, name)].filter(a => a !== undefined)
     if (picked.length === 0) return `No archived note called "${name}". /memory-archive lists them.`
@@ -100,7 +100,7 @@ export async function archiveCommand($: EngineInterface, f: Folder, limit: numbe
     const flat = (s: string) => s.toLowerCase().replace(/\.md$/, '').replace(/[^\p{L}\p{N}]+/gu, '')
     const note = (await readNotes($, f.dir)).find(n => flat(n.file) === flat(name) || flat(n.name) === flat(name))
     if (!note) return `No note called "${name}" in ${f.dir}.`
-    await change($, f.project, s => ({ ...s, keep: [...new Set([...s.keep, note.file])] }))
+    await keepNote($, f.dir, note.file)
     return `${note.file} stays, however long it goes unused.`
   }
   if (limit > 0 && verb === 'now') return (await sweep($, f, limit, true)) ?? 'Nothing to move.'
