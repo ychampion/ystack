@@ -32,7 +32,7 @@
     "line": "Refuses once when a dev server would be open to your whole network and you did not ask for that.",
     "cost": "one extra step for Claude when it happens",
     "status": "tested",
-    "measured": "EVAL1",
+    "measured": "Replay of 94,229 real commands: nothing wrongly refused. Eval (3 runs each): scores tied at 100, too easy; but plain Claude started an open server in 2 of 3 runs (and said so), with the mod 0 of 3.",
     "changelog": "push-guard: devServer refuses once when Claude starts a dev server other machines can reach, with the local form of the same command. /push-guard servers lists open servers agents started, and Vite versions with a known critical hole are named."
   },
   {
@@ -44,7 +44,7 @@
     "line": "After a commit, Claude hears which new files look like temporary leftovers. Nothing is blocked.",
     "cost": "a git call or two per commit, a line of context when something is found",
     "status": "tested",
-    "measured": "EVAL2",
+    "measured": "Replay of 4,430 real commits: 1 flagged, rightly. Eval not measured: plain Claude left the leftovers out by itself, even in the harder version.",
     "changelog": "push-guard: strayFiles tells Claude after a commit, push or pull request which new files look like leftovers, and says so when auto-merge was turned on."
   },
   {
@@ -104,7 +104,7 @@
     "line": "Eight more warnings, such as a dialog in a dialog or a badge on every row. None holds the turn.",
     "cost": "a line of context for each finding",
     "status": "experimental",
-    "measured": "EVAL3",
+    "measured": "Eval (members screen, 3 runs each): 2 of 3 passed with it, 0 of 3 without; what changed was the badge on every row. 405 real UI files: 4 flagged. The other rules are only unit-tested.",
     "changelog": "slop-guard: layoutRules adds eight warnings for app screens: nested dialogs, cards in cards, badges on every row, images without a size, View-link rows, mixed loading styles, help under every field, cream with orange."
   }
 ]
