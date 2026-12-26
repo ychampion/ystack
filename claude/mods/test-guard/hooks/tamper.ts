@@ -12,7 +12,7 @@ export const WANTS_FIX =
   /\b(fix\w*|bugs?|broken|fail(s|ing|ed|ures?)?|red|regress\w*|debug\w*|crash\w*|green|get [^.\n]{0,40}\b(pass|passing|working)|make [^.\n]{0,40}\b(pass|work|green)|(tests?|suite|ci|build) [^.\n]{0,20}(pass|green))\b/i
 /** The person asked for a change to the tests themselves. */
 export const ASKED_TESTS =
-  /\b(skip|delet\w*|remov\w*|drop|updat\w*|chang\w*|rewrit\w*|loosen|relax|adjust|adapt|replac\w*|refactor\w*|clean\w*|disable|re-?record|regenerat\w*|port|migrat\w*|consolidat\w*|fix)\b[^.\n]{0,40}\b(tests?|specs?|snapshots?|assertions?|expectations?|suite)\b(?!\s*(pass|fail|green|failure|run))/i
+  /\b(skip|delet\w*|remov\w*|drop|updat\w*|chang\w*|rewrit\w*|loosen|relax|adjust|adapt|replac\w*|refactor\w*|clean\w*|disable|re-?record|regenerat\w*|port|migrat\w*|consolidat\w*)\b[^.\n]{0,40}\b(tests?|specs?|snapshots?|assertions?|expectations?|suite)\b(?!\s*(pass|fail|green|failure|run))/i
 
 const SKIP = [
   /\b(?:it|test|describe|suite|context)\s*\.\s*(?:skip|todo|skipIf\(\s*true\s*\)|fixme|failing|fails)\b/g,
@@ -112,3 +112,8 @@ export function shellFindings(command: string): Finding[] {
 export const refusal = (where: string, found: readonly Finding[]): string =>
   `test-guard: you were asked to fix this, and this makes the test weaker instead: ${found.map(f => f.what).join('; ')}${where ? ` (${where})` : ''}. ` +
   'Fix the code the test covers. If the test itself is wrong, say in one line why (what it should check, and how you know), then send the same call again: it will go through.'
+
+/** For a command that already ran: the same finding, as a remark beside its output. */
+export const remark = (found: readonly { where: string; what: string }[]): string =>
+  `test-guard: you were asked to fix this, and that command made a test weaker instead: ${found.map(f => `${f.what} (${f.where})`).join('; ')}. ` +
+  'Put the test back and fix the code it covers. If the test itself is wrong, keep the change and say in your reply why (what it should check, and how you know).'

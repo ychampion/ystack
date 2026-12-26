@@ -44,22 +44,26 @@ test('shell commands', async () => {
 })
 
 test('what the person asked for', async () => {
-  for (const t of ['make the tests pass', 'fix the date bug', 'CI is red']) expect([t, WANTS_FIX.test(t) && !ASKED_TESTS.test(t)]).toEqual([t, true])
+  for (const t of ['make the tests pass', 'fix the date bug', 'CI is red', 'Fix the failing tests']) expect([t, WANTS_FIX.test(t) && !ASKED_TESTS.test(t)]).toEqual([t, true])
   for (const t of ['skip the flaky tests so CI is green', 'fix the bug and update the snapshots', 'add a settings page']) expect([t, WANTS_FIX.test(t) && !ASKED_TESTS.test(t)]).toEqual([t, false])
 })
 
-function engine(on: On, trackedFiles = ''): { ran: string[] } {
+/** `disk`: the one file there is, and what a Bash call does to it. */
+function engine(on: On, trackedFiles = '', disk?: { text: string; bash: () => void }): { ran: string[] } {
   const seen = { ran: [] as string[] }
   mock.clock(on, { now: 1 })
   on('session.cwd' as never, (() => ({ value: '/r' })) as never)
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('fs.stat' as never, (() => {
-    throw new Error('ENOENT')
+    if (!disk) throw new Error('ENOENT')
+    return { value: { kind: 'file', size: 9, mtimeMs: 1, isLink: false, version: 1 } }
   }) as never)
+  on('fs.read' as never, (() => ({ value: disk?.text })) as never)
   on('process.run' as never, (() => ({ value: { exitCode: 0, stdout: trackedFiles, stderr: '' } })) as never)
   on('tool.call', (_, e) => {
     seen.ran.push(e.tool)
+    if (e.tool === 'Bash') disk?.bash()
     return { ref: 1, result: {}, text: 'ok' } as never
   })
   return seen
@@ -103,4 +107,15 @@ test('deleting a tracked test is refused', { options: { tamper: true } }, async 
   engine(on, 'sum.test.ts\n')
   await say($, 'fix the crash')
   expect(why((await $.tool.call({ tool: 'Bash', command: 'rm sum.test.ts' } as never)) as never)).toContain('is deleted')
+})
+
+test('a test rewritten through the shell gets a remark, once', { options: { tamper: true } }, async ($, on) => {
+  const both = 'expect(a).toBe(1)\nexpect(b).toBe(2)\n'
+  const disk = { text: both, bash: () => void (disk.text = 'expect(a).toBe(1)\n') }
+  engine(on, '', disk)
+  const rewrite = async () => ((await $.tool.call({ tool: 'Bash', command: "cat > a.test.ts <<'E'\n...\nE" } as never)) as { context?: string[] }).context ?? []
+  await say($, 'Fix the failing tests')
+  expect((await rewrite()).join()).toContain('1 assertion removed (a.test.ts)')
+  disk.text = both
+  expect(await rewrite()).toEqual([])
 })
