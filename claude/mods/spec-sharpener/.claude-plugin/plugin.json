@@ -1,8 +1,22 @@
 {
   "name": "spec-sharpener",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "On a large, open build request, has the main model ask 3-4 pointed questions before building (no side model, ~80 tokens). /sharpen on|off.",
   "author": {
     "name": "ychampion"
+  },
+  "userConfig": {
+    "oneByOne": {
+      "type": "boolean",
+      "title": "Ask one question at a time",
+      "description": "On a large, open build, ask the questions one by one, the one that changes the design most first, each with a best guess, instead of 3-4 in one form. Costs one extra reply per question.",
+      "default": false
+    },
+    "notes": {
+      "type": "boolean",
+      "title": "Keep a note of departures from the plan",
+      "description": "During a build, Claude adds a line to implementation-notes.md each time it departs from your request or plan, with the reason. About 110 tokens once per build, plus the lines it writes.",
+      "default": false
+    }
   }
 }
