@@ -5,6 +5,7 @@ import { type Entry, type Index, buildIndex, focus, headIndex, match, matchPromp
 import { findArchived, readArchive } from './archive.ts'
 import { type Folder, archiveCommand, markDay, markUsed, sweep } from './expiry.ts'
 import { notesNamed } from './usage.ts'
+import { type Ask, gather, open, recall, stillTalkedOf } from './journal.ts'
 import { type Correction, DRAFT_SYSTEM, alike, correctionsIn, draftInput, draftText, draftedRule, isWritten, readCorrections } from './draft.ts'
 import { type Uses, COVERED_SYSTEM, counted, coveredInput, coveredNote, didNotHold, isCheckable, isRepeatedCorrection, saidBefore, staleTag, unusedNotes } from './trust.ts'
 
@@ -16,12 +17,24 @@ const told = new Set<string>()
 let own: Set<string> | undefined // this session's memory folders: its project's and the home folder's
 let recallOnPrompt = true
 let expireDays = 0
+let isHistoryOn = false
+let toldOfRecall = false
 let lookedOn = 0 // when this session last looked for notes to archive
 let folder: Folder | undefined
 let offer: string | undefined // a drafted CLAUDE.md line, offered when this turn ends
 
 /** Prompts that start or steer a task: typed, sent from a phone, or an SDK host's turn. Not notifications or peers. */
 const TYPED = new Set(['composer', 'bridge', 'sdk'])
+
+const RECALL = 'mcp__memory-recall__recall'
+const ABOUT_RECALL = `memory-recall: the tool ${RECALL} searches everything done on this machine before: notes (archived ones too), old sessions, commits and why they were made. Use it before you change or explain something you didn't build in this session, when earlier work is mentioned, and before you call something unknown or start it over.`
+
+type Asked = Ask & { open?: string }
+async function answer($: EngineInterface, a: Asked): Promise<string> {
+  const h = await home($)
+  const also = Array.isArray(a.also) ? a.also.slice(0, 5).map(String) : []
+  return (a.open ? open($, h, String(a.open)) : recall($, h, { ...a, query: String(a.query ?? ''), also })).catch((err: unknown) => `recall: the search failed: ${String(err).slice(0, 200)}`)
+}
 
 async function home($: EngineInterface): Promise<string> {
   return ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')
@@ -67,7 +80,8 @@ async function ownFolders($: EngineInterface) {
 
 async function ownFolder($: EngineInterface): Promise<Folder> {
   const project = projectDir(await $.session.root())
-  return (folder ??= { project, dir: `${await home($)}/.claude/projects/${project}/memory` })
+  const h = await home($)
+  return (folder ??= { project, dir: `${h}/.claude/projects/${project}/memory`, ...(isHistoryOn ? { talkedOf: (names, since) => stillTalkedOf($, h, names, since) } : {}) })
 }
 
 /** With expireDays: a use of this project's notes restarts their clock. Lost ones are caught by the next. */
@@ -170,6 +184,7 @@ async function earlierCorrections($: EngineInterface, text: string): Promise<Cor
 }
 
 export const register: Register = (on, options) => {
+  isHistoryOn = options.history === true
   const isDraftOn = options.draftRule === true
   recallOnPrompt = options.recallOnPrompt !== false
   expireDays = typeof options.expireDays === 'number' && options.expireDays > 0 ? Math.ceil(options.expireDays) : 0
@@ -186,11 +201,39 @@ export const register: Register = (on, options) => {
       await $.command.register({ name: 'memory-archive', description: 'Notes that expireDays moved to memory/.archive/: list them, or bring one back', argumentHint: '[restore <name|all> | keep <name> | now]' })
     }
     if (expireDays > 0) void ownFolder($).then(f => markDay($, f)).catch(() => undefined)
+    if (isHistoryOn) {
+      await $.tool.register({
+        name: 'recall',
+        description:
+          'Search everything done on this machine before: memory notes (archived ones too), what was asked, reported and decided in old sessions and by their subagents, and commits with the reason for them. ' +
+          'Use it before you change or explain something you did not build in this session, when the person mentions earlier work, before you call something unknown, and before you rebuild or retry something. ' +
+          'It matches words, not meaning: use the words the old work would have used (feature, file, command, error, product name) and put other phrasings in "also". Not found the first time? Try again in other words. ' +
+          'Finds are dated and may be outdated: what you act on, check in the code.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'What to look for, 2 to 8 telling words' },
+            also: { type: 'array', items: { type: 'string' }, description: 'Other phrasings of the same question, up to 5' },
+            project: { type: 'string', description: 'Only this project or folder name (part of it is enough)' },
+            since: { type: 'string', description: 'Only from this day on, YYYY-MM-DD' },
+            until: { type: 'string', description: 'Only up to this day, YYYY-MM-DD' },
+            limit: { type: 'number', description: 'How many finds, 8 unless given' },
+            open: { type: 'string', description: 'Instead of searching: the id printed after "open:" in a find, to read what was said around it' },
+          },
+        },
+        isDeferred: false,
+        isReadOnly: true,
+        isConcurrencySafe: true,
+      })
+      await $.command.register({ name: 'recall', description: 'Search old sessions, notes (archived too) and commits', argumentHint: '<words>' })
+    }
     void ready($) // build in the background; the first prompt or error waits for it at most once
     return started
   })
 
   on('tool.call', async ($, e, next) => {
+    // Here and not in a hook of its own: a second tool.call hook sends the type checker out of memory.
+    if (isHistoryOn && String(e.tool) === RECALL) return { result: await answer($, e as unknown as Asked) }
     const ran = await next(e)
     if (e.tool === 'Read' && /[\\/]memory[\\/][^\\/]+\.md$/i.test(e.file_path)) void count($, [e.file_path.replace(/\\/g, '/')])
     if (expireDays > 0 && ran.deny === undefined) {
@@ -221,8 +264,25 @@ export const register: Register = (on, options) => {
     }
   })
 
+  if (isHistoryOn) {
+    on('command.run', { command: 'recall' }, async ($, e) => ({ text: await recall($, await home($), { query: e.args }) }))
+    // An agent sees only its brief: without this line it never learns the tool is there.
+    on('agent.spawn', async ($, e, next) => next(e.fork || e.resume !== undefined || e.prompt.includes(RECALL) ? e : { ...e, prompt: `${e.prompt}\n\n${ABOUT_RECALL}` })).catch(($, e, next) => next(e))
+    on('session.compact', async ($, e, next) => {
+      const done = await next(e)
+      toldOfRecall = false // the line may not have survived
+      return done
+    })
+  }
+
   // Task-start recall: a strong match between a typed request and a note's name and description adds a short pointer.
-  on('prompt.submit', async ($, e, next) => {
+  on('prompt.submit', async ($, typed, next) => {
+    let e = typed
+    if (isHistoryOn && !e.command && !e.isMeta && TYPED.has(e.origin.kind)) {
+      if (e.origin.kind !== 'sdk') $.clock.after(0, () => void home($).then(h => gather($, h)).catch(() => undefined))
+      if (!toldOfRecall) e = { ...e, context: [...(e.context ?? []), ABOUT_RECALL] }
+      toldOfRecall = true
+    }
     if (expireDays > 0 && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) $.clock.after(0, () => void expire($).catch(() => undefined))
     if ((!recallOnPrompt && !isDraftOn) || e.command || e.isMeta || !TYPED.has(e.origin.kind) || e.text.trim().length < 15) return next(e)
     const { notes } = await ready($)

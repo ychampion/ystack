@@ -45,6 +45,7 @@ export function listText(settings: Json, dirs: string, list: readonly Extra[] = 
 export type Trigger = { on: 'command' | 'prompt' | 'reply'; match: RegExp }
 
 export const TRIGGERS: Readonly<Record<string, Trigger>> = {
+  'remember-sessions': { on: 'prompt', match: /\b(?:do you remember|we (?:already|previously) (?:did|built|decided|tried|fixed)|last (?:week|month)|weeks ago|months? ago)\b/i },
   'receipts-numbers': { on: 'reply', match: /\b\d+(?:\.\d+)?\s?(?:ms|%|x faster|times faster|tokens\/s|req\/s)(?=\W|$)/i },
   'receipts-disclose': { on: 'command', match: /\bgit rm\b|\brm (?:-\w+ )*\S+\.(?:tsx?|jsx?|py|rs|go)\b/ },
   'test-guard-tamper': { on: 'prompt', match: /\b(?:make|get|fix)\b.{0,40}\btests?\b.{0,20}\b(?:pass|green|work)/i },

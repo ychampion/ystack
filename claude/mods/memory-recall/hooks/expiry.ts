@@ -18,7 +18,8 @@ const EMPTY: State = { days: [], used: {}, floor: 0 }
 const names = (list: readonly { file: string }[], most = 5) => list.slice(0, most).map(n => n.file.replace(/\.md$/, '')).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 const count = (n: number) => `${n} note${n === 1 ? '' : 's'}`
 
-export type Folder = { project: string; dir: string }
+/** talkedOf: with the history option, which notes' subjects still come up in the work. Those don't age. */
+export type Folder = { project: string; dir: string; talkedOf?: (names: readonly string[], since: number) => Promise<Set<string>> }
 
 async function change($: EngineInterface, project: string, fn: (s: State) => State | undefined): Promise<State | undefined> {
   for (let k = 0; k < 5; k++) {
@@ -46,7 +47,11 @@ async function idle($: EngineInterface, f: Folder, s: State, limit: number): Pro
   const notes = (await readNotes($, f.dir)).filter(n => !keep.includes(n.file))
   const last = lastUses(notes, new Map(Object.entries(s.used)))
   for (const [file, at] of last) if (at < s.floor) last.set(file, s.floor)
-  return idleNotes(notes, last, s.days, await $.clock.now(), limit)
+  const now = await $.clock.now()
+  const due = idleNotes(notes, last, s.days, now, limit)
+  if (due.length === 0 || !f.talkedOf) return due
+  const alive = await f.talkedOf(due.map(n => n.name), now - limit * DAY)
+  return due.filter(n => !alive.has(n.name))
 }
 
 /** The first run: finds each note's last use in the transcripts and only says what would go. */

@@ -258,7 +258,7 @@ test('the word on where an archived note went is only for this session’s own m
   const other = `${HOME}/.claude/projects/-work-other/memory`
   d.files.set(`${other}/.archive/archive.json`, d.files.get(`${MEM}/.archive/archive.json`)!)
   await start($)
-  const read = async (path: string) => ((await $.tool.call({ tool: 'Read', file_path: path } as never)) as { context?: string[] }).context?.join('\n') ?? ''
+  const read = async (path: string) => (await ($.tool.call as unknown as (input: object) => Promise<{ context?: string[] }>)({ tool: 'Read', file_path: path })).context?.join('\n') ?? ''
   expect(await read(`${MEM}/old.md`)).toContain(`${MEM}/.archive/old.md`)
   expect(await read(`${other}/old.md`)).toBe('')
   expect(await read('/work/app/vendor/memory/old.md')).toBe('')

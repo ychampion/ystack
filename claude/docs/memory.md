@@ -75,6 +75,21 @@ When you say something like "I already told you to use bun, not npm" and a note 
 
 That is the direction worth moving a memory folder in. A note is the cheapest way to keep a fact and the weakest way to enforce a rule. Facts stay notes; rules that matter end up in code.
 
+## Old sessions: the layer under the notes
+
+A note holds the few lines someone thought to save. Why a feature works the way it does, what was tried and dropped, which fix ended a bug: most of that is only in the sessions, and Claude Code deletes a session's transcript after 30 days (`cleanupPeriodDays`). A month of customer fixes later, nobody knows how the feature came to be.
+
+`memory-recall`'s `history` option (off by default, `/ystack on remember-sessions`) keeps that text and makes it searchable:
+
+- **What is kept.** What you typed, what Claude reported or explained along the way, compaction summaries, what subagents were asked and answered, and the commits `code-threads` linked to a session. Tool calls and their output are not, so 10 GB of transcripts became 28 MB. Known key formats are taken out. It lives in `~/.claude/recall/`, plain JSON lines, only ever added to, and stays on your machine. Delete the folder to forget everything.
+- **How it is found.** Claude gets a `recall` tool and one line saying when to use it; every subagent gets the same line in its brief. The agent picks the words, sees up to eight dated finds, opens one to read what was said around it, or searches again in other words. It matches words and not meaning, which is why it accepts several phrasings at once. `/recall <words>` does the same for you.
+- **Old is not the same as wrong.** Finds come newest first with their date. One whose files are gone says so, and a commit says in how many later commits its files changed. Claude is told to check what it acts on in the code.
+- **What is still in use doesn't expire.** With `history` on, `expireDays` leaves a note alone when its subject came up on two or more days in that time, even if nobody opened the note.
+
+Measured on 25 questions about work three to seven weeks old, written by an agent that didn't know how the search works, nearly all without a note that answers them (every session they came from was in the store): with the notes, the code and file search, Claude answered 9 fully; with `recall` 22, for 29% less money, a third of the steps and half the time. One run each, graded blind.
+
+It costs about 150 tokens per session and per agent, and 700 to 1,500 per search. There are no model calls. The first run reads every transcript once in the background (about a minute for 10 GB), later ones only what is new, at most once an hour.
+
 ## Auditing
 
 `/memory-audit` reports on this project's memory folder; `/memory-audit all` covers every project's. It lists:
