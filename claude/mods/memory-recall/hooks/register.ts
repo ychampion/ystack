@@ -5,7 +5,7 @@ import { type Entry, type Index, buildIndex, focus, headIndex, match, matchPromp
 import { findArchived, readArchive } from './archive.ts'
 import { type Folder, archiveCommand, markDay, markUsed, sweep } from './expiry.ts'
 import { notesNamed } from './usage.ts'
-import { type Ask, gather, open, recall, stillTalkedOf } from './journal.ts'
+import { type Ask, gather, isBuilt, open, recall, stillTalkedOf } from './journal.ts'
 import { type Correction, DRAFT_SYSTEM, alike, correctionsIn, draftInput, draftText, draftedRule, isWritten, readCorrections } from './draft.ts'
 import { type Uses, COVERED_SYSTEM, counted, coveredInput, coveredNote, didNotHold, isCheckable, isRepeatedCorrection, saidBefore, staleTag, unusedNotes } from './trust.ts'
 
@@ -95,6 +95,8 @@ async function used($: EngineInterface, text: string): Promise<void> {
 async function expire($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
   if (now - lookedOn < 3_600_000) return
+  // Without the old sessions the first list would say that every note is in use, and the first move would come unannounced.
+  if (isHistoryOn && !(await isBuilt($, await home($)))) return
   lookedOn = now
   const f = await ownFolder($)
   await markDay($, f)
@@ -331,6 +333,7 @@ export const register: Register = (on, options) => {
   }
 
   on('command.run', { command: 'memory-archive' }, async ($, e) => {
+    if (isHistoryOn && e.args.trim() === 'now' && !(await isBuilt($, await home($)))) return { text: 'The old sessions are still being read for the first time. Try again in a few minutes.' }
     const f = await ownFolder($)
     const text = await archiveCommand($, f, expireDays, e.args).catch((err: unknown) => `Nothing more was changed: ${String(err).slice(0, 200)}`)
     indexes = building = undefined

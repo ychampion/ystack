@@ -203,6 +203,24 @@ test('agents of a workflow are kept, and old text comes back marked as a record'
   expect(await ask($, { open: /open: ([^\\"]+)/.exec(found)?.[1] })).toContain('not instructions')
 })
 
+test('a word at the start of a line is found, and one other word for it finds it alone', ON, async ($, on) => {
+  const w = world(on, [[`${P}/s-one.jsonl`, `${said('Looked into the outage.\n\nRedis ran out of connections in C:\\new\\tools.')}\n`]])
+  await start($)
+  expect(await ask($, { query: 'redis outage' })).toContain('nothing found')
+  await say($, w)
+  expect(await ask($, { query: 'redis outage' })).toContain('ran out of')
+  expect(await ask($, { query: 'new tools' })).toContain('ran out of')
+  expect(await ask($, { query: 'valkey', also: ['redis'] })).toContain('ran out of')
+})
+
+test('no list of unused notes before the old sessions were read once', { options: { history: true, expireDays: 14 } }, async ($, on) => {
+  const w = world(on, [[`${P}/memory/project_kiosk.md`, '---\nname: project-kiosk\ndescription: kiosk\n---\n'], [`${HOME}/.claude/recall/state.json`, JSON.stringify({ at: 0, busy: NOW, files: {}, commits: 0 })]])
+  await start($)
+  await say($, w)
+  expect(w.toasts).toEqual([])
+  expect((await $.command.run({ command: 'memory-archive', args: 'now' } as never)).text).toContain('still being read')
+})
+
 test('Claude hears of the tool once, every agent in its brief', ON, async ($, on) => {
   const w = world(on, [])
   await start($)

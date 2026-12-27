@@ -199,6 +199,9 @@ test('only source files inside the repo go whole, and key formats are masked in 
   const part = (path: string, body = '+const a = 1') => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${body}\n`
   const paths = ['src/a.ts', '../../home/x.ts', '/etc/x.ts', 'C:/x.ts', '.npmrc', 'infra/prod.tfvars', '.env.local', 'config/secrets.ts', 'aws-credentials', 'key.pem', 'settings.json']
   expect(wholeFiles(paths.map(p => part(p)).join(''))).toEqual(['src/a.ts'])
+  expect(wholeFiles(part('.env.ts'))).toEqual([])
+  const shown = trimPatch(['.env.local', 'infra/prod.tfvars', 'src/a.ts'].map(p => part(p, '+HOST_PASS=letmein-now')).join(''), 9000).text
+  expect([shown.split('letmein').length - 1, shown.split('may hold keys').length - 1, shown.includes('infra/prod.tfvars')]).toEqual([1, 2, true])
   // An added line that looks like a header names no file.
   expect(wholeFiles(part('src/b.ts', '+++ b/../../etc/hosts.ts'))).toEqual(['src/b.ts'])
   const key = `ghp${'_'}${'aZ3kQ9mW1xR7bT5cY2dV8eU4fS6gP0hN'.repeat(2).slice(0, 36)}`

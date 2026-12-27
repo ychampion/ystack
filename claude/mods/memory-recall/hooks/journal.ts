@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { namedPaths } from './audit.ts'
-import { type Piece, Ranker, excerpt, pieceOfCommit, piecesIn, subjectOf, times, wordsOf } from './history.ts'
+import { type Piece, Ranker, excerpt, pieceOfCommit, piecesIn, searchable, subjectOf, times, wordsOf } from './history.ts'
 import { isCheckable, staleTag } from './trust.ts'
 
 const MIB = 1024 * 1024
@@ -132,7 +132,7 @@ async function readState($: EngineInterface, dir: string): Promise<{ state: Stat
 }
 
 /** Whether every session was taken in at least once: before that, silence about a subject means nothing. */
-async function isBuilt($: EngineInterface, home: string): Promise<boolean> {
+export async function isBuilt($: EngineInterface, home: string): Promise<boolean> {
   return (await readState($, journalDir(home))).state.at > 0
 }
 
@@ -297,7 +297,7 @@ export async function recall($: EngineInterface, home: string, ask: Ask): Promis
       if (!isWanted(f.project, where, wanted ? row.slice(0, 900) : '')) continue
       const k = /"k":"(\w+)"/.exec(row)?.[1] as Piece['k'] | undefined
       const at = row.indexOf('"x":"')
-      const lower = row.slice(at + 5).toLowerCase()
+      const lower = searchable(row.slice(at + 5))
       rank.add({ kind: 'piece', id: `${f.project}/${f.name.replace(/\.jsonl$/, '')}:${i + 1}`, project: f.project, text: row }, lower, day, BOOST[k ?? 'said'] ?? 1)
     }
   })
@@ -373,7 +373,7 @@ export async function stillTalkedOf($: EngineInterface, home: string, names: rea
     for (const row of text.split('\n')) {
       const day = row.slice(6, 16)
       if (day < from || !/"k":"(?:ask|report|commit)"/.test(row.slice(0, 200))) continue
-      const lower = row.toLowerCase()
+      const lower = searchable(row)
       for (const s of subjects) if (!s.days.has(day) && s.words.every(w => times(lower, w) > 0)) s.days.add(day)
     }
   })

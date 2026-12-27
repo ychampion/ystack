@@ -129,6 +129,9 @@ export function times(lower: string, word: string): number {
   return n
 }
 
+/** A stored line made ready to be searched: in JSON a line break is the two characters \\n, and the n would look like a part of the next word. */
+export const searchable = (json: string): string => json.replace(/\\./g, ' ').toLowerCase()
+
 export type Doc<T> = { ref: T; lower: string; day: string }
 export type Hit<T> = { ref: T; day: string; score: number }
 
@@ -155,16 +158,13 @@ export class Ranker<T> {
   add(ref: T, lower: string, day: string, boost = 1): void {
     this.n++
     this.chars += lower.length
-    let hits = 0
     const tf = this.words.map((w, i) => {
       const n = times(lower, w)
-      if (n > 0) {
-        hits++
-        this.df[i]!++
-      }
+      if (n > 0) this.df[i]!++
       return n
     })
-    if (hits >= Math.min(2, this.words.length)) this.found.push({ ref, day, tf, size: lower.length, boost })
+    // Two words of one phrasing, or all of a phrasing of one word: a synonym given beside the question must be able to find something alone.
+    if (this.sets.some(s => s.filter(i => tf[i]! > 0).length >= Math.min(2, s.length))) this.found.push({ ref, day, tf, size: lower.length, boost })
   }
 
   /** Best first. Each phrasing is scored by itself and the best one counts, so extra phrasings only ever add. */

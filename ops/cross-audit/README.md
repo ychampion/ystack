@@ -19,7 +19,7 @@ bun ops/cross-audit/cross-audit.ts report 7             # findings, tokens and m
 
 - **Needs** the `code-threads` mod (it links each commit to the session behind it) and Google's Antigravity CLI `agy`, signed in, here or on a machine you reach with ssh.
 - **Your code goes to that provider.** Put folders that must not leave into `skip` (parts of paths); their worktrees elsewhere are skipped too. Temp folders are skipped already. Known key formats are
-  masked in everything that is sent, and only source files go along whole.
+  masked in everything that is sent, files that hold keys (`.env`, `*.pem`, `*.tfvars` and the like) are left out, and only source files go along whole.
 - **No made-up evidence.** Each finding has to quote a changed line; one whose quote isn't in the diff is dropped and counted.
 - **It waits for the report.** A session's commits are checked once the newest is half an hour old. One that never goes quiet is checked in parts, every six hours at the earliest.
 - **A run that fails is reported as failed**, never as "nothing found". A piece of work that fails three times is given up.

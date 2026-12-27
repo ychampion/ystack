@@ -66,6 +66,7 @@ test('a use, a pin, or a used note that links to it keeps a note', () => {
 test('what the person said, and account, deploy or safety facts, stay three times as long', () => {
   const dear = [note('f.md', { type: 'feedback' }), note('u.md', { type: 'user' }), note('d.md', { description: 'the deploy account for the site' })]
   expect(due(dear, every.slice(0, 41))).toEqual([])
+  expect(due([{ ...note('a.md'), said: '- [A](a.md) — its repo must NEVER go public' }])).toEqual([])
   const older = Array.from({ length: 60 }, (_, i) => dayOf(ago(i)))
   expect(due(dear.map(n => ({ ...n, mtimeMs: ago(55) })), older)).toEqual(['d.md', 'f.md', 'u.md'])
 })

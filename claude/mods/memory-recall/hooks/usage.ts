@@ -103,7 +103,7 @@ const DEAR = /\b(?:accounts?|credentials?|passwords?|secrets?|api keys?|tokens?|
 export const isDear = (type: string, name: string, description: string) => type === 'user' || type === 'feedback' || DEAR.test(`${name.replace(/[-_]/g, ' ')} ${description}`)
 export const DEAR_TIMES = 3
 
-export type Note = { file: string; name: string; type: string; description: string; links: string[]; isPinned: boolean; mtimeMs: number }
+export type Note = { file: string; name: string; type: string; description: string; said?: string; links: string[]; isPinned: boolean; mtimeMs: number }
 
 export function readNote(file: string, text: string, mtimeMs: number): Note {
   const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
@@ -122,10 +122,12 @@ export function readNote(file: string, text: string, mtimeMs: number): Note {
 
 export async function readNotes($: EngineInterface, dir: string): Promise<Note[]> {
   const out: Note[] = []
+  // What the index says of a note counts as its description: a "never" often stands only there.
+  const index = (await $.fs.read(`${dir}/MEMORY.md`).catch(() => '')).split('\n')
   for (const f of await $.fs.list(dir).catch(() => [])) {
     if (f.kind !== 'file' || !f.name.endsWith('.md') || f.name === 'MEMORY.md') continue
     const text = await $.fs.read(`${dir}/${f.name}`).catch(() => undefined)
-    if (typeof text === 'string') out.push(readNote(f.name, text, f.mtimeMs))
+    if (typeof text === 'string') out.push({ ...readNote(f.name, text, f.mtimeMs), said: index.filter(l => l.includes(`(${f.name})`)).join(' ') })
   }
   return out
 }
@@ -158,7 +160,7 @@ export function idleNotes(notes: readonly Note[], last: ReadonlyMap<string, numb
     if (n.isPinned) continue
     const since = dayOf(last.get(n.file) ?? now)
     const idle = new Set(days.filter(d => d > since && d < today)).size
-    const own = isDear(n.type, n.name, n.description) ? limit * DEAR_TIMES : limit
+    const own = isDear(n.type, n.name, `${n.description} ${n.said ?? ''}`) ? limit * DEAR_TIMES : limit
     if (idle >= own) out.push({ file: n.file, name: n.name, idle, limit: own })
   }
   return out.sort((a, b) => b.idle - a.idle || a.file.localeCompare(b.file))

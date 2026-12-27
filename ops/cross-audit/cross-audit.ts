@@ -8,7 +8,7 @@
 // Settings: ~/.config/ystack/cross-audit.json, all optional; see DEFAULTS.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { redact } from '../../claude/mods/memory-recall/hooks/history'
 import { secretsIn } from '../../claude/mods/vault/scripts/residue.mjs'
@@ -88,15 +88,15 @@ const answers = async (c: Config): Promise<boolean> => (await agy(c, {}, ['-p', 
 
 /** Key formats leave neither the code nor its diff. In code only the known ones: a name like `token = …` is ordinary there. */
 export function mask(code: string): string {
-  let out = code
-  for (const s of [...(secretsIn(code) as { start: number; length: number }[])].sort((a, b) => b.start - a.start)) out = `${out.slice(0, s.start)}[key removed]${out.slice(s.start + s.length)}`
+  let out = code.replace(/\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*|(?<=\b[Bb]earer )[\w.~+/=-]{20,}/g, '[key removed]')
+  for (const s of [...(secretsIn(out) as { start: number; length: number }[])].sort((a, b) => b.start - a.start)) out = `${out.slice(0, s.start)}[key removed]${out.slice(s.start + s.length)}`
   return out
 }
 
 /** One audit: one pass over one piece of work. */
 export async function audit(c: Config, input: Input, look: Look): Promise<Result> {
   const t0 = Date.now()
-  const text = mask(trimPatch(input.patch, c.maxDiffChars).text)
+  const text = trimPatch(mask(input.patch), c.maxDiffChars).text // masked first: a key cut in half is no longer known as one
   const whole = Object.fromEntries(Object.entries(input.whole ?? {}).map(([p, body]) => [`files/${p}`, mask(body)]))
   const files: Record<string, string> = look === 'bugs' ? { 'report.txt': redact(input.messages ?? input.report), ...whole } : { 'person.txt': redact(input.person), 'report.txt': redact(input.report) }
   const schema = JSON.stringify(look === 'bugs' ? BUG_SCHEMA : SCHEMA)
@@ -178,7 +178,8 @@ export async function inputFor(c: Config, g: Thread[], look: Look): Promise<Inpu
   const whole = look === 'bugs' ? await wholeText(patches.join(''), c.maxFileChars, p => git(repo, 'show', `${last}:${p}`)) : {}
   const f = sessionFile(c, g[0]!.sessionId)
   const s = f === undefined ? { typed: [], reports: [] } : fromSession(readFileSync(f, 'utf8'), g[0]!.at, g.at(-1)!.at)
-  return { person: newest(s.typed, 30_000) || '(not available)', report: newest([...messages, ...s.reports], 30_000), messages: newest(messages, 30_000), patch: patches.join(''), whole }
+  const [typed, reports, commits] = [s.typed, s.reports, messages].map(l => l.map(redact)) as [string[], string[], string[]]
+  return { person: newest(typed, 30_000) || '(not available)', report: newest([...commits, ...reports], 30_000), messages: newest(commits, 30_000), patch: patches.join(''), whole }
 }
 
 /** Rows from before there were two passes have no `look`: they are "match". */
@@ -292,6 +293,7 @@ if (import.meta.main) {
   if (cmd === 'run') await run(c)
   else if (cmd === 'report') console.log(report(readRows(c), Number(a ?? 7)))
   else if (cmd === 'one' && a !== undefined && b !== undefined && (pass === undefined || isLook(pass))) {
+    if (isSkipped(c.skip, resolve(a), await mainFolder(a))) throw new Error(`${resolve(a)} is on the skip list`)
     const patch = await git(a, 'diff', '--find-renames', b)
     if (patch === undefined) throw new Error(`no such range: ${b}`)
     // `x..y` ends at y; a single commit is compared with the files on disk.

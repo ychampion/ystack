@@ -85,15 +85,19 @@ export const BUGS_PROMPT = [
 
 const NOISE = /(?:^|\/)(?:bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|uv\.lock|poetry\.lock|go\.sum)$|\.(?:min\.js|map|svg|snap|ipynb)$|(?:^|\/)(?:dist|build|node_modules|vendor)\//
 
-/** Leaves out lock files and build output, and shortens the largest files first until the patch fits. */
+/** Files that hold keys: neither they nor their diffs go along, whatever is in them. */
+const SECRET = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.pypirc|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|[^/]*(?:credential|secrets?\.)[^/]*|[^/]*\.(?:pem|key|pfx|p12|jks|keystore|tfvars|tfstate))$/i
+
+/** Leaves out lock files, build output and key files, and shortens the largest files first until the patch fits. */
 export function trimPatch(patch: string, max: number): { text: string; cut: string[] } {
   const parts = patch.split(/^(?=diff --git )/m)
   const cut: string[] = []
   const kept = parts.map(p => {
     const path = /^diff --git a\/(.+?) b\//.exec(p)?.[1]
-    if (path !== undefined && NOISE.test(path)) {
-      cut.push(path)
-      return p.split('\n').slice(0, 4).join('\n') + '\n(left out: generated file)\n'
+    const why = path === undefined ? undefined : NOISE.test(path) ? 'generated file' : SECRET.test(path) ? 'may hold keys' : undefined
+    if (why !== undefined) {
+      cut.push(path!)
+      return `${p.split('\n@@')[0]!.split('\n').slice(0, 6).join('\n')}\n(left out: ${why})\n`
     }
     return p
   })
@@ -110,9 +114,8 @@ export function trimPatch(patch: string, max: number): { text: string; cut: stri
   return { text: kept.join(''), cut }
 }
 
-/** Whole files go only when they are source code; a settings or key file never goes beyond its diff. */
+/** Whole files go only when they are source code; a settings file never goes beyond its diff. */
 const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|php|go|rs|zig|c|h|cc|cpp|hpp|cs|java|kts?|swift|scala|ex|exs|lua|sh|bash|ps1|sql|html?|css|scss|md|mdx)$/i
-const SECRET = /(?:^|\/)[^/]*(?:credential|secrets?\.)[^/]*$/i
 /** A path from a diff that stays inside the repo and can be a file name on every system. */
 const isInside = (path: string): boolean => !/^[/~]|[<>:"|?*\\]/.test(path) && !path.split('/').includes('..')
 
