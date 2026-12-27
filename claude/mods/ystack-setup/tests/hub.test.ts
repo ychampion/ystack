@@ -13,6 +13,11 @@ test('an option is found under the name the mod was installed with', () => {
   expect(pluginKey('fresh-look', { enabledPlugins: { 'fresh-look@ystack': false } }, '')).toBeUndefined()
   expect(pluginKey('verify', {}, 'C:\\m\\pin;C:\\m\\verify')).toBe('verify@inline')
   expect(pluginKey('verify', {}, '/m/pin:/m/verify/')).toBe('verify@inline')
+  expect(pluginKey('pin', {}, '/m/pin:/m/verify/')).toBe('pin@inline')
+  expect(pluginKey('pin', {}, 'C:/m/pin')).toBe('pin@inline')
+  const days = { ...X, value: 21 }
+  const withDays = (n: number) => ({ pluginConfigs: { k: { options: { [X.option]: n } } } })
+  expect([isOn(days, 'k', withDays(14)), isOn(days, 'k', withDays(0))]).toEqual([true, false])
   expect(isOn(X, 'fresh-look@ystack', { pluginConfigs: { 'fresh-look@ystack': { options: { securityDoc: true } } } })).toBe(true)
   expect(isOn(X, 'fresh-look@ystack', {})).toBe(false)
   expect(listText({}, '', [X])).toContain('needs the fresh-look mod')

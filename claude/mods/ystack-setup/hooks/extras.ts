@@ -24,13 +24,18 @@ const at = (o: unknown, k: string): unknown => (o !== null && typeof o === 'obje
 export function pluginKey(mod: string, settings: Json, dirs: string): string | undefined {
   const enabled = Object.entries((at(settings, 'enabledPlugins') ?? {}) as Json).find(([k, v]) => v === true && k.startsWith(`${mod}@`))?.[0]
   if (enabled !== undefined) return enabled
-  return dirs.split(/[;:](?![\\/])/).some(d => d.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) === mod) ? `${mod}@inline` : undefined
+  // Windows separates with ";" and has a colon in each path; elsewhere the colon separates.
+  return dirs.split(/;|^[A-Za-z]:[\\/]/.test(dirs) ? ';' : ':').some(d => d.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) === mod) ? `${mod}@inline` : undefined
 }
 
 export const optionPath = (key: string, option: string): string[] => ['pluginConfigs', key, 'options', option]
 
-export const isOn = (x: Extra, key: string | undefined, settings: Json): boolean =>
-  key !== undefined && at(at(at(at(settings, 'pluginConfigs'), key), 'options'), x.option) === x.value
+/** A number of one's own (14 days instead of 21) is on too. */
+export function isOn(x: Extra, key: string | undefined, settings: Json): boolean {
+  if (key === undefined) return false
+  const set = at(at(at(at(settings, 'pluginConfigs'), key), 'options'), x.option)
+  return set === x.value || (typeof x.value === 'number' && typeof set === 'number' && set > 0)
+}
 
 export function listText(settings: Json, dirs: string, list: readonly Extra[] = EXTRAS): string {
   if (list.length === 0) return 'No extras in this version.'

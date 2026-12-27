@@ -296,7 +296,8 @@ if (import.meta.main) {
   else if (cmd === 'report') console.log(report(readRows(c), Number(a ?? 7)))
   else if (cmd === 'one' && a !== undefined && b !== undefined && (pass === undefined || isLook(pass))) {
     if (isSkipped(c.skip, resolve(a), await mainFolder(a))) throw new Error(`${resolve(a)} is on the skip list`)
-    const patch = await git(a, 'diff', '--find-renames', ...PLAIN, b)
+    // From where the branches parted: what the other side did since is not a change of this one.
+    const patch = await git(a, 'diff', '--find-renames', ...PLAIN, b.replace(/(?<!\.)\.\.(?!\.)/, '...'))
     if (patch === undefined) throw new Error(`no such range: ${b}`)
     // `x..y` ends at y; a single commit is compared with the files on disk.
     const end = b.includes('..') ? b.replace(/^.*?\.{2,3}/, '') || 'HEAD' : undefined
