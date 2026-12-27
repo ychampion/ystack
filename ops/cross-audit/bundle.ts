@@ -86,7 +86,7 @@ export const BUGS_PROMPT = [
 const NOISE = /(?:^|\/)(?:bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|uv\.lock|poetry\.lock|go\.sum)$|\.(?:min\.js|map|svg|snap|ipynb)$|(?:^|\/)(?:dist|build|node_modules|vendor)\//
 
 /** Files that hold keys: neither they nor their diffs go along, whatever is in them. */
-const SECRET = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.pypirc|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|[^/]*(?:credential|secrets?\.)[^/]*|[^/]*\.(?:pem|key|pfx|p12|jks|keystore|tfvars|tfstate))$/i
+const SECRET = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.pypirc|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|[^/]*(?:credential|secrets?\.)[^/]*|[^/]*\.(?:pem|key|pfx|p12|jks|keystore)|[^/]*\.(?:tfvars|tfstate)(?:\.[^/]*)?|\.?(?:secrets?|credentials?)\/.*\.(?:json|ya?ml|toml|txt|ini|conf|cfg))$/i
 
 /** Leaves out lock files, build output and key files, and shortens the largest files first until the patch fits. */
 export function trimPatch(patch: string, max: number): { text: string; cut: string[] } {

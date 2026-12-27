@@ -200,6 +200,7 @@ test('only source files inside the repo go whole, and key formats are masked in 
   const paths = ['src/a.ts', '../../home/x.ts', '/etc/x.ts', 'C:/x.ts', '.npmrc', 'infra/prod.tfvars', '.env.local', 'config/secrets.ts', 'aws-credentials', 'key.pem', 'settings.json']
   expect(wholeFiles(paths.map(p => part(p)).join(''))).toEqual(['src/a.ts'])
   expect(wholeFiles(part('.env.ts'))).toEqual([])
+  for (const p of ['prod.auto.tfvars.json', 'terraform.tfstate.backup', 'deploy/secrets/prod.yaml']) expect(trimPatch(part(p, '+HOST_PASS=letmein-now'), 9000).text).not.toContain('letmein')
   const shown = trimPatch(['.env.local', 'infra/prod.tfvars', 'src/a.ts'].map(p => part(p, '+HOST_PASS=letmein-now')).join(''), 9000).text
   expect([shown.split('letmein').length - 1, shown.split('may hold keys').length - 1, shown.includes('infra/prod.tfvars')]).toEqual([1, 2, true])
   const moved = 'diff --git a/conf.txt b/.env\nsimilarity index 60%\nrename from conf.txt\nrename to .env\n--- a/conf.txt\n+++ b/.env\n@@ -1 +1 @@\n+HOST_PASS=letmein-now\n'
