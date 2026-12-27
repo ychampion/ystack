@@ -6,10 +6,12 @@
 //   cross-audit one <repo> <range> [match|bugs]   audit a commit range by hand
 //   cross-audit report [days]  what it found and what it cost
 // Settings: ~/.config/ystack/cross-audit.json, all optional; see DEFAULTS.
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { redact } from '../../claude/mods/memory-recall/hooks/history'
+import { secretsIn } from '../../claude/mods/vault/scripts/residue.mjs'
 import { BUGS_PROMPT, BUG_SCHEMA, type Finding, LOOKS, type Look, PROMPT, SCHEMA, type Thread, fromSession, group, newest, ready, supported, trimPatch, wholeFiles } from './bundle'
 
 export const DEFAULTS = {
@@ -84,12 +86,19 @@ async function agy(c: Config, files: Record<string, string>, args: readonly stri
 /** Whether the model answers at all. Asked after a failure: when even this fails (no quota, signed out, no agy), the commit is not to blame. */
 const answers = async (c: Config): Promise<boolean> => (await agy(c, {}, ['-p', 'Answer with the word yes.', '--print-timeout', '2m'], 1)).line?.status === 'SUCCESS'
 
+/** Key formats leave neither the code nor its diff. In code only the known ones: a name like `token = …` is ordinary there. */
+export function mask(code: string): string {
+  let out = code
+  for (const s of [...(secretsIn(code) as { start: number; length: number }[])].sort((a, b) => b.start - a.start)) out = `${out.slice(0, s.start)}[key removed]${out.slice(s.start + s.length)}`
+  return out
+}
+
 /** One audit: one pass over one piece of work. */
 export async function audit(c: Config, input: Input, look: Look): Promise<Result> {
   const t0 = Date.now()
-  const { text } = trimPatch(input.patch, c.maxDiffChars)
-  const whole = Object.fromEntries(Object.entries(input.whole ?? {}).map(([p, body]) => [`files/${p}`, body]))
-  const files: Record<string, string> = look === 'bugs' ? { 'report.txt': input.messages ?? input.report, ...whole } : { 'person.txt': input.person, 'report.txt': input.report }
+  const text = mask(trimPatch(input.patch, c.maxDiffChars).text)
+  const whole = Object.fromEntries(Object.entries(input.whole ?? {}).map(([p, body]) => [`files/${p}`, mask(body)]))
+  const files: Record<string, string> = look === 'bugs' ? { 'report.txt': redact(input.messages ?? input.report), ...whole } : { 'person.txt': redact(input.person), 'report.txt': redact(input.report) }
   const schema = JSON.stringify(look === 'bugs' ? BUG_SCHEMA : SCHEMA)
   const a = await agy(c, { ...files, 'diff.patch': text, 'schema.json': schema }, ['-p', look === 'bugs' ? BUGS_PROMPT : PROMPT, '--json-schema', 'schema.json', '--print-timeout', '12m'], 3)
   const base = { findings: [], dropped: 0, tokens: a.line?.usage?.total_tokens ?? 0, seconds: Math.round((Date.now() - t0) / 1000) }
@@ -142,7 +151,6 @@ export async function wholeText(patch: string, max: number, read: (path: string)
   let room = max
   for (const path of wholeFiles(patch)) {
     if (room <= 0) break
-    if (/[<>:"|?*\\]/.test(path)) continue // no name for a file on every system
     const text = await read(path)
     if (text === undefined || text.length > room || text.includes('\0')) continue
     got[path] = text
@@ -288,7 +296,7 @@ if (import.meta.main) {
     if (patch === undefined) throw new Error(`no such range: ${b}`)
     // `x..y` ends at y; a single commit is compared with the files on disk.
     const end = b.includes('..') ? b.replace(/^.*?\.{2,3}/, '') || 'HEAD' : undefined
-    const read = async (p: string): Promise<string | undefined> => (end === undefined ? readFileSync(join(a, p), 'utf8') : git(a, 'show', `${end}:${p}`))
+    const read = async (p: string): Promise<string | undefined> => (end !== undefined ? git(a, 'show', `${end}:${p}`) : lstatSync(join(a, p)).isFile() ? readFileSync(join(a, p), 'utf8') : undefined)
     const look = pass ?? c.look[0]!
     const whole = look === 'bugs' ? await wholeText(patch, c.maxFileChars, read) : {}
     console.log(JSON.stringify({ look, ...(await audit(c, { person: '(not available)', report: (await git(a, 'log', '--format=%B', b)) ?? '', patch, whole }, look)) }, null, 2))

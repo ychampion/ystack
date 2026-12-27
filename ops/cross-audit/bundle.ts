@@ -110,16 +110,21 @@ export function trimPatch(patch: string, max: number): { text: string; cut: stri
   return { text: kept.join(''), cut }
 }
 
-const SECRET = /(?:^|\/)(?:\.env[^/]*|[^/]*(?:credential|secret)[^/]*\.(?:json|ya?ml|toml|txt|ini)|id_(?:rsa|ed25519)[^/]*|[^/]*\.(?:pem|key|pfx|p12))$/i
+/** Whole files go only when they are source code; a settings or key file never goes beyond its diff. */
+const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|php|go|rs|zig|c|h|cc|cpp|hpp|cs|java|kts?|swift|scala|ex|exs|lua|sh|bash|ps1|sql|html?|css|scss|md|mdx)$/i
+const SECRET = /(?:^|\/)[^/]*(?:credential|secrets?\.)[^/]*$/i
+/** A path from a diff that stays inside the repo and can be a file name on every system. */
+const isInside = (path: string): boolean => !/^[/~]|[<>:"|?*\\]/.test(path) && !path.split('/').includes('..')
 
 /** Changed files worth sending whole, most changed first. New ones are in the diff already, and key files never go beyond their diff. */
 export function wholeFiles(patch: string): string[] {
   const by = new Map<string, number>()
   const isNew = new Set<string>()
   for (const p of patch.split(/^(?=diff --git )/m)) {
-    const path = /^\+\+\+ b\/(.+?)\t?$/m.exec(p)?.[1]
-    if (path === undefined || NOISE.test(path) || SECRET.test(path)) continue
-    if (/^new file mode/m.test(p.slice(0, p.indexOf('\n@@')))) isNew.add(path)
+    const head = p.split('\n@@')[0]! // an added line can look like a header
+    const path = /^\+\+\+ b\/(.+?)\t?$/m.exec(head)?.[1]
+    if (path === undefined || !isInside(path) || NOISE.test(path) || !SOURCE.test(path) || SECRET.test(path)) continue
+    if (/^new file mode/m.test(head)) isNew.add(path)
     by.set(path, (by.get(path) ?? 0) + p.split('\n').filter(l => /^[-+](?![-+]{2} )/.test(l)).length)
   }
   // A new file a later commit changed again is in the diff only in pieces.

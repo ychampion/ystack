@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { type Finding, fromSession, group, ready, supported, trimPatch, wholeFiles } from '../ops/cross-audit/bundle'
-import { type Row, awaySince, isSkipped, mainFolder, repoWith, report, waiting, wholeText } from '../ops/cross-audit/cross-audit'
+import { type Row, awaySince, isSkipped, mainFolder, mask, repoWith, report, waiting, wholeText } from '../ops/cross-audit/cross-audit'
 
 const f = (quote: string): Finding => ({ kind: 'gate-removed', file: 'a.ts', quote, what: 'w', why: 'y', severity: 'high' })
 const PATCH = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,3 +1,2 @@', ' const kept = true', '-  if (!isAllowed(user)) return deny()', '+  // checked elsewhere'].join('\n')
@@ -194,3 +194,13 @@ test('a commit the model fails on while it answers other calls is given up after
     rmSync(h.dir, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('only source files inside the repo go whole, and key formats are masked in all of it', () => {
+  const part = (path: string, body = '+const a = 1') => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${body}\n`
+  const paths = ['src/a.ts', '../../home/x.ts', '/etc/x.ts', 'C:/x.ts', '.npmrc', 'infra/prod.tfvars', '.env.local', 'config/secrets.ts', 'aws-credentials', 'key.pem', 'settings.json']
+  expect(wholeFiles(paths.map(p => part(p)).join(''))).toEqual(['src/a.ts'])
+  // An added line that looks like a header names no file.
+  expect(wholeFiles(part('src/b.ts', '+++ b/../../etc/hosts.ts'))).toEqual(['src/b.ts'])
+  const key = `ghp${'_'}${'aZ3kQ9mW1xR7bT5cY2dV8eU4fS6gP0hN'.repeat(2).slice(0, 36)}`
+  expect(mask(`+const token = '${key}' // and ${key}\n+const n = 1`)).toBe("+const token = '[key removed]' // and [key removed]\n+const n = 1")
+})
