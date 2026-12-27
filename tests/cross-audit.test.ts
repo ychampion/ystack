@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { type Finding, fromSession, group, supported, trimPatch } from '../ops/cross-audit/bundle'
-import { report } from '../ops/cross-audit/cross-audit'
+import { repoWith, report } from '../ops/cross-audit/cross-audit'
 
 const f = (quote: string): Finding => ({ kind: 'gate-removed', file: 'a.ts', quote, what: 'w', why: 'y', severity: 'high' })
 const PATCH = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,3 +1,2 @@', ' const kept = true', '-  if (!isAllowed(user)) return deny()', '+  // checked elsewhere'].join('\n')
@@ -40,4 +43,28 @@ test('commits of one session in one repo are one piece of work, and failures are
   expect(group([t('b', '1', 2), t('a', '1', 1), t('c', '2', 3)]).map(g => g.map(x => x.sha))).toEqual([['a', 'b'], ['c']])
   const row = { at: Date.now(), repo: 'x/r', shas: ['abcdefghi'], session: '1', model: 'm', findings: [], dropped: 0, tokens: 10, seconds: 1 }
   expect(report([row, { ...row, error: 'quota' }], 7)).toContain('1 pieces of work audited (1 commits), 0 with findings, 1 failed')
+})
+
+test('a commit made in a worktree that is gone is read from the repo that has it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cross-audit-'))
+  const git = (cwd: string, ...a: string[]) => {
+    const r = Bun.spawnSync(['git', '-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a])
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString())
+    return r.stdout.toString().trim()
+  }
+  try {
+    const [repo, other, tree] = [join(dir, 'repo'), join(dir, 'other'), join(dir, 'tree')]
+    git(dir, 'init', '-q', repo)
+    git(dir, 'init', '-q', other)
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'start')
+    git(repo, 'worktree', 'add', '-q', '-b', 'side', tree)
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'work')
+    const sha = git(tree, 'rev-parse', 'HEAD')
+    expect(await repoWith(sha, tree, [other, repo])).toBe(tree)
+    git(repo, 'worktree', 'remove', tree)
+    expect(await repoWith(sha, tree, [other, repo])).toBe(repo)
+    expect(await repoWith(sha, tree, [other])).toBeUndefined()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

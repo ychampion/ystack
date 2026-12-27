@@ -86,9 +86,27 @@ const git = async (repo: string, ...a: string[]): Promise<string | undefined> =>
 
 const sessionFile = (c: Config, id: string): string | undefined => readdirSync(c.projects).map(p => join(c.projects, p, `${id}.jsonl`)).find(f => existsSync(f))
 
+/** Where the commit can be read: the folder it was made in or, when that worktree is gone, another folder Claude committed in that has it. */
+export async function repoWith(sha: string, made: string, others: readonly string[]): Promise<string | undefined> {
+  for (const repo of new Set([made, ...others])) if (existsSync(repo) && (await git(repo, 'cat-file', '-e', `${sha}^{commit}`)) !== undefined) return repo
+  return undefined
+}
+
+const knownRepos = (c: Config): string[] => [
+  ...new Set(
+    readdirSync(c.threads).flatMap(f => {
+      try {
+        return [(JSON.parse(readFileSync(join(c.threads, f), 'utf8')) as Thread).repo]
+      } catch {
+        return []
+      }
+    }),
+  ),
+]
+
 export async function inputFor(c: Config, g: Thread[]): Promise<Input | undefined> {
-  const repo = g[0]!.repo
-  if (!existsSync(repo)) return undefined
+  const repo = await repoWith(g.at(-1)!.sha, g[0]!.repo, knownRepos(c))
+  if (repo === undefined) return undefined
   const patches: string[] = []
   const messages: string[] = []
   for (const t of g) {
