@@ -112,8 +112,8 @@ export async function audit(c: Config, input: Input, look: Look): Promise<Result
   return { ...base, findings: kept, dropped }
 }
 
-/** A person's own diff settings (other prefixes, a diff program) would make the file names unreadable here. */
-const PLAIN = ['--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']
+/** Not with a person's own diff settings: other prefixes hide the file names, and a text filter would show encrypted files in the clear. */
+const PLAIN = ['--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/']
 const git = async (repo: string, ...a: string[]): Promise<string | undefined> => {
   const r = await sh(['git', '-C', repo, '-c', 'core.quotepath=off', ...a], undefined, 60_000)
   return r.code === 0 ? r.out : undefined
