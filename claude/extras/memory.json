@@ -8,7 +8,7 @@
     "line": "Keeps what old sessions said after Claude Code deletes them at 30 days, and lets Claude and its agents search it.",
     "cost": "about 150 tokens per session and per agent, 700 to 1,500 per search; 1/300 of the disk space of the transcripts",
     "status": "tested",
-    "measured": "25 questions about work 3 to 7 weeks old, nearly all without a memory note: 22 answered fully against 9 with the notes alone, at 29% less cost, a third of the steps and half the time (one run each, graded blind)",
+    "measured": "23 questions about work 3 to 7 weeks old that no memory note answers: 20 answered fully against 9 without it, at 30% less cost, a third of the steps and half the time (one run each, graded blind)",
     "changelog": "`memory-recall` 0.7.0: `history` (off) keeps the text of old sessions in `~/.claude/recall/` with known key formats removed, and adds a `recall` tool and command over notes, archived notes, sessions and commits. Finds are dated, and say when files are gone or have changed since. With it on, a note whose subject still comes up in the work doesn't expire."
   },
   {

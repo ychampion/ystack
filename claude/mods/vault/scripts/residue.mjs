@@ -125,7 +125,7 @@ export function places(home, env = {}) {
   const gemini = join(home, '.gemini')
   const under = (dir, names) => names.map(n => join(dir, n))
   return [
-    { tool: 'Claude Code', dir: claude, paths: under(claude, ['projects', 'history.jsonl', 'file-history', 'paste-cache', 'shell-snapshots', 'debug', 'plans', 'jobs', 'uploads']) },
+    { tool: 'Claude Code', dir: claude, paths: under(claude, ['projects', 'recall', 'history.jsonl', 'file-history', 'paste-cache', 'shell-snapshots', 'debug', 'plans', 'jobs', 'uploads']) },
     { tool: 'Codex', dir: codex, paths: under(codex, ['sessions', 'archived_sessions', 'history.jsonl', 'log', 'logs', 'shell_snapshots', ...topDatabases(codex)]) },
     { tool: 'Gemini', dir: gemini, paths: [...under(gemini, ['tmp', 'history']), ...['antigravity', 'antigravity-cli'].flatMap(d => under(join(gemini, d), ['brain', 'conversations', 'implicit', 'log', 'logs', 'history.jsonl']))] },
   ]
@@ -283,10 +283,12 @@ function advice(home, env) {
   } catch {
     // no settings yet: the default holds
   }
+  const recall = join(claude, 'recall')
   return [
     'What helps:',
     '- A key that was in a log counts as leaked: replace it where it was issued. Blanking the log only stops the next reader.',
     `- Claude Code deletes its logs after ${days} days. For less, set "cleanupPeriodDays": 7 in ${join(claude, 'settings.json')} (1 is the least; sessions from the desktop app have their own "desktopSessionCleanupPeriodDays").`,
+    ...(existsSync(recall) ? [`- ${recall} (memory-recall's old sessions) is never deleted by itself. Keys are taken out before anything is written there; what was missed is blanked by --redact like the rest.`] : []),
     '- To keep Claude\'s file tools out of .env files, add "Read(//**/.env)" and "Read(//**/.env.*)" to permissions.deny in the same file. A script Claude runs can still open them; only the sandbox stops that.',
   ].join('\n')
 }

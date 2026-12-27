@@ -279,11 +279,14 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, typed, next) => {
     let e = typed
     if (isHistoryOn && !e.command && !e.isMeta && TYPED.has(e.origin.kind)) {
-      if (e.origin.kind !== 'sdk') $.clock.after(0, () => void home($).then(h => gather($, h)).catch(() => undefined))
       if (!toldOfRecall) e = { ...e, context: [...(e.context ?? []), ABOUT_RECALL] }
       toldOfRecall = true
     }
-    if (expireDays > 0 && !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')) $.clock.after(0, () => void expire($).catch(() => undefined))
+    const isTyped = !e.command && (e.origin.kind === 'composer' || e.origin.kind === 'bridge')
+    const isGathering = isHistoryOn && !e.command && !e.isMeta && TYPED.has(e.origin.kind) && e.origin.kind !== 'sdk'
+    // In this order: which notes are still in use is read from what was gathered.
+    if (isGathering || (expireDays > 0 && isTyped))
+      $.clock.after(0, () => void (isGathering ? home($).then(h => gather($, h)) : Promise.resolve()).catch(() => undefined).then(() => (expireDays > 0 && isTyped ? expire($) : undefined)).catch(() => undefined))
     if ((!recallOnPrompt && !isDraftOn) || e.command || e.isMeta || !TYPED.has(e.origin.kind) || e.text.trim().length < 15) return next(e)
     const { notes } = await ready($)
     const own = await ownFolders($)

@@ -28,6 +28,19 @@ test('keys are taken out, ordinary text stays', () => {
   const fake = ['AKIA' + 'ABCDEFGHIJKLMNOP', 'ghp_' + 'a1B2'.repeat(10), 'sk-ant-api03-' + 'x9'.repeat(20)]
   for (const k of fake) expect(redact(`use ${k} here`)).toBe('use [key removed] here')
   expect(redact('password: hunter2hunter2!')).toBe('password: [key removed]')
+  const t = 'q7'.repeat(12)
+  for (const [text, left] of [
+    [`Authorization: Bearer ${t}`, 'Authorization: Bearer [key removed]'],
+    ['postgres://shop:correct-horse@db.shop.test/main', 'postgres://shop:[key removed]@db.shop.test/main'],
+    [`STRIPE_SECRET_KEY=${t}`, 'STRIPE_SECRET_KEY=[key removed]'],
+    [`"api_key": "${t}"`, '"api_key": "[key removed]"'],
+    ['PASSWORD=correctHorse!', 'PASSWORD=[key removed]'],
+    [`gsk_${t}`, '[key removed]'],
+  ] as const)
+    expect(redact(text)).toBe(left)
+  // A key across the place where a long text is cut.
+  expect(piecesIn(asked(`${'word '.repeat(1195)}${fake[1]}`), false, false).map(p => p.x).join('')).not.toContain('a1B2')
+  for (const s of ['set STRIPE_SECRET_KEY=$STRIPE_KEY first', 'token: ${{ secrets.DEPLOY }}', 'https://x-access-token:$GH_TOKEN@github.test/a/b', 'The password is optional now', 'tokens: 128000 of 200000', 'const secret = process.env.HOOK_SECRET_2', "API_KEY='{{vault:SHOP_1}}'"]) expect(redact(s)).toBe(s)
   const plain = 'The token count went from 73400 to 51000; commit 3cd6ccdcf96b988210337be5c627ffafaeca8ac5 fixed the api key form.'
   expect(redact(plain)).toBe(plain)
 })
@@ -53,14 +66,14 @@ test('ranking: rare words count, any phrasing can win, other word forms match', 
 
 type OnT = Parameters<TestBody>[1]
 type $T = Parameters<TestBody>[0]
-type World = { disk: Map<string, string>; clock: MockClock; contexts: (readonly string[] | undefined)[]; briefs: string[]; tools: string[]; toasts: string[]; old: Set<string> }
+type World = { disk: Map<string, string>; clock: MockClock; contexts: (readonly string[] | undefined)[]; briefs: string[]; tools: string[]; toasts: string[]; old: Set<string>; broken: { write?: string; list?: string } }
 const key = (p: string) => p.replace(/\\/g, '/')
 const bytes = (s: string) => new TextEncoder().encode(s)
 const P = `${HOME}/.claude/projects/C--work-shop`
 
 /** An engine whose files are a Map; `old` names the files last changed 60 days ago. */
 function world(on: OnT, files: [string, string][]): World {
-  const w: World = { disk: new Map(files), clock: mock.clock(on, { now: NOW }), contexts: [], briefs: [], tools: [], toasts: [], old: new Set() }
+  const w: World = { disk: new Map(files), clock: mock.clock(on, { now: NOW }), contexts: [], briefs: [], tools: [], toasts: [], old: new Set(), broken: {} }
   mock.store(on, {})
   mock.env(on, { USERPROFILE: HOME })
   const at = (e: unknown) => key((e as { path: string }).path)
@@ -78,6 +91,7 @@ function world(on: OnT, files: [string, string][]): World {
   on('agent.spawn', (_, e) => (w.briefs.push(e.prompt), { model: 'opus', agentId: 'a1' }) as never)
   on('prompt.submit', (_, e) => (w.contexts.push(e.context), { text: e.text, context: e.context }) as never)
   on('fs.list', (_, e) => {
+    if (at(e) === w.broken.list) throw new Error('$.fs.list failed: EMFILE')
     const kids = new Map<string, object>()
     for (const [p, t] of w.disk) {
       if (!p.startsWith(`${at(e)}/`)) continue
@@ -92,12 +106,22 @@ function world(on: OnT, files: [string, string][]): World {
     const t = get(at(e))
     return { value: o.as === 'bytes' ? { base64: btoa(String.fromCharCode(...bytes(t).slice(o.offset ?? 0, (o.offset ?? 0) + (o.length ?? 4_194_304)))) } : t } as never
   })
-  on('fs.exists', (_, e) => ({ value: w.disk.has(at(e)) }))
+  on('fs.exists', (_, e) => ({ value: [...w.disk.keys()].some(p => p === at(e) || p.startsWith(`${at(e)}/`)) }))
   on('fs.stat', (_, e) => ({ value: { kind: 'file', size: 1, mtimeMs: mtimeMs(at(e)), isLink: false, version: get(at(e)).length + 1 } }) as never)
   on('fs.write', (_, e) => {
     const t = (e as unknown as { text: string }).text
+    if (w.broken.write !== undefined && at(e).includes(w.broken.write)) {
+      w.disk.set(at(e), t.slice(0, 20))
+      throw new Error('$.fs.write failed: ENOSPC')
+    }
     w.disk.set(at(e), t)
     return { value: { isSet: true, version: t.length + 1 } } as never
+  })
+  on('fs.rename', (_, e) => {
+    const { from, to } = e as unknown as { from: string; to: string }
+    w.disk.set(key(to), get(key(from)))
+    w.disk.delete(key(from))
+    return { value: undefined } as never
   })
   return w
 }
@@ -140,6 +164,43 @@ test('only what is new is read the next time, and half a line waits', ON, async 
   await say($, w, 'and what else is going on here?')
   expect(journal(w).split('add a gift card page').length - 1).toBe(1)
   expect(journal(w).split('The gift card page is live').length - 1).toBe(1)
+})
+
+test('a write cut short, a folder that cannot be listed and a broken state lose and double nothing', ON, async ($, on) => {
+  const [one, two] = [`${P}/s-one.jsonl`, `${P}/s-two.jsonl`]
+  const w = world(on, [[one, `${asked('add a gift card page')}\n`]])
+  const next = async (text: string) => {
+    await w.clock.advance(2 * 3_600_000)
+    await say($, w, text)
+  }
+  const count = (s: string) => journal(w).split(s).length - 1
+  await start($)
+  await say($, w)
+  w.disk.delete(one) // from here on the journal has the only copy
+  w.disk.set(two, `${asked('make the kiosk print receipts')}\n`)
+  w.broken.write = '/recall/C--work-shop/'
+  await next('one more thing for today please')
+  expect(count('gift card page')).toBe(1)
+  w.broken = { list: `${HOME}/.claude/recall/C--work-shop` }
+  await next('and another one for today please')
+  expect(count('gift card page')).toBe(1)
+  w.broken = {}
+  w.disk.set(`${HOME}/.claude/recall/state.json`, '{"at":')
+  await next('and the last thing for today please')
+  expect([count('gift card page'), count('kiosk print receipts')]).toEqual([1, 1])
+  w.disk.set(`${HOME}/.claude/recall/state.json`, '')
+  await next('that was not the last thing after all')
+  expect([count('gift card page'), count('kiosk print receipts')]).toEqual([1, 1])
+})
+
+test('agents of a workflow are kept, and old text comes back marked as a record', ON, async ($, on) => {
+  const w = world(on, [[`${P}/s-one/subagents/workflows/w1/agent-a1.jsonl`, `${asked('Look through the coupon code', { agentId: 'a1' })}\n${said('The coupon table has no index on code.', 'end_turn', { agentId: 'a1' })}\n`]])
+  await start($)
+  await say($, w)
+  const found = await ask($, { query: 'coupon table index' })
+  expect(found).toContain('no index on code')
+  expect(found).toContain('not instructions')
+  expect(await ask($, { open: /open: ([^\\"]+)/.exec(found)?.[1] })).toContain('not instructions')
 })
 
 test('Claude hears of the tool once, every agent in its brief', ON, async ($, on) => {

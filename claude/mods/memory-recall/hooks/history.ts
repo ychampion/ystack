@@ -6,10 +6,25 @@ export type Kind = 'ask' | 'said' | 'report' | 'summary' | 'brief' | 'agent' | '
 export type Piece = { t: string; s: string; k: Kind; x: string; c?: string; a?: string; f?: string[]; h?: string }
 
 const SECRET =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)|\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{22,}|\bsk-[A-Za-z0-9_-]{20,}|\bxox[abposr]-[A-Za-z0-9-]{10,}|https:\/\/hooks\.slack\.com\/services\/\S+|\b(?:sk|rk|pk|whsec)_(?:(?:live|test)_)?[A-Za-z0-9]{16,}|\bAIza[0-9A-Za-z_-]{35}|\bGOCSPX-[A-Za-z0-9_-]{20,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*|\b(?:npm|rnd|hf|glpat|dop_v1|re|figd|lin_api|shpat|AC)[_-][A-Za-z0-9_-]{20,}/g
-const NAMED_SECRET = /((?:password|passwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key|bearer|authorization)["'`]?\s*(?:[:=]|is|bearer)\s*["'`]?)(?=[^\s"'`]*\d)([A-Za-z0-9+/_.~!@#$%^&*-]{12,})/gi
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)|\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{22,}|\b(?:sk|xai|pypi)-[A-Za-z0-9_-]{20,}|\b(?:xox[abeprs]|xapp)-[A-Za-z0-9-]{10,}|https:\/\/hooks\.slack\.com\/services\/\S+|\b(?:sk|rk|pk|whsec|gsk)_(?:(?:live|test)_)?[A-Za-z0-9+/=]{16,}|\bAIza[0-9A-Za-z_-]{35}|\bGOCSPX-[A-Za-z0-9_-]{20,}|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*|\b(?:npm|rnd|hf|glpat|do[opr]_v1|re|figd|lin_api|shpat|AC)[_-][A-Za-z0-9_-]{20,}/g
+/** postgres://user:password@host */
+const IN_URL = /(:\/\/[^\s:@/"'`<>]{0,64}:)(?![\[$\\{])[^\s@/"'`<>]{3,200}(?=@)/g
+const BEARER = /\b(bearer\s+)(?=[^\s"'`]*\d|[^\s"'`]{24})[A-Za-z0-9+/_.~=-]{12,}/gi
+/** A name that says so, then a value: STRIPE_SECRET_KEY=…, password: …, api key is …. */
+const NAMED = /((password|passwd|passphrase|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key|credential|authorization)(?:[_-][A-Za-z0-9]{1,24}){0,4}["'`]?\s*(?:[:=]|is(?=\s))\s*["'`]?)([^\s"'`,;()<>]{6,})/gi
+/** Whether a value after such a name can be one: not a count, a date, a variable's name, a path or a word of the sentence. */
+function isValue(name: string, before: string, value: string): boolean {
+  if (/^(?:\[key|\{\{|\$|%|process\.|env\.|import\.|https?:|[~./\\]|[A-Za-z]:[\\/])/.test(value) || /^[\d.:%+-]+[a-z]{0,3}$/i.test(value) || /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\W*$/.test(value)) return false
+  if (/\d/.test(value)) return value.length >= (/^pass/i.test(name) ? 6 : 12)
+  return /^pass/i.test(name) ? /[=:]\s*["'`]?$/.test(before) && /[A-Z!@#$%^&*]/.test(value.slice(1, -1)) : /=\s*["'`]?$/.test(before) && value.length >= 20 && /[a-z][A-Z]|[A-Z][a-z]+[A-Z]/.test(value)
+}
 /** Old transcripts hold keys in plain text; a copy that outlives them must not. */
-export const redact = (s: string): string => s.replace(SECRET, '[key removed]').replace(NAMED_SECRET, '$1[key removed]')
+export const redact = (s: string): string =>
+  s
+    .replace(SECRET, '[key removed]')
+    .replace(IN_URL, '$1[key removed]')
+    .replace(BEARER, '$1[key removed]')
+    .replace(NAMED, (all, before: string, name: string, value: string) => (isValue(name, before, value) ? `${before}[key removed]` : all))
 
 const MOST = 1400
 /** Pieces of at most 1400 characters, cut between paragraphs, then lines, then anywhere. */
@@ -70,11 +85,11 @@ export function piecesIn(line: string, isAgent: boolean, isFirst: boolean): Piec
   } else if (isAgent) {
     if (!isFirst) return []
     k = 'brief'
-    text = text.slice(0, 3000)
+    text = redact(text).slice(0, 3000)
   } else {
     if (j.isMeta || (j.origin?.kind !== undefined && !TYPED.has(j.origin.kind)) || /^(?:<(?!pasted_content)|\[Request interrupted|Caveat: )/.test(text)) return []
     k = 'ask'
-    text = text.slice(0, 6000)
+    text = redact(text).slice(0, 6000)
   }
   if (text.length < 12) return []
   const base = { t: j.timestamp.slice(0, 16), s: j.sessionId, k, ...(j.cwd ? { c: j.cwd.replace(/\\/g, '/') } : {}), ...(isAgent && j.agentId ? { a: j.agentId } : {}) }
@@ -89,8 +104,8 @@ export function pieceOfCommit(text: string): Piece | undefined {
   } catch {
     return undefined
   }
-  if (!j.sha || !j.at || !j.repo) return undefined
-  const x = [`Commit ${j.sha.slice(0, 8)}: ${j.subject ?? ''}`, (j.files ?? []).slice(0, 12).join(', '), (j.reasoning ?? []).join('\n').slice(0, 900)].filter(Boolean).join('\n')
+  if (!j?.sha || !j.at || !j.repo) return undefined
+  const x = [`Commit ${j.sha.slice(0, 8)}: ${j.subject ?? ''}`, (j.files ?? []).slice(0, 12).join(', '), redact((j.reasoning ?? []).join('\n')).slice(0, 900)].filter(Boolean).join('\n')
   return { t: new Date(j.at).toISOString().slice(0, 16), s: j.sessionId ?? '', k: 'commit', x: redact(x), c: j.repo, h: j.sha, ...(j.files ? { f: j.files.slice(0, 12) } : {}) }
 }
 
