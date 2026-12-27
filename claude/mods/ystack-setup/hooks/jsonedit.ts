@@ -164,6 +164,13 @@ export function removeAt(text: string, path: string[]): string {
   return text.slice(0, at.mem.keyStart) + text.slice(ms[idx + 1]!.keyStart)
 }
 
+/** The same, and the objects around it go too when nothing else is left in them. */
+export function removeClean(text: string, path: string[]): string {
+  let out = removeAt(text, path)
+  for (let n = path.length - 1; n > 0 && out !== text && isEmptyObject(out, path.slice(0, n)); n--) out = removeAt(out, path.slice(0, n))
+  return out
+}
+
 /** True when the value at `path` is an object with no keys. */
 export const isEmptyObject = (text: string, path: string[]): boolean => {
   const at = locate(text, path)

@@ -1,6 +1,7 @@
 import { type TestBody, expect, mock, test } from 'claude-code/testing'
 
 import { checkAuto, checkHook, checkRules, hookCommands, scriptOf } from '../hooks/doctor.ts'
+import { removeClean, setAt } from '../hooks/jsonedit.ts'
 import { type Extra, EXTRAS, TRIGGERS, isOn, listText, pickIdea, pluginKey } from '../hooks/extras.ts'
 
 const X: Extra = { id: 'security-doc', mod: 'fresh-look', option: 'securityDoc', value: true, title: 't', line: 'Reads SECURITY.md.', cost: 'no extra tokens', status: 'tested' }
@@ -15,6 +16,17 @@ test('an option is found under the name the mod was installed with', () => {
   expect(isOn(X, 'fresh-look@ystack', { pluginConfigs: { 'fresh-look@ystack': { options: { securityDoc: true } } } })).toBe(true)
   expect(isOn(X, 'fresh-look@ystack', {})).toBe(false)
   expect(listText({}, '', [X])).toContain('needs the fresh-look mod')
+})
+
+test('turning an extra on and off leaves the settings as they were', () => {
+  const path = ['pluginConfigs', 'fresh-look@ystack', 'options', 'securityDoc']
+  for (const s of [{ model: 'opus' }, { model: 'opus', pluginConfigs: { 'verify@ystack': { options: { liveTests: true } } }, theme: 'dark' }, { pluginConfigs: { 'fresh-look@ystack': { options: { keepScope: true } } } }]) {
+    const text = `${JSON.stringify(s, null, 2)}\n`
+    const on = setAt(text, path, 'true')
+    if ('error' in on) throw new Error(on.error)
+    expect(on.text).not.toBe(text)
+    expect(removeClean(on.text, path)).toBe(text)
+  }
 })
 
 test('one idea a day, each once, never for what is on or missing', () => {
@@ -92,7 +104,7 @@ test('only the person changes extras; turning one on and off leaves the settings
   expect(JSON.parse(fs.get('/home/u/.claude/settings.json')!).pluginConfigs[`${x.mod}@ystack`].options[x.option]).toBe(x.value)
   expect(await run($, '')).toContain(`[on ] ${x.id}`)
   await run($, `off ${x.id}`)
-  expect(JSON.parse(fs.get('/home/u/.claude/settings.json')!).pluginConfigs[`${x.mod}@ystack`].options).toEqual({})
+  expect(fs.get('/home/u/.claude/settings.json')).toBe(before)
   expect([...fs.keys()].filter(k => k.includes('.bak-')).length).toBeGreaterThan(0)
 })
 

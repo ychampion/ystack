@@ -23,7 +23,7 @@
 
 ### New commands and skills
 
-- `ystack-setup` 0.2.0: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
+- `ystack-setup` 0.2.1: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
 - `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
 - New skills `threat-model` and `chores`.
 - [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it.

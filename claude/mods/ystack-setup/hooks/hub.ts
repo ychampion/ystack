@@ -5,7 +5,7 @@ import { type Found, type SettingsFile, checkAuto, checkHook, checkRules, doctor
 import { EXTRAS, type Trigger, ideaText, isOn, listText, optionPath, pickIdea, pluginKey, readSaid } from './extras.ts'
 import { claudeDir, freeBackup, norm, parseSettings, readOrUndefined } from './files.ts'
 import type { Settings } from './items.ts'
-import { removeAt, setAt } from './jsonedit.ts'
+import { removeClean, setAt } from './jsonedit.ts'
 
 const IDEAS = 'ideas' // whether the person wants them
 const SAID = 'ideasSaid'
@@ -30,7 +30,7 @@ async function turn($: EngineInterface, id: string, isTurningOn: boolean): Promi
   if (key === undefined) return `${x.id} is part of the ${x.mod} mod, which isn't installed: /plugin install ${x.mod} --marketplace ychampion/ystack`
   if (isOn(x, key, s.settings) === isTurningOn) return `${x.id} is already ${isTurningOn ? 'on' : 'off'}.`
   const path = optionPath(key, x.option)
-  let text = removeAt(s.text, path)
+  let text = removeClean(s.text, path)
   if (isTurningOn) {
     const r = setAt(s.text, path, JSON.stringify(x.value))
     if ('error' in r) return `Nothing changed: ${r.error}.`
