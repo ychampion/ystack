@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { type Finding, PROMPT, SCHEMA, type Thread, fromSession, group, newest, supported, trimPatch } from './bundle'
+import { type Finding, PROMPT, SCHEMA, type Thread, fromSession, group, newest, ready, supported, trimPatch } from './bundle'
 
 export const DEFAULTS = {
   /** Runs agy here, or on another machine through ssh when `host` is set. */
@@ -92,6 +92,14 @@ export async function repoWith(sha: string, made: string, others: readonly strin
   return undefined
 }
 
+/** The main checkout behind a worktree: a folder on the skip list is out through its worktrees too. */
+export const mainFolder = async (repo: string): Promise<string> => ((await git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')) ?? repo).trim()
+
+export const isSkipped = (skip: readonly string[], ...paths: string[]): boolean => {
+  const flat = (p: string): string => p.replaceAll('\\', '/').toLowerCase()
+  return paths.some(p => skip.some(s => flat(p).includes(flat(s))))
+}
+
 const knownRepos = (c: Config): string[] => [
   ...new Set(
     readdirSync(c.threads).flatMap(f => {
@@ -106,7 +114,7 @@ const knownRepos = (c: Config): string[] => [
 
 export async function inputFor(c: Config, g: Thread[]): Promise<Input | undefined> {
   const repo = await repoWith(g.at(-1)!.sha, g[0]!.repo, knownRepos(c))
-  if (repo === undefined) return undefined
+  if (repo === undefined || isSkipped(c.skip, repo, await mainFolder(repo))) return undefined
   const patches: string[] = []
   const messages: string[] = []
   for (const t of g) {
@@ -141,17 +149,16 @@ async function run(c: Config): Promise<void> {
   const threads = readdirSync(c.threads).flatMap(f => {
     try {
       const t = JSON.parse(readFileSync(join(c.threads, f), 'utf8')) as Thread
-      return t.at >= since && !done.has(t.sha) && (tries.get(t.sha) ?? 0) < 3 && !c.skip.some(s => t.repo.includes(s)) ? [t] : []
+      return t.at >= since && !done.has(t.sha) && (tries.get(t.sha) ?? 0) < 3 && !isSkipped(c.skip, t.repo) ? [t] : []
     } catch {
       return []
     }
   })
-  // A session still at work hasn't reported yet: wait until its newest commit is half an hour old.
-  const groups = group(threads).filter(g => Date.now() - g.at(-1)!.at > 1800_000).reverse()
+  const groups = group(threads).map(g => ready(g, Date.now())).filter(g => g.length > 0).reverse()
   for (const g of groups.slice(0, c.maxPerRun)) {
     const base = { at: Date.now(), repo: g[0]!.repo, shas: g.map(t => t.sha), session: g[0]!.sessionId, model: c.model }
     const input = await inputFor(c, g)
-    const row: Row = input === undefined ? { ...base, findings: [], dropped: 0, tokens: 0, seconds: 0, note: 'commits or repo gone' } : { ...base, ...(await audit(c, input)) }
+    const row: Row = input === undefined ? { ...base, findings: [], dropped: 0, tokens: 0, seconds: 0, note: 'commits or repo gone, or on the skip list' } : { ...base, ...(await audit(c, input)) }
     appendFileSync(log, `${JSON.stringify(row)}\n`)
     console.log(`${row.repo.split('/').at(-1)} ${row.shas.length} commit(s): ${row.error ?? row.note ?? `${row.findings.length} finding(s)`} · ${row.tokens} tokens · ${row.seconds} s`)
   }

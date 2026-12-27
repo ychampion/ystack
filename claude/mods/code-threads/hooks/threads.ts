@@ -17,16 +17,28 @@ export type Thread = {
 // `git commit`, also with options before the subcommand (`git -c x=y commit`, `git -C dir commit`).
 const COMMIT = /\bgit\b((?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+))*)\s+commit(?=\s|$)/
 
-/** The repo folder a commit command ran in, if the command made a commit: `-C dir` wins over the session's folder. */
+// `cd dir` at the start of a command or of a part of it. Agents work in worktrees this way: `cd tree && git commit`.
+const CD = /(?:^|[;&|({\n])\s*(?:cd|Set-Location)\s+("[^"]*"|'[^']*'|[^\s;&|)]+)/g
+
+/** `to` seen from `from`. A folder only the shell can name (a variable, ~, `cd -`) leaves `from`. */
+function into(from: string, to: string): string {
+  const d = to.replace(/^["']|["']$/g, '')
+  if (!d || /^[-~]|[$`]/.test(d)) return from
+  if (/^[A-Za-z]:[\\/]/.test(d)) return d
+  // Git Bash writes C:/x as /c/x, which git.exe can't open.
+  const drive = /^[A-Za-z]:/.test(from) ? /^\/([A-Za-z])(\/.*|$)/.exec(d) : null
+  if (drive) return `${drive[1]!.toUpperCase()}:${drive[2] || '/'}`
+  return /^[\\/]/.test(d) ? d : `${from.replace(/[\\/]$/, '')}/${d}`
+}
+
+/** The repo folder a commit command ran in, if the command made a commit: the session's folder, then every `cd` before the commit, then `-C dir`. */
 export function commitDir(command: string, cwd: string): string | undefined {
   const m = COMMIT.exec(command)
   if (!m) return undefined
   if (/\bcommit\b[^|;&]*--dry-run\b/.test(command)) return undefined
-  const dir = /-C\s+("([^"]*)"|'([^']*)'|(\S+))/.exec(m[1] ?? '')
-  const d = dir ? (dir[2] ?? dir[3] ?? dir[4] ?? '') : ''
-  if (!d) return cwd
-  if (/^([A-Za-z]:)?[\\/]/.test(d)) return d
-  return `${cwd.replace(/[\\/]$/, '')}/${d}`
+  const at = [...command.slice(0, m.index).matchAll(CD)].reduce((from, c) => into(from, c[1]!), cwd)
+  const dir = /-C\s+("[^"]*"|'[^']*'|\S+)/.exec(m[1] ?? '')
+  return dir ? into(at, dir[1]!) : at
 }
 
 /** `src/a.ts:42`, `src/a.ts#L42`, `src/a.ts 42` or a bare path (whole file). */

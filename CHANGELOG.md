@@ -23,6 +23,7 @@
 
 ### New commands and skills
 
+- `code-threads` 0.1.1: a commit made after `cd` into another folder is recorded. Before, the commits of agents working in worktrees had no thread, so `/why` didn't know them.
 - `ystack-setup` 0.2.1: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
 - `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
 - New skills `threat-model` and `chores`.

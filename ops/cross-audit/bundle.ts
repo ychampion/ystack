@@ -113,6 +113,15 @@ export const newest = (parts: readonly string[], max: number): string => {
   return all.length > max ? `(earlier messages are not shown)\n${all.slice(-max)}` : all
 }
 
+const QUIET = 1800_000
+const WAIT = 6 * 3600_000
+
+/** The commits of a piece of work that can be audited now. A session still at work hasn't reported yet, so its newest commit has to be half an hour old; one that never goes quiet is audited in parts, once its oldest commit has waited six hours. */
+export function ready(g: readonly Thread[], now: number): Thread[] {
+  if (g.length === 0 || now - g.at(-1)!.at > QUIET) return [...g]
+  return now - g[0]!.at > WAIT ? g.filter(t => now - t.at > QUIET) : []
+}
+
 /** Commits of one session in one repo are one piece of work. */
 export function group(threads: readonly Thread[]): Thread[][] {
   const by = new Map<string, Thread[]>()

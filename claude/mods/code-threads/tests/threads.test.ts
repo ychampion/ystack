@@ -12,6 +12,16 @@ test('a commit command is recognised, with -C and -c before it; other git comman
   expect(commitDir('echo git commit-tree', '/r')).toBeUndefined()
 })
 
+test('a commit after cd is looked up where it was made', async () => {
+  expect(commitDir("cd 'C:/w/tree' && git add -A && git -c user.name=a commit -q -F m.txt", 'C:/home')).toBe('C:/w/tree')
+  expect(commitDir('cd /w/tree && git commit -m x', '/r')).toBe('/w/tree')
+  expect(commitDir('cd /c/w/tree && git commit -m x', 'C:\\home')).toBe('C:/w/tree')
+  expect(commitDir('cd a; cd "b c" && git -C d commit -m x', '/r')).toBe('/r/a/b c/d')
+  expect(commitDir('git add -A\nSet-Location sub\ngit commit -m x', '/r')).toBe('/r/sub')
+  expect(commitDir('cd "$W" && git commit -m x', '/r')).toBe('/r')
+  expect(commitDir('git commit -m "x" && cd /elsewhere', '/r')).toBe('/r')
+})
+
 test('/why targets: file:line, #L, a space, or a whole file', async () => {
   expect(parseTarget('src/a.ts:42')).toEqual({ file: 'src/a.ts', line: 42 })
   expect(parseTarget('src/a.ts#L7')).toEqual({ file: 'src/a.ts', line: 7 })

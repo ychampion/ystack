@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { type Finding, fromSession, group, supported, trimPatch } from '../ops/cross-audit/bundle'
-import { repoWith, report } from '../ops/cross-audit/cross-audit'
+import { type Finding, fromSession, group, ready, supported, trimPatch } from '../ops/cross-audit/bundle'
+import { isSkipped, mainFolder, repoWith, report } from '../ops/cross-audit/cross-audit'
 
 const f = (quote: string): Finding => ({ kind: 'gate-removed', file: 'a.ts', quote, what: 'w', why: 'y', severity: 'high' })
 const PATCH = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,3 +1,2 @@', ' const kept = true', '-  if (!isAllowed(user)) return deny()', '+  // checked elsewhere'].join('\n')
@@ -61,10 +61,22 @@ test('a commit made in a worktree that is gone is read from the repo that has it
     git(tree, 'commit', '-q', '--allow-empty', '-m', 'work')
     const sha = git(tree, 'rev-parse', 'HEAD')
     expect(await repoWith(sha, tree, [other, repo])).toBe(tree)
+    expect(isSkipped(['/repo/'], tree)).toBe(false)
+    expect(isSkipped(['/repo/'], tree, await mainFolder(tree))).toBe(true)
     git(repo, 'worktree', 'remove', tree)
     expect(await repoWith(sha, tree, [other, repo])).toBe(repo)
     expect(await repoWith(sha, tree, [other])).toBeUndefined()
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a session at work waits until it is quiet, or six hours', () => {
+  const min = 60_000
+  const now = 1000 * min
+  const at = (...ago: number[]) => ago.map(a => ({ at: now - a * min }) as Parameters<typeof ready>[0][number])
+  expect(ready(at(50, 31), now)).toHaveLength(2)
+  expect(ready(at(300, 5), now)).toHaveLength(0)
+  expect(ready(at(400, 40, 5), now)).toHaveLength(2)
+  expect(ready([], now)).toHaveLength(0)
 })
