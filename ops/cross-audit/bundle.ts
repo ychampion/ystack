@@ -90,13 +90,18 @@ const SECRET = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.pypirc|\.git-
 
 /** Leaves out lock files, build output and key files, and shortens the largest files first until the patch fits. */
 export function trimPatch(patch: string, max: number): { text: string; cut: string[] } {
-  const parts = patch.split(/^(?=diff --git )/m)
+  const parts = patch.split(/^(?=diff --(?:git|cc|combined) )/m)
   const cut: string[] = []
   const kept = parts.map(p => {
-    const path = /^diff --git a\/(.+?) b\//.exec(p)?.[1]
-    const why = path === undefined ? undefined : NOISE.test(path) ? 'generated file' : SECRET.test(path) ? 'may hold keys' : undefined
+    if (!p.startsWith('diff --')) return p
+    const head = p.split('\n@@')[0]!
+    // Both names of a renamed file count. A header that can't be read is no reason to send what is under it.
+    const names = [...head.matchAll(/^(?:--- "?a\/|\+\+\+ "?b\/|rename (?:from|to) "?)(.+?)"?\t?$/gm)].map(m => m[1]!)
+    const both = /^diff --git "?a\/(.+?)"? "?b\/(.+?)"?$/m.exec(head)
+    if (both) names.push(both[1]!, both[2]!)
+    const why = names.length === 0 ? 'its name could not be read' : names.some(n => SECRET.test(n)) ? 'may hold keys' : NOISE.test(names[0]!) ? 'generated file' : undefined
     if (why !== undefined) {
-      cut.push(path!)
+      cut.push(names[0] ?? '?')
       return `${p.split('\n@@')[0]!.split('\n').slice(0, 6).join('\n')}\n(left out: ${why})\n`
     }
     return p

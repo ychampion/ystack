@@ -112,6 +112,8 @@ export async function audit(c: Config, input: Input, look: Look): Promise<Result
   return { ...base, findings: kept, dropped }
 }
 
+/** A person's own diff settings (other prefixes, a diff program) would make the file names unreadable here. */
+const PLAIN = ['--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']
 const git = async (repo: string, ...a: string[]): Promise<string | undefined> => {
   const r = await sh(['git', '-C', repo, '-c', 'core.quotepath=off', ...a], undefined, 60_000)
   return r.code === 0 ? r.out : undefined
@@ -169,7 +171,7 @@ export async function inputFor(c: Config, g: Thread[], look: Look): Promise<Inpu
   const patches: string[] = []
   const messages: string[] = []
   for (const t of g) {
-    const p = await git(repo, 'show', '--format=', '--find-renames', t.sha)
+    const p = await git(repo, 'show', '--format=', '--find-renames', ...PLAIN, t.sha)
     if (p === undefined) continue // amended or rebased away
     patches.push(p)
     messages.push((await git(repo, 'show', '-s', '--format=%B', t.sha)) ?? t.subject)
@@ -294,7 +296,7 @@ if (import.meta.main) {
   else if (cmd === 'report') console.log(report(readRows(c), Number(a ?? 7)))
   else if (cmd === 'one' && a !== undefined && b !== undefined && (pass === undefined || isLook(pass))) {
     if (isSkipped(c.skip, resolve(a), await mainFolder(a))) throw new Error(`${resolve(a)} is on the skip list`)
-    const patch = await git(a, 'diff', '--find-renames', b)
+    const patch = await git(a, 'diff', '--find-renames', ...PLAIN, b)
     if (patch === undefined) throw new Error(`no such range: ${b}`)
     // `x..y` ends at y; a single commit is compared with the files on disk.
     const end = b.includes('..') ? b.replace(/^.*?\.{2,3}/, '') || 'HEAD' : undefined

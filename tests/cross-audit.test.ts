@@ -202,6 +202,8 @@ test('only source files inside the repo go whole, and key formats are masked in 
   expect(wholeFiles(part('.env.ts'))).toEqual([])
   const shown = trimPatch(['.env.local', 'infra/prod.tfvars', 'src/a.ts'].map(p => part(p, '+HOST_PASS=letmein-now')).join(''), 9000).text
   expect([shown.split('letmein').length - 1, shown.split('may hold keys').length - 1, shown.includes('infra/prod.tfvars')]).toEqual([1, 2, true])
+  const moved = 'diff --git a/conf.txt b/.env\nsimilarity index 60%\nrename from conf.txt\nrename to .env\n--- a/conf.txt\n+++ b/.env\n@@ -1 +1 @@\n+HOST_PASS=letmein-now\n'
+  for (const p of [moved, moved.replace(/ [ab]\//g, ' x/').replace(/^rename.*\n/gm, ''), moved.replace(/^/, 'diff --cc .env\nindex 1,2..3\n').replace(/diff --git[\s\S]*?\n@@/, '@@')]) expect(trimPatch(p, 9000).text).not.toContain('letmein')
   // An added line that looks like a header names no file.
   expect(wholeFiles(part('src/b.ts', '+++ b/../../etc/hosts.ts'))).toEqual(['src/b.ts'])
   const key = `ghp${'_'}${'aZ3kQ9mW1xR7bT5cY2dV8eU4fS6gP0hN'.repeat(2).slice(0, 36)}`
