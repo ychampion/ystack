@@ -58,6 +58,10 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 - Your main session gets the same paragraph, and is told that a yes lasts until its step is done, small fixes on the way included, and to ask for several steps in one question. The old line said to ask before every outward-facing step, even one you had already asked for.
 - `iron-rules` 0.3.0 no longer changes commands. It added the commit identity after auto mode had reviewed the command, so auto mode refused the call or asked you. The identity now goes into git's environment; the other rules are said up front, and a command that breaks one is sent back with the corrected version. In the same interactive test, 4 permission prompts became 0. Also fixed: `git merge-base` and other read-only commands were treated as commits.
 
+### Documentation
+
+- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
+
 ## 0.3.1 (2026-12-24)
 
 - `model-router` 0.2.0 fixes subagents being refused in auto mode ("This Agent call was NOT run ... that check does not cover this call"). The mod wrote its model and effort into the Agent call after auto mode had reviewed it, so the call no longer matched what was reviewed. It now leaves the call as it was sent, sets the model when the agent starts and the effort on the agent's own requests. In a real auto-mode Code Mode session, the same prompt had both of its agents refused with 0.1.1 and both started with 0.2.0; a build sent to `opus-high` still ran at medium, and a security review sent to `opus-medium` at high.

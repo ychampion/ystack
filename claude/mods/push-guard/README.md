@@ -2,6 +2,10 @@
 
 Stops the git and GitHub accidents that are hard to undo. It checks every Bash and PowerShell command Claude runs, in the main session and in every subagent, and refuses with a plain reason and the safe way forward.
 
+```text
+/plugin install push-guard --marketplace ychampion/ystack
+```
+
 | Rule | What happens |
 | --- | --- |
 | Keys in a commit | Before `git commit`, the staged diff is scanned (plus what an earlier `git add` or `commit -a` in the same command will stage, new files included). |
