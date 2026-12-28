@@ -38,7 +38,11 @@ Anything new that changes how Claude works ships switched off. `/ystack` lists t
 
 Then run `/ystack-stats` to see what ystack would have saved on your last two weeks of logs, and `/ystack-setup` to walk through the recommended settings. Nothing changes until you Apply.
 
-In the Claude desktop app's Code tab, `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `ychampion/ystack`, then Add plugin. A mod installed from a terminal at user scope also loads in the desktop app's local Code sessions. Mods run inside Claude Code; they don't run in claude.ai chat, and cloud sessions need their own installation.
+In the Claude desktop app's Code tab, `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `ychampion/ystack`, then Add plugin. A mod installed from a terminal at user scope also loads in the desktop app's local Code sessions. Mods run inside Claude Code; they don't run in claude.ai chat. For Claude's cloud sessions, use `ystack-cloud`.
+
+### In Claude's cloud sessions
+
+At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 16 skills and the push and package guards in one plugin, for about 2,000 tokens a call. What works in the cloud and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
 
 ## Or pick the mods you want
 
@@ -125,7 +129,7 @@ Later, `/ystack-upgrade` pulls, re-runs setup for the same hosts, and updates in
 
 | Folder | For | Status |
 | --- | --- | --- |
-| [`claude/`](claude/) | Claude Code | 43 mods, three subagent types, a starter `CLAUDE.md`, and measured write-ups in [`claude/docs/`](claude/docs/) |
+| [`claude/`](claude/) | Claude Code | 43 mods, the `ystack-cloud` plugin for cloud sessions, three subagent types, a starter `CLAUDE.md`, and measured write-ups in [`claude/docs/`](claude/docs/) |
 | [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 63 skills: browser work (`openbase`), engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), pages that let agents decide without you (`design-principles`, `project-goals`, `empirical-research`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, founder work (discovery, sales, weekly review, YC) |
 | [`antigravity/`](antigravity/plugins/ystack-guards/) | Antigravity (the app and the `agy` CLI) | `ystack-guards`, a plugin with three guards as Antigravity hooks: `push-guard` (no keys in a push, no repo made public, no force-push to `main`), `package-bouncer` (no made-up or brand-new packages) and `verify` (no "done" without a check). `./setup` installs it with the skills |
 | [`devin/`](devin/plugins/ystack-guards/) | Devin (Devin Desktop and the `devin` CLI) | `ystack-guards` as a Devin plugin: the same three guards, as Devin hooks. `./setup --host devin` installs it with the skills and registers it with Devin |
