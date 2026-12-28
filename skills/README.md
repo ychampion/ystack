@@ -68,6 +68,12 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | `unhobble` | Audits an agent setup (CLAUDE.md, hooks and plugins, subagent files, skills, briefs, headless run scripts) for structure written for older models that now costs tokens or quality: verification rituals, review after every step, scripted reasoning, fixed steps, mandatory delegation, hidden or undersized time and token budgets, IMPORTANT/MUST boosters. Writes a report and a proposed diff with a keep list, and measures each change with and without. Covers the hook and brief layer between `/doctor prompt-audit` and `/claude-api harness-audit`. |
 | `eval-loop` | Turns a learning or a repeated workflow into a skill that is shown to help: a SKILL.md, 3-6 eval cases (should fire, should not fire, does the job), runs with and without the skill, one change per round. The same loop tests prompts, briefs and CLAUDE.md / AGENTS.md rules. Running uses `claude plugin eval` (Claude Code); the cases and steps work anywhere. |
 
+## Learning from your own sessions
+
+| Skill | What it does |
+| --- | --- |
+| `ystack-improve` | `/ystack-improve` finds what you keep having to tell Claude and tests a fix before suggesting it. It writes fixes from your earlier sessions, then replays the later moments where you stepped in, with and without the fix, graded by what you really said. Says the cost first, installs only what you pick, and `retest` shows which fixes a new model no longer needs. Reads Claude Code's logs. Asks first (`/ystack-improve`). How it did in tests: [claude/docs/improve.md](../claude/docs/improve.md). |
+
 ## Agent operations
 
 Fixes learned the hard way, written so the next agent recognises the symptom.
