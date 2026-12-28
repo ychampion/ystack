@@ -4,14 +4,16 @@
     python usage-report.py            # last 24 hours
     python usage-report.py --days 14
 
-Weights are in "input-token equivalents", relative to one fresh input token: cache read 0.1, cache write 1.25
-(5-minute cache) or 2 (1-hour cache), output 5 (Opus). Nothing leaves your machine.
+Weights are in "input-token equivalents", relative to one fresh input token: cache read 0.1 (less on the newest
+models, see READ_RATES), cache write 1.25 (5-minute cache) or 2 (1-hour cache), output 5. Nothing leaves your
+machine.
 """
 import argparse
 import collections
 import glob
 import json
 import os
+import re
 import statistics
 import time
 
@@ -22,12 +24,24 @@ cut = time.time() - args.days * 86400
 root = os.path.expanduser('~/.claude/projects')
 
 
-def weight(u):
+# What reading a cached token costs, in input tokens, where it isn't 0.1. The same rates as the ystack-stats mod
+# (claude/mods/ystack-stats/hooks/prices.ts); tests/usage-report.test.ts keeps the two in step.
+READ_RATES = [
+    (r'claude-(fable|mythos)-5-[12]', 0.025),
+    (r'claude-(opus|sonnet)-5-[56]', 0.05),
+]
+
+
+def read_rate(model):
+    return next((rate for pattern, rate in READ_RATES if re.match(pattern, (model or '').lower())), 0.1)
+
+
+def weight(u, model=None):
     cc = u.get('cache_creation') or {}
     w1h = cc.get('ephemeral_1h_input_tokens', 0)
     w5m = u.get('cache_creation_input_tokens', 0) - w1h
     return (u.get('input_tokens', 0) + 1.25 * w5m + 2 * w1h
-            + 0.1 * u.get('cache_read_input_tokens', 0) + 5 * u.get('output_tokens', 0))
+            + read_rate(model) * u.get('cache_read_input_tokens', 0) + 5 * u.get('output_tokens', 0))
 
 
 def calls(path, main=True):
@@ -51,7 +65,7 @@ def calls(path, main=True):
         if t < cut:
             continue
         ctx = u.get('input_tokens', 0) + u.get('cache_creation_input_tokens', 0) + u.get('cache_read_input_tokens', 0)
-        yield t, ctx, weight(u)
+        yield t, ctx, weight(u, m.get('model'))
 
 
 kinds = collections.defaultdict(lambda: [0, 0.0])  # calls, weight
