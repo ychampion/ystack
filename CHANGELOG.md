@@ -11,10 +11,6 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
-### Documentation
-
-- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
-
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
@@ -46,6 +42,10 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 - Also in 0.3.3, left out of its notes at first: fewer words count as a limit that keeps your `/go-ahead` from subagents. "first", "just", "after", "ask", "check with" and "review" alone no longer do ("commit and push after the tests pass" is not a limit); "don't", "wait", "hold", "only", "keep it local", "let me" and the like still do.
 - Your main session gets the same paragraph, and is told that a yes lasts until its step is done, small fixes on the way included, and to ask for several steps in one question. The old line said to ask before every outward-facing step, even one you had already asked for.
 - `iron-rules` 0.3.0 no longer changes commands. It added the commit identity after auto mode had reviewed the command, so auto mode refused the call or asked you. The identity now goes into git's environment; the other rules are said up front, and a command that breaks one is sent back with the corrected version. In the same interactive test, 4 permission prompts became 0. Also fixed: `git merge-base` and other read-only commands were treated as commits.
+
+### Documentation
+
+- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
 
 ## 0.3.1 (2026-12-24)
 
