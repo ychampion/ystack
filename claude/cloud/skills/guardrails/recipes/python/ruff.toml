@@ -1,0 +1,34 @@
+# Ruff guardrails. Copy into the repo root as ruff.toml, or move the [lint] tables under [tool.ruff.lint] in
+# pyproject.toml. Each banned API names its bug class and the safe replacement.
+
+[lint]
+extend-select = [
+  "S",      # flake8-bandit: shell=True, verify=False, hard-coded /tmp, pickle, yaml.load, ...
+  "TID251", # banned-api, configured below
+]
+ignore = [
+  "S101", # assert is fine outside optimised builds; drop this line if you run python -O
+  "S603", # fires on every subprocess call, including the safe argv-list form this config pushes you to
+  "S607", # partial executable path ("git"): a PATH choice, not an injection
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S105", "S106"] # fake passwords in fixtures
+
+[lint.flake8-tidy-imports.banned-api]
+# Bug class: untrusted input executed.
+"os.system".msg = "run programs with subprocess.run([...]) and an argv list, never a shell string (untrusted input executed)"
+"os.popen".msg = "use subprocess.run([...]) with an argv list (untrusted input executed)"
+"subprocess.getoutput".msg = "runs through a shell; use subprocess.run([...], capture_output=True) (untrusted input executed)"
+"subprocess.getstatusoutput".msg = "runs through a shell; use subprocess.run([...]) (untrusted input executed)"
+"pickle.loads".msg = "pickle runs code from the data; use json or a schema-checked format (untrusted input executed)"
+"pickle.load".msg = "pickle runs code from the data; use json or a schema-checked format (untrusted input executed)"
+"yaml.load".msg = "use yaml.safe_load (untrusted input executed)"
+"marshal.loads".msg = "never unmarshal outside data (untrusted input executed)"
+# Bug class: identity from a spoofable field.
+"getpass.getuser".msg = "reads USER/LOGNAME from the environment; take identity from the authenticated principal (spoofable identity)"
+# Bug class: plaintext secrets in transit.
+"ftplib.FTP".msg = "plaintext; use SFTP or HTTPS (plaintext secrets in transit)"
+"telnetlib".msg = "plaintext; use SSH (plaintext secrets in transit)"
+# Bug class: unsafe file writes. Point people at your one atomic writer.
+"tempfile.mktemp".msg = "racy; use tempfile.mkstemp or NamedTemporaryFile (unsafe file writes)"

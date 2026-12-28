@@ -7,16 +7,28 @@
 //
 // The same scripts serve Devin (the Devin CLI and Devin Desktop), whose hooks.json starts them with
 // `--host devin`. Devin sends Claude-style input (`tool_name`, `tool_input`) and reads Claude-style answers;
-// the guards keep deciding in Antigravity's terms and `toDevin` translates the answer. Codex (`--host codex`)
-// sends the same shape, with its shell tool named `Bash` and patches in `tool_input.command`; `toCodex` answers it.
+// the guards keep deciding in Antigravity's terms and `toDevin` translates the answer.
+//
+// `--host claude` is for Claude Code's cloud sessions (the `ystack-cloud` plugin): Claude Code's own input, and
+// answers through `toClaude`. There the guards act only when CLAUDE_CODE_REMOTE is `true`, because a plugin
+// turned on for a claude.ai account also loads on the person's own computer, where the mods do this job.
+//
+// `--host codex` is for Codex: the same input, with patches in `tool_input.command`, and answers through `toCodex`.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-/** The host that started this script: `devin` or `codex` when run with `--host <name>`, else `antigravity`. */
-const hostArg = process.argv.includes('--host') ? process.argv[process.argv.indexOf('--host') + 1] : ''
-export const HOST = hostArg === 'devin' || hostArg === 'codex' ? hostArg : 'antigravity'
+/** The host that started this script: `devin`, `claude` or `codex` when run with `--host <name>`, else `antigravity`. */
+export function hostFrom(argv) {
+  const k = argv.indexOf('--host')
+  const name = k >= 0 ? argv[k + 1] : undefined
+  return name === 'devin' || name === 'claude' || name === 'codex' ? name : 'antigravity'
+}
+export const HOST = hostFrom(process.argv)
+
+/** False on a computer that isn't a Claude Code cloud session, for the `claude` host only. */
+export const isActive = (host, env = process.env) => host !== 'claude' || env.CLAUDE_CODE_REMOTE === 'true'
 
 /**
  * An Antigravity-style answer in Devin's terms. "allow" and "let it stop" are an empty answer (no
@@ -32,6 +44,14 @@ export function toDevin(ans, event) {
   return {}
 }
 
+/** The same answer for Claude Code: a deny uses PreToolUse's `permissionDecision`; the rest is as for Devin. */
+export function toClaude(ans, event) {
+  if (ans?.decision === 'deny') {
+    return { hookSpecificOutput: { hookEventName: event || 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: ans.reason ?? '' } }
+  }
+  return toDevin(ans, event)
+}
+
 /**
  * The same answer for Codex. Codex refuses `permissionDecision: "ask"` as unsupported and then runs the
  * command, so an "ask" becomes a block that has the agent put the question to the user.
@@ -42,6 +62,8 @@ export function toCodex(ans) {
   }
   return toDevin(ans)
 }
+
+const ANSWER = { devin: toDevin, claude: toClaude, codex: toCodex }
 
 /**
  * True when this module is the script node was started with (not imported by a test). Compares real paths:
@@ -99,7 +121,7 @@ export async function runHook(guard, handler, { pass, budgetMs = 20_000, host = 
     if (done) return
     done = true
     try {
-      process.stdout.write(JSON.stringify(host === 'devin' ? toDevin(obj, event) : host === 'codex' ? toCodex(obj) : obj))
+      process.stdout.write(JSON.stringify(ANSWER[host] ? ANSWER[host](obj, event) : obj))
     } catch {}
     // Pending sockets or child processes must not keep the hook alive past its answer.
     setTimeout(() => process.exit(0), 50).unref?.()
@@ -112,7 +134,7 @@ export async function runHook(guard, handler, { pass, budgetMs = 20_000, host = 
     const raw = await readStdin(5_000)
     const input = raw.trim() ? JSON.parse(raw) : {}
     event = input?.hook_event_name
-    const out = await handler(input)
+    const out = isActive(host) ? await handler(input) : pass
     answer(out ?? pass)
   } catch (err) {
     log(guard, `internal error, letting it through: ${err && err.stack ? err.stack : String(err)}`)
@@ -146,14 +168,13 @@ export function commandCwd(input, args) {
   return path.resolve(c)
 }
 
-// Devin's shell tool is `exec`; `shell_command` is the name hooks imported from Windsurf use. Codex reports its
-// shell tools as `Bash`.
-export const SHELL_TOOLS = new Set(['exec', 'shell_command', 'Bash'])
+// Devin's shell tool is `exec`; `shell_command` is the name hooks imported from Windsurf use. `Bash` is Claude Code's and Codex's.
+const SHELL_TOOLS = new Set(['exec', 'shell_command', 'Bash'])
 
 /**
- * The shell command a PreToolUse call is about to run, and the folder it runs in, from any host's
- * input; undefined when the call is not a shell command. Devin and Codex: `tool_input.command`, run in its
- * `cwd` (else the session's cwd, else the project folder Devin names in DEVIN_PROJECT_DIR).
+ * The shell command a PreToolUse call is about to run, and the folder it runs in, from either host's
+ * input; undefined when the call is not a shell command. Devin, Claude Code and Codex: `tool_input.command`, run in its `cwd`
+ * (else the session's cwd, else the project folder Devin names in DEVIN_PROJECT_DIR).
  */
 export function shellCall(input) {
   const tc = input?.toolCall

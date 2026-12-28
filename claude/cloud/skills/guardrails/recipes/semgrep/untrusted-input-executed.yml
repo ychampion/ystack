@@ -1,0 +1,45 @@
+rules:
+  - id: shell-string-from-variable-go
+    message: >-
+      A shell runs a string built at run time, so a value with ; or $( ) runs as a command. Pass a fixed
+      program and an argv list instead. Bug class: untrusted input executed.
+    severity: ERROR
+    languages: [go]
+    patterns:
+      - pattern-either:
+          - pattern: exec.Command("$SH", "-c", $CMD, ...)
+          - pattern: exec.CommandContext($CTX, "$SH", "-c", $CMD, ...)
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^(sh|bash|zsh|/bin/sh|/bin/bash|cmd|cmd.exe|powershell|pwsh)$
+      - pattern-not: exec.Command("$SH", "-c", "...", ...)
+      - pattern-not: exec.CommandContext($CTX, "$SH", "-c", "...", ...)
+  - id: shell-string-from-variable-py
+    message: >-
+      A shell runs a string built at run time, so a value with ; or $( ) runs as a command. Pass a fixed
+      program and an argv list instead. Bug class: untrusted input executed.
+    severity: ERROR
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+          - pattern: os.system($CMD)
+      - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+      - pattern-not: os.system("...")
+  - id: shell-string-from-variable-ts
+    message: >-
+      A shell runs a string built at run time, so a value with ; or $( ) runs as a command. Pass a fixed
+      program and an argv list instead. Bug class: untrusted input executed.
+    severity: ERROR
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-either:
+          - pattern: exec($CMD, ...)
+          - pattern: execSync($CMD, ...)
+          - pattern: $CP.exec($CMD, ...)
+          - pattern: $CP.execSync($CMD, ...)
+          - pattern: "spawn($CMD, $ARGS, {..., shell: true, ...})"
+      - pattern-not: exec("...", ...)
+      - pattern-not: execSync("...", ...)
+      - pattern-not: $CP.exec("...", ...)
+      - pattern-not: $CP.execSync("...", ...)
