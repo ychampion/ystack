@@ -54,6 +54,14 @@ describe('finding a skill', () => {
     expect(a.text).toContain('library/flaky-test/SKILL.md')
     expect(advise(flaky, a.state).text).toBeUndefined()
   })
+  test('the principles, goals and "should we" skills are found by plain wording', () => {
+    const say = {
+      'design-principles': 'write down how we decide things here so agents can choose without me',
+      'project-goals': 'what does success look like for this project, and how would we know each part works',
+      'empirical-research': 'someone asked for a redis cache. should we? try it before we commit to it',
+    }
+    for (const [name, p] of Object.entries(say)) expect(advise(p, fresh).text).toContain(`library/${name}/SKILL.md`)
+  })
   test('other real work shows the index once, then nothing', () => {
     const a = advise(vague, fresh)
     expect(a.state.index).toBe(true)

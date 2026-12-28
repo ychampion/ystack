@@ -42,7 +42,7 @@ In the Claude desktop app's Code tab, `/plugin` does not run: click + next to th
 
 ### In Claude's cloud sessions
 
-At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 40 skills and the push and package guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
+At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 43 skills and the push and package guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
 
 ## Or pick the mods you want
 

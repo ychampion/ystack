@@ -69,12 +69,28 @@ export const TRIGGERS = {
       [w('upgrade|update|move|migrate|bump|still on|stuck on|get (?:us|this|it) (?:on|to|off)|have to be on|go(?:ing)? (?:from|to)'), /(?:\bv?\d+(?:\.\d+)*(?:\.x)?\b.{0,40}\b(?:to|->|→|and have to be on|before)\b.{0,20}\bv?\d+(?:\.\d+)*)|\b(?:major|latest|newest)(?: version)?\b/i, w('react(?: native)?|next(?:\\.?js)?|node|python|django|rails|vue|angular|spring(?: boot)?|postgres|typescript|eslint|vite|webpack|tailwind|expo|flutter|kotlin|gradle|pydantic|sqlalchemy|numpy|pandas|torch|pytorch|tensorflow|laravel|php|java|go|rust|ruby|swift|sdk|jest|vitest|prisma|electron|terraform|kubernetes|k8s|airflow|spark|package|library|lib|dep(?:endency)?')],
     ],
   },
+  'design-principles': {
+    use: 'the rules you decide by',
+    when: [
+      w('(?:design|engineering|project|product|guiding|our) principles|principles\\.md|(?:write|note|put) down (?:how|why) (?:we|i) (?:decide|choose|pick)|how (?:we|i) (?:decide|make decisions|choose)'),
+      [w('agents?|claude|you|new (?:people|hires?|devs?)'), w('decid(?:e|es|ing)|choos(?:e|es|ing)|call|calls|judg(?:e|ment)'), w('without (?:me|asking)|on (?:its|their|your) own|like (?:i|we) (?:would|do)|same way|stop asking|keeps? asking|asks? me'), w('write|rules?|page|doc(?:ument)?|principles?|down|figure out|learn')],
+    ],
+    not: [w('uncertainty principle|agree on terms')],
+  },
   'domain-modeling': {
     use: 'agree on terms, record decisions',
     when: [
       w('glossary|ubiquitous language|domain model|\\badrs?\\b|decision record|docs/adr'),
       [w('same thing|mean(?:s|ing)? (?:different|the same)|call (?:it|them|this)|names? for|terminology|wording|naming|words?'), w('settle|agree|write (?:them|it) down|consistent|everyone|one word|which (?:one|word|name)|confus(?:ed|ing)|pick one|stick'), w('code|ui|team|we|support|docs|sales|product')],
     ],
+  },
+  'empirical-research': {
+    use: 'should we do this? test first',
+    when: [
+      [w('should (?:we|i)|is (?:it|this|that) (?:even |really |actually )?worth|worth (?:it|doing|adding|switching|building)|would (?:it|this|that|\\w+) (?:even |really |actually )?(?:help|make a difference|matter|pay off)|does (?:it|this|that) (?:even |really |actually )?(?:help|make sense)'), w('try|test(?: it)?|experiment|measure|numbers?|evidence|prove|proof|data|real(?:ly)?|actually|before (?:we|i)|bench(?:mark)?|find out')],
+      w('(?:try|test) it (?:out )?before (?:we|i) (?:commit|build|decide|say)|run (?:a|an) (?:small |quick |little )?experiment'),
+    ],
+    not: [w('should (?:we|i) (?:run|rerun|commit|push|merge|use) (?:the |a )?(?:tests?|this|it|now)$')],
   },
   'eval-judge': {
     use: 'grader that matches your judgment',
@@ -157,6 +173,14 @@ export const TRIGGERS = {
     when: [
       [w('pr|pull request|merge request|review(?:er|ers)?|approve|before i open'), w('record(?:ing)?|screenshots?|video|gif|proof|prove|evidence|output|before and after|timings?|really work(?:s|ing)|for real|show (?:it|that it) works|see(?:s)? (?:it|the .{0,40}) work(?:s|ing)?|trace')],
     ],
+  },
+  'project-goals': {
+    use: 'measures of success',
+    when: [
+      w('goals\\.md|what (?:does )?(?:success|good|done|winning) (?:looks?|means?)|success (?:metrics?|criteria|measures?)|north star|(?:project|our) (?:goals|kpis|metrics)|okrs?'),
+      [w('know|tell|see|track|measure|prove'), w('working|works|better|worse|improving|closer|progress|succeed(?:ing)?|on track|moved'), w('whether|if|are we|how (?:do|would|will|can)|number|metrics?|measures?|each part|every part|over time|since'), w('project|product|part|parts|app|we|it|library|service|repo|feature')],
+    ],
+    not: [w('goal(?:s)? (?:page|table|card|button|column|field)')],
   },
   prototype: {
     use: 'throwaway version to try an idea',
