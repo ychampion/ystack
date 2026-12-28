@@ -81,6 +81,20 @@ describe('reading the logs', () => {
     for (const s of ['curl -d "{\\"password\\":\\"hunter2x9\\"}"', 'curl -H "Authorization: Basic aHVudGVyMng5OmZvbw=="', 'db --password hunter2x9', 'x --token=hunter2x9', 'curl -u admin:hunter2x9 https://a.b']) expect(redact(s)).not.toMatch(/hunter2x9|aHVudGVyMng5/)
     expect(redact('docker run -u 1000:1000 --password-stdin x')).toBe('docker run -u 1000:1000 --password-stdin x')
   })
+  test('card numbers, sign-in codes and keys of kinds nobody listed go too', () => {
+    for (const s of ['4111 1111 1111 1111 12/29', '4111-1111-1111-1111', '{"n":"378282246310005"}', '6521 1111 1111 1110']) expect(redact(s)).toContain('[card removed]')
+    for (const s of ['OTP 482913', 'otp: 482 913', '{"otp":"482913"}', 'Your verification code is 482913.', '482913 is your Acme verification code', 'the code is 482913', 'one-time code A7K-29Q', ' 482913\n']) expect(redact(s)).toMatch(/^(?!.*(?:482|913|A7K)).*\[code removed\]/s)
+    for (const s of ['ctx7sk-a8Kd03mZq91LpX7vTn2RbY5cWe', 'phx_Ab3Cd4Ef5Gh6Ij7Kl8Mn9Op0', 'acme_pat_9f3kd02ls84hf7skq2m1']) expect(redact(`use ${s} for it`)).toMatch(/^use (?:acme_)?\[key removed\] for it$/)
+  })
+  test('and what only looks like one stays', () => {
+    const id = '014CRWjsnKDNmxfBJ68Tk8dc'
+    const same = [
+      'commit 26396d83d0a07529fac85740783c6121f2feaed8', 'sha512-aB3dE5fG7hJ9kL1mN3pQ5rS7aB3dE5fG7hJ9==', `session_${id} toolu_${id} msg_${id}`, '550e8400-e29b-41d4-a716-446655440000', 'a1b2c3d4-4111-1111-1111-111111111111',
+      '4111111111111112', '1767012345678', '0.4111111111111111', `/srv/app-${id}/x.js`, `git checkout me/fix-login-${id}`, 'test-user-profile-page2-component-v3', 'error code 482913', 'exit code 1234', 'the code 1234 lines long',
+      'OTP expires in 300 seconds', 'src/otp.ts:1234', 'index 0000000..2fa482913', '6,000-token budgets', 'Basic components', '100000 rows',
+    ]
+    for (const s of same) expect(redact(s)).toBe(s)
+  })
   test('odd tool calls do not stop the reading', async () => {
     const path = join(box, 'odd-calls.jsonl')
     const row = (type: string, content: unknown, n: number) => JSON.stringify({ type, uuid: `u${n}`, sessionId: 's', cwd: made.root, timestamp: day(1), message: { id: `m${n}`, role: type, content } })

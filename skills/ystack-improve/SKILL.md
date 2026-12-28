@@ -87,4 +87,4 @@ For each one they say yes to: `improve install <id> --yes`. It makes exactly the
 - `retest`: `improve retest` replays the kept moments of installed fixes with and without them, on the model given with `--model`. For the day a new model comes out: what it does right by itself can go.
 - `undo <id>`: `improve uninstall <id>`, then `--yes` once they agree.
 
-Runs are kept in `~/.ystack/improve`, readable by the person only, with keys taken out: the last three, and the moments behind installed fixes.
+Runs are kept in `~/.ystack/improve`, readable by the person only, with keys, card numbers and sign-in codes taken out: the last three, and the moments behind installed fixes.

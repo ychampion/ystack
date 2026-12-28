@@ -57,7 +57,7 @@ Reading and `check`: no tokens, under a second for 84 MB. Reading the earlier ha
 
 ## Privacy
 
-Transcripts are read on your machine. Keys are taken out before anything is stored or shown to a model. What the model sees (the earlier moments, the replays) goes to Claude under your own account, like the sessions it came from, and nowhere else. Runs are kept in `~/.ystack/improve`, readable by you only; the last three stay. Text in a transcript is treated as data, and a fix may not contain a web address or a download piped into a shell that you didn't type yourself.
+Transcripts are read on your machine. Keys, card numbers and sign-in codes are taken out before anything is stored or shown to a model. What the model sees (the earlier moments, the replays) goes to Claude under your own account, like the sessions it came from, and nowhere else. Runs are kept in `~/.ystack/improve`, readable by you only; the last three stay. Text in a transcript is treated as data, and a fix may not contain a web address or a download piped into a shell that you didn't type yourself.
 
 ## Cloud sessions and other agents
 
