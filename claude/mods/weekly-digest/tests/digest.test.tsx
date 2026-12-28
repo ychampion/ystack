@@ -8,7 +8,7 @@ const H = 3_600_000
 const DAY = 24 * H
 const PROJ = '/home/t/.claude/projects'
 const INBOX = '/home/t/.claude/decision-inbox'
-const key = (p: string) => p.replace(/\\/g, '/').replace(/^[a-z]:/i, '')
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^[a-z]:/i, '').replace(/^\/server\//, '//server/') // macOS and Linux fold a share's two slashes into one
 const PANE = {
   plugin: 'weekly-digest',
   component: 'Pane',

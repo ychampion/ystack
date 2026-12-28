@@ -52,10 +52,11 @@ jobs:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate .
-      - name: claude plugin test, every mod
+      - name: claude plugin test, every mod that has tests
         run: |
           failed=""
-          for mod in claude/mods/*/; do
+          for tests in claude/mods/*/tests/; do
+            mod="${tests%/tests/}"
             echo "::group::$(basename "$mod")"
             claude plugin test "$mod" || failed="$failed $(basename "$mod")"
             echo "::endgroup::"
