@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { HOST, isMain, runHook } from './lib.mjs'
+import { HOST, isMain, log, runHook } from './lib.mjs'
 
 const GUARD = 'verify'
 const STOP = Object.freeze({})
@@ -105,7 +105,7 @@ export function suggestCheck(files, roots) {
 }
 
 export function stateDir() {
-  return process.env.PLUGIN_DATA || path.join(os.tmpdir(), 'ystack-guards')
+  return process.env.PLUGIN_DATA || process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'ystack-guards')
 }
 
 const markerFor = (dir, id) => path.join(dir, `verify-${String(id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120)}.done`)
@@ -148,8 +148,12 @@ export function decide(input, { dir = stateDir() } = {}) {
 // Devin's Stop input carries no transcript, so the Devin hooks keep their own record: PostToolUse notes each
 // code file edited and clears the list when a check command runs; Stop reads it.
 
-const DEVIN_EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'notebook_edit'])
-const DEVIN_SHELL_TOOLS = new Set(['exec', 'shell_command'])
+// Claude Code's cloud sessions (`--host claude`) use the same record, with Claude Code's tool names. The gate is
+// off there until YSTACK_CLOUD_VERIFY is 1: a cloud app may already have ended its turn with a message to the
+// person, and sending Claude back then makes it post twice.
+
+const DEVIN_EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'notebook_edit', 'Write', 'Edit', 'NotebookEdit'])
+const DEVIN_SHELL_TOOLS = new Set(['exec', 'shell_command', 'Bash'])
 const PATCH_FILE = /^\*\*\* (?:Add|Update) File: (.+)$/gm
 
 /** The files a Devin edit-tool call wrote, from whichever field names it uses. */
@@ -239,7 +243,8 @@ if (isMain(import.meta.url)) {
   await runHook(
     GUARD,
     input => {
-      if (HOST !== 'devin') return decide(input)
+      if (HOST === 'antigravity') return decide(input)
+      if (HOST === 'claude' && process.env.YSTACK_CLOUD_VERIFY !== '1') return STOP
       if (input?.hook_event_name === 'PostToolUse') return recordDevin(input)
       if (input?.hook_event_name === 'Stop') return decideDevin(input)
       return STOP

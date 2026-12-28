@@ -14,6 +14,10 @@
       "source": "./claude/bundle-core"
     },
     {
+      "name": "ystack-cloud",
+      "source": "./claude/cloud"
+    },
+    {
       "name": "iron-rules",
       "source": "./claude/mods/iron-rules"
     },
