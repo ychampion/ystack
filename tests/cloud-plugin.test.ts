@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { differences, SCRIPTS, SKILLS } from '../claude/tools/build-cloud.mjs'
+import { differences, MADE_HERE, SCRIPTS, SKILLS } from '../claude/tools/build-cloud.mjs'
 import { advise, handle, indexText, LIBRARY, midTask, typed } from '../claude/cloud/scripts/skills.mjs'
 import { TRIGGERS } from '../claude/cloud/scripts/triggers.mjs'
 
@@ -24,9 +24,9 @@ describe('ystack-cloud', () => {
     const h = JSON.parse(readFileSync(join(cloud, 'hooks', 'hooks.json'), 'utf8'))
     expect(h.modules).toBeUndefined()
     const commands = [...JSON.stringify(h).matchAll(/scripts\/([a-z-]+)\.mjs\\" --host claude/g)].map(m => m[1])
-    expect(commands.length).toBe(5)
+    expect(commands.length).toBe(9)
     for (const c of commands) {
-      expect(SCRIPTS).toContain(c)
+      expect([...SCRIPTS, ...MADE_HERE]).toContain(c)
       expect(existsSync(join(cloud, 'scripts', `${c}.mjs`))).toBe(true)
     }
   })

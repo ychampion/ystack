@@ -22,7 +22,7 @@ In the desktop app's Code tab: + next to the prompt box → Plugins → Add mark
 
 ## In the cloud
 
-Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 40 skills, loaded only when a message calls for one, and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
+Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 40 skills, loaded only when a message calls for one, and the push, package and test guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
 
 ## Extras: off until you turn them on
 
@@ -53,6 +53,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 | --- | --- | --- |
 | `push-guard` | Refuses a push or commit that holds an API key, making a repo public, force-pushing to `main`/`master`, and deleting remote branches or repos. `/push-guard allow` lets one through. | `mode` → `warn` |
 | `package-bouncer` | Stops installs of packages that don't exist, are younger than 14 days, look like a popular name, or have known security holes. `/allow-package` lets one through. | `minAgeDays` 0 for the age check, or disable the mod |
+| `test-guard` | Holds back a change that deletes, skips or loosens a test until you allow it: in the question it shows, in the chat ("yes, skip it"), or with `/test-guard allow`. A test you asked to remove goes without a question. `.only` is stopped at the commit and at the end of the turn. | `tamper` off |
 | `slop-guard` | Flags AI-design tells in UI edits; four unmistakable ones (gradient text, glows, banned fonts, fake content) hold the turn until they're fixed or explained. | `enabled` off, or `ruleLevels` per rule |
 | `iron-rules` | Off by default. The one exception: it always blocks nested Windows shell deletes (`cmd /c rmdir` inside PowerShell), whose quoting breaks. | — |
 
@@ -93,7 +94,7 @@ Also in this folder: [`agents/`](agents/) holds the `opus-medium`, `opus-high` a
 | `codex-ladder` | For people who drive the Codex CLI from Claude: keeps each run on an effort ladder (escalate a tier instead of retrying the same one, `max` only after `/codex-allow-max`), and checks briefs for DONE criteria, verification and a stop condition. | `defaultEffort`, `briefTemplate`, `blockFastTier` |
 | `package-bouncer` | Checks every package install (npm, bun, pnpm, yarn, pip, uv, pipx, cargo, go, gem, composer) against the registry and OSV before it runs. Stops made-up names, known-vulnerable versions, releases younger than the minimum age, look-alikes of popular packages and names it can't read; warns on low downloads and npm install scripts. `/allow-package eco:NAME` (e.g. `npm:left-pad`, `pypi:my_pkg`) lets one through for the session; a bare `NAME` applies to the ecosystem where it was last stopped. | `minAgeDays` (14), `minWeeklyDownloads` (500), `failClosed` |
 | `undo` | `/rewind` can't bring back what a shell command deleted or overwrote. This saves the project's files, untracked ones included, in a private store before Claude changes things and before commands like `rm -rf` or `git reset --hard`; `/undo-files` lists the snapshots, shows what changed and puts files back. Ignored files, big files and files that look like keys are never saved. Off until you turn it on. | `snapshots` |
-| `test-guard` | Off until you turn it on. When you asked for a fix, an edit that weakens a test instead (skipped, deleted, assertion loosened) is refused once, and goes through when Claude sends it again with the reason. A second option breaks the new code in small ways, in a copy, and tells Claude which breaks its new tests missed; it runs your tests without asking. | `tamper`, `mutants` |
+| `test-guard` | A change that makes a test check less (deleted, skipped, an assertion removed or loosened) waits until you agree. You're asked on the spot; if nobody is there, Claude leaves the test alone and tells you at the end. New expected values, renames, splits, moves, and tests that go with their code pass. A second option, off until you turn it on, breaks the new code in small ways, in a copy, and tells Claude which breaks its new tests missed; it runs your tests without asking. | `tamper`, `mutants` |
 | `receipts` | Off until you turn it on. Sends Claude back once when its final message gives a measured number nothing in the session shows, or leaves out a deletion or a removed check. | `numbers`, `disclose` |
 | `vault` | Lets Claude use API keys without seeing them. `/vault add NAME` saves a key to the OS keychain (Windows DPAPI, Linux secret-tool, else a 0600 file); Claude writes `"$(vault-key NAME)"` (Bash or PowerShell), the command runs exactly as written so auto mode can review it, the key reaches only that command through an environment variable the `vault-key` helper reads, and it is hidden again in everything Claude reads and in the transcript. Writing a key into a file is refused. Refusing file tools on the store folder (checked on the resolved path, however it is spelled) is a second layer; hiding the keys in everything Claude reads is the main protection. | — |
 | `slop-guard` | Checks design edits (CSS, TSX, HTML, Vue, Svelte, Astro, Tailwind classes) for the tells of AI-made design and reports them to Claude with line numbers; blocks only the unmistakable ones (gradient text, glows, banned fonts, fake content) until fixed or explained. Pairs with the `taste` skill. | per-rule overrides, extra banned fonts |
@@ -173,6 +174,6 @@ claude plugin test claude/mods/<mod>
 claude plugin eval claude/mods/<mod> --no-publish   # its evals/ cases, with and without the mod
 ```
 
-`claude/cloud` is built from `skills/`, `antigravity/plugins/ystack-guards/scripts` and `claude/tools/cloud`, where `triggers.mjs` says which wording points at which skill. After changing a skill or a guard it carries, run `node claude/tools/build-cloud.mjs`; `tests/cloud-plugin.test.ts` fails while they differ.
+`claude/cloud` is built from `skills/`, `antigravity/plugins/ystack-guards/scripts` and `claude/tools/cloud`, where `triggers.mjs` says which wording points at which skill. `test-guard`'s decisions come from the mod's own files. After changing a skill or a guard it carries, run `node claude/tools/build-cloud.mjs`; `tests/cloud-plugin.test.ts` fails while they differ.
 
 Claude Code writes the mod's type definitions to `.claude-plugin/types/` when it loads the mod (ignored by git); after that, `bunx tsc -p claude/mods/<mod> --noEmit --allowImportingTsExtensions` type-checks it.

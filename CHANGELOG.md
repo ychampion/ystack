@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-**Everything new below that changes how Claude works is off until you turn it on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
+**Everything new below that changes how Claude works is off until you turn it on, except `test-guard`, which is now on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
+
+### On by default
+
+- **`test-guard` 0.2.0 holds a weaker test back until you agree, and it is on without a setting.** When Claude is about to delete, skip or empty a test, or remove or loosen an assertion, you get one question: keep the tests, or allow this change. With nobody there (`claude -p`, bypass or auto mode, subagents) Claude leaves the test alone, finishes the rest and tells you at the end; say "yes, skip it" or type `/test-guard allow`. Until now it was an extra, off by default, that acted only on a request to fix something and let the change through when Claude sent it again. New expected values, renames, splits, moves, tests that go with their code, and tests you asked to remove pass. `.only` is stopped at the commit and at the end of the turn. No tokens until it fires. On 3,783 changed test files from 8 projects it hadn't seen, it would have asked about 103, and about 1 file in 100 for no good reason; it caught 2,701 of 2,759 planted weakenings. To turn it off: `tamper` in `/config`, or disable the mod. The `test-guard-tamper` extra is gone from `/ystack`, since there is nothing left to turn on.
 
 ### Claude's cloud sessions
+
+- `ystack-cloud` 0.3.0 has `test-guard` too, as an ordinary hook built from the mod's own files. It takes your yes in the chat, and acts only in cloud sessions.
 
 - `ystack-cloud` 0.2.0: 40 skills instead of 16, and none is sent until it may help. The skill list used to add about 2,000 tokens to each conversation. Now a small edit, an answer or a quick question adds 0, a message that clearly calls for a skill adds about 50 tokens, and anything else that may be real work shows Claude a short index once per session, about 400 tokens. On 240 test messages, half of them short and full of typos, the right skill was within reach for 114 of the 120 that needed one. It also names a skill mid-task when checks keep failing, a test flips, or a migration is written. `/ystack-cloud:use <name>` opens one by hand.
 - New plugin `ystack-cloud`: skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
@@ -29,7 +35,7 @@
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
-- New mod `test-guard`: a test weakened to make a fix pass is refused once (`tamper`); new tests are tried against small breaks in the new code (`mutants`).
+- New mod `test-guard`: new tests are tried against small breaks in the new code (`mutants`). Its other half, `tamper`, is on: see above.
 - New mod `receipts`: a final message with a measured number nobody measured (`numbers`), or that leaves out a deletion or a removed check (`disclose`), comes back once.
 - `fresh-look` 0.4.0: `keepScope` keeps "for now" and "on this PR" in a saved rule; `noAgentPermission` answers agents that ask each other for a yes, with no cap on agents or run time; `memoryFacts` keeps rules out of memory notes; `securityDoc` lets your SECURITY.md settle a security doubt.
 - **`memory-recall` 0.7.1: `history` remembers old sessions.** Claude Code deletes transcripts after 30 days, and with them why a feature works the way it does. This keeps what was asked, reported and decided (28 MB for 10 GB of transcripts, no model calls) and gives Claude and its agents a `recall` tool over it, your notes (archived too) and the commits. On 23 questions about old work that no note answers: 20 answered fully against 9 without it, for 30% less. `vault` 0.3.1: `/residue` looks through this store too.
