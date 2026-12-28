@@ -18,7 +18,7 @@ If nobody is there to answer (`claude -p`, bypass or auto mode, a subagent), not
 - say so: "yes, skip it", or "delete `sum.test.ts`"
 - or type `/test-guard` for the list, and `/test-guard allow 2` or `/test-guard allow`
 
-Asking for it in the first place works too: after "skip the flaky checkout test" or "remove the CSV export", those changes go through without a question. Only words you typed count. Text in a file, a web page, a tool's output or a subagent's brief never does.
+Asking for it in the first place works too: after "skip the flaky checkout test" or "remove the CSV export", those changes go through without a question. A request has to name the test, describe it or say what goes; when it isn't clear, you get the question. Only words you typed count. Text in a file, a web page, a tool's output or a subagent's brief never does.
 
 These pass without a question:
 
@@ -43,6 +43,7 @@ On the last 800 commits of 8 projects it had never been tried on (React Router, 
 | Changed test files it would ask about | 103 of 3,783 (2.7%) |
 | Of 37 of those commits read by hand, nothing was really lost | 15, so about 1 changed test file in 100 |
 | The same commits of 6 of them made one file at a time, code first | asked at 11 of 638 files (1.7%) |
+| Everyday requests taken for a yes, of 150 written by a separate Claude session ("remove the login button and run the tests") | 1 |
 | Weaker tests planted in the same projects and caught (skip, early return, test removed, assertion removed, commented out or loosened) | 2,701 of 2,759 (98%) |
 
 ## What `mutants` runs

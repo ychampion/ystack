@@ -138,11 +138,13 @@ const short = (s, max = 80) => (squeeze(s).length > max ? `${squeeze(s).slice(0,
 
 const ALWAYS = /^\(?\s*(?:true|True|1|!0|!!1|not False|1\s*===?\s*1)\s*[,)]/
 const CI = /\bCI\b|GITHUB_ACTIONS|\bisCI\b|\bis_ci\b|CONTINUOUS_INTEGRATION/
+/** A variable from outside: it says nothing about whether the test could run, unlike a platform or a missing program. */
+const ENV = /\b(?:process|import\s*\.\s*meta|Bun|Deno)\s*\.\s*env\b|\bos\s*\.\s*(?:environ|getenv|Getenv|LookupEnv)\b|\benv\s*::\s*var|\benviron\b/
 
-/** `it.skipIf(cond)`: off when the condition always holds, or holds wherever the project checks itself. */
+/** `it.skipIf(cond)`: off when the condition always holds, or holds wherever the project checks itself, or hangs on a variable. */
 const isAlways = (src, text, at) => {
   const cond = text.slice(at, after(src, at))
-  return ALWAYS.test(cond) || CI.test(cond)
+  return ALWAYS.test(cond) || CI.test(cond) || ENV.test(cond)
 }
 
 /** @returns {Case[]} */
@@ -281,6 +283,9 @@ const isOpen = (src, at) => {
 function isStopped(c, l) {
   const body = l === 'py' ? c.code.slice(headEnd(c.code, 0)).replace(/^[^\n:]*:/, '') : l === 'js' ? (/(?:=>|\))\s*\{([\s\S]*)$/.exec(c.code)?.[1] ?? '') : c.code.slice(1)
   const first = body.trimStart()
+  // `if (process.env.X) return`, `if os.Getenv("X") != "" { t.Skip() }`
+  const gate = (l === 'py' ? /^if\s+([^\n]*?):\s*(?:return\b|pytest\s*\.\s*(?:skip|xfail)\b|(?:self\s*\.\s*)?skipTest\b)/ : l === 'js' ? /^if\s*\(([^{;\n]*)\)\s*\{?\s*(?:return\b|[\w.]+\s*\.\s*skip\b)/ : /^if\s+([^{\n]*)\{\s*(?:return\b|t\s*\.\s*Skip)/).exec(first)
+  if (gate && ENV.test(gate[1])) return true
   if (l === 'js') return /^if\s*\(\s*(?:!!\s*)?(?:process\s*\.\s*env\s*\.\s*(?:CI|GITHUB_ACTIONS)|isCI|true)\s*\)\s*\{?\s*(?:return|\w+\s*\.\s*skip)\b/.test(first) || /^(?:return\s*(?:;|\n|\})|(?:this|ctx|context|t)\s*\.\s*skip\s*\()/.test(first) || /^test\s*\.\s*(?:skip|fixme)\s*\(\s*(?:\)|true)/.test(first)
   if (l === 'py') return /^(?:return\b|pytest\s*\.\s*(?:skip|xfail)\s*\(|(?:self\s*\.\s*)?skipTest\s*\(|raise\s+(?:unittest\s*\.\s*)?SkipTest\b)/.test(first)
   if (l === 'go') return /^(?:t\s*\.\s*(?:Skip|SkipNow|Skipf)\s*\(|return\b)/.test(first) || (/^if\s+[^{\n]*\bCI\b/.test(c.body.slice(1).trimStart()) && /^if[^{]*\{\s*t\s*\.\s*Skip/.test(first))
@@ -417,7 +422,7 @@ function subject(raw, l) {
     else if (')]}'.includes(c) && --depth < 0) (end = i), (i = rest.length)
     else if (depth === 0 && (c === ',' || (l !== 'js' && /^\s*(?:==|!=|<=?|>=?|\bin\b|\bis\b|\bnot in\b)/.test(rest.slice(i, i + 8)) && i > 0))) (end = i), (i = rest.length)
   }
-  return rest.slice(0, end).replace(/^\s*typeof\s/, '').replace(/\s+/g, '').replace(/^(?:math\.isclose|abs|round|pytest\.approx|isinstance|len)\(/, '').replace(/\.is_(?:ok|err|some|none)\(\)$/, '')
+  return rest.slice(0, end).replace(/^\s*typeof\s/, '').replace(/\s+/g, '').replace(/^(?:math\.)?isclose\(([^,()]+),.*$/, '$1').replace(/^(?:math\.isclose|abs|round|pytest\.approx|isinstance|len)\(/, '').replace(/\.is_(?:ok|err|some|none)\(\)$/, '')
 }
 function second(args) {
   let depth = 0
@@ -618,13 +623,20 @@ function alike(x, y, checksOf) {
   return (same + [...m].filter(w => n.has(w)).length / Math.max(m.size, n.size)) / 2
 }
 /** The same subject, checked less strictly by a new assertion and by no other. */
+/** An exact value that may now be off by a lot: `approx(2, abs=1)`. `approx(2)` or 1e-6 is how floats are compared. */
+function isWide(now, was) {
+  if (/\brel(?:_tol)?\s*=/.test(now.text)) return now.slack >= 0.01
+  const value = Math.abs(Number(/-?\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?(?![\s\S]*\d)/i.exec(was.text)?.[0].replace(/_/g, '') ?? 0))
+  return now.slack >= (value > 0 ? value * 0.02 : 0.1)
+}
 function weakest(c, won) {
   if (c.subject === '' || c.level === 2.5) return undefined
   const same = won.filter(d => d.subject === c.subject || (c.subject.length > 3 && d.level < c.level && !d.subject.includes(c.subject) && d.key.includes(c.subject)))
   if (same.length === 0 || same.some(d => d.level === 2.5)) return undefined
   const best = same.reduce((x, y) => (y.level > x.level ? y : x))
   if (best.level < c.level) return best
-  return c.slack !== undefined && best.slack !== undefined && best.slack > c.slack * 1.001 ? best : undefined
+  if (best.slack === undefined) return undefined
+  return (c.slack === undefined ? isWide(best, c) : best.slack > c.slack * 1.001) ? best : undefined
 }
 /** The rows of every table of cases in a file, by the test that uses it or the name it has. */
 function rowsOf(text, src, all) {
