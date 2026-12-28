@@ -28,8 +28,9 @@
 - `ystack-setup` 0.2.1: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
 - `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
 - New skills `threat-model` and `chores`.
+- New skills `design-principles`, `project-goals` and `empirical-research`, so agents can decide more without you. The first writes how you decide to `docs/PRINCIPLES.md`, the second how success is measured to `docs/GOALS.md`, and the third checks a new ask against both and tries it before it answers.
 - [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it. A second pass, off by default (`look`), hunts for bugs in the change itself: on 18 real commits it found fewer of the known bugs than Opus, but about 40 real ones Opus missed, so use it next to your own review, not instead of it. When the other model can't be reached, the report says so first and the commits wait.
-- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 60 skills.
+- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 63 skills.
 
 ### Fewer needless stops
 

@@ -178,5 +178,41 @@
     "status": "tested",
     "measured": "Live: measured a flaky test (27 of 100 runs failed), wrote the prompt, offered a schedule and set none.",
     "changelog": "New skill chores writes the prompt for a recurring job and tries it once. It calls flaky-test, perf-loop and dep-upgrade and never schedules by itself."
+  },
+  {
+    "id": "design-principles",
+    "mod": "skills/design-principles",
+    "option": null,
+    "value": null,
+    "title": "Write down how you decide",
+    "line": "Ask for design principles: a page of the rules you choose by, so Claude settles the next choice your way.",
+    "cost": "One question per rule, nine at most",
+    "status": "tested",
+    "measured": "Live on a sample project: drafted five principles from ten commits and asked about the first with the commits behind it. The whole interview was not run. A fresh agent with only a principles page settled five of seven new choices with it, and said the page didn't cover the other two.",
+    "changelog": "New skill design-principles writes docs/PRINCIPLES.md from decisions already made and tests it with a fresh agent."
+  },
+  {
+    "id": "project-goals",
+    "mod": "skills/project-goals",
+    "option": null,
+    "value": null,
+    "title": "Know if each part is getting better",
+    "line": "Ask for project goals: one measure per part, with its command. Ask again later to see what moved.",
+    "cost": "Up to 4 questions and one run of each measure",
+    "status": "tested",
+    "measured": "Live on a sample project: found that 8 of 20 test searches missed, and after a fix re-measured it at 18 of 20 with no guard worse.",
+    "changelog": "New skill project-goals writes docs/GOALS.md and re-measures it later."
+  },
+  {
+    "id": "empirical-research",
+    "mod": "skills/empirical-research",
+    "option": null,
+    "value": null,
+    "title": "Try an idea before you say yes",
+    "line": "Ask \"should we do this?\": Claude checks it against your principles and goals, tests it in a copy, then answers.",
+    "cost": "One small experiment, 30 minutes at most unless you say otherwise",
+    "status": "tested",
+    "measured": "Live on two asks: each got a tested answer and a note with the change. Against plain Claude: too easy, both gave the same answers.",
+    "changelog": "New skill empirical-research checks an ask against the project's principles and goals and tries it before answering."
   }
 ]
