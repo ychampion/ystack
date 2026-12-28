@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { differences, SCRIPTS, SKILLS } from '../claude/tools/build-cloud.mjs'
-import { advise, handle, indexText, LIBRARY, typed } from '../claude/cloud/scripts/skills.mjs'
+import { advise, handle, indexText, LIBRARY, midTask, typed } from '../claude/cloud/scripts/skills.mjs'
 import { TRIGGERS } from '../claude/cloud/scripts/triggers.mjs'
 
 const root = join(import.meta.dir, '..')
@@ -24,7 +24,7 @@ describe('ystack-cloud', () => {
     const h = JSON.parse(readFileSync(join(cloud, 'hooks', 'hooks.json'), 'utf8'))
     expect(h.modules).toBeUndefined()
     const commands = [...JSON.stringify(h).matchAll(/scripts\/([a-z-]+)\.mjs\\" --host claude/g)].map(m => m[1])
-    expect(commands.length).toBe(4)
+    expect(commands.length).toBe(5)
     for (const c of commands) {
       expect(SCRIPTS).toContain(c)
       expect(existsSync(join(cloud, 'scripts', `${c}.mjs`))).toBe(true)
@@ -42,7 +42,7 @@ describe('ystack-cloud', () => {
 })
 
 describe('finding a skill', () => {
-  const fresh = { index: false, named: [] as string[] }
+  const fresh = { index: false, named: [] as string[], fails: 0, last: '' }
   const flaky = 'test_webhook_retry went red again on main, i hit rerun and its green. third time this week'
   const vague = 'users keep emailing that they get billed after cancelling and nobody has looked into it properly yet, take this one'
 
@@ -78,27 +78,51 @@ describe('finding a skill', () => {
       expect(read(join(LIBRARY, 'tdd', 'SKILL.md')).hookSpecificOutput?.permissionDecision).toBe('allow')
       expect(read(join(LIBRARY, '..', 'README.md'))).toEqual({})
       expect(read(join(LIBRARY, 'nope.md'))).toEqual({})
-      expect(say(vague).hookSpecificOutput?.additionalContext).toContain('Skills you can open')
+      expect(say(vague).hookSpecificOutput?.additionalContext).toContain('Skills for bigger work')
       expect(say(vague)).toEqual({})
       handle({ hook_event_name: 'SessionStart', source: 'compact', session_id: 's' }, env)
-      expect(say(vague).hookSpecificOutput?.additionalContext).toContain('Skills you can open')
+      expect(say(vague).hookSpecificOutput?.additionalContext).toContain('Skills for bigger work')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   })
-  test('120 written-for-the-test messages: skills found, everyday messages mostly free', () => {
-    const set: Array<{ prompt: string; ok: string[] }> = JSON.parse(readFileSync(join(import.meta.dir, 'cloud-prompts.json'), 'utf8'))
-    let found = 0
-    let free = 0
-    for (const { prompt, ok } of set) {
-      const a = advise(prompt, fresh)
-      if (ok.length > 0 && (a.state.index || a.state.named.some((s: string) => ok.includes(s)))) found++
-      if (ok.length === 0 && !a.text) free++
+  test('mid-task: three failed checks, a test that flips, a migration, each once', () => {
+    const run = (command: string, failed: boolean, state: typeof fresh) => midTask({ hook_event_name: failed ? 'PostToolUseFailure' : 'PostToolUse', tool_name: 'Bash', tool_input: { command } }, state)
+    let s = fresh
+    for (const edit of [1, 2]) {
+      const a = run('bun test', true, s)
+      expect(a.text).toBeUndefined()
+      s = midTask({ hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: `src/${edit}.ts` } }, a.state).state
     }
-    expect(found).toBeGreaterThanOrEqual(55)
-    expect(free).toBeGreaterThanOrEqual(42)
+    const third = run('bun test', true, s)
+    expect(third.text).toContain('debug-loop')
+    expect(run('bun test', true, third.state).text).toBeUndefined()
+
+    expect(run('bun test', false, run('bun test', true, fresh).state).text).toContain('flaky-test')
+    expect(run('bun test', false, run('ls', false, run('bun test', true, fresh).state).state).text).toBeUndefined()
+    expect(run('bun test', false, run('bun test', false, fresh).state).text).toBeUndefined()
+    expect(run('ls nope', true, { ...fresh, fails: 5 }).text).toBeUndefined()
+
+    const write = (file_path: string) => midTask({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path } }, fresh).text
+    expect(write('/app/db/migrations/0042_split_name.sql')).toContain('migration-plan')
+    expect(write('/app/src/migrations.ts')).toBeUndefined()
+  })
+  test('messages written for the test: hardly any that need a skill get silence, most everyday ones do', () => {
+    const sets: Record<string, Array<{ prompt: string; ok: string[] }>> = JSON.parse(readFileSync(join(import.meta.dir, 'cloud-prompts.json'), 'utf8'))
+    const count = { long: { silent: 0, free: 0 }, short: { silent: 0, free: 0 } }
+    for (const k of ['long', 'short'] as const) {
+      expect(sets[k].filter(x => x.ok.length > 0).length).toBe(60)
+      for (const { prompt, ok } of sets[k]) {
+        const said = advise(prompt, fresh).text !== undefined
+        if (!said) count[k][ok.length > 0 ? 'silent' : 'free']++
+      }
+    }
+    expect(count.long.silent).toBe(0)
+    expect(count.short.silent).toBeLessThanOrEqual(3)
+    expect(count.long.free).toBeGreaterThanOrEqual(35)
+    expect(count.short.free).toBeGreaterThanOrEqual(40)
   })
   test('the index stays short', () => {
-    expect(indexText(Object.keys(TRIGGERS)).length - LIBRARY.length).toBeLessThan(2700)
+    expect(indexText(Object.keys(TRIGGERS)).length - LIBRARY.length).toBeLessThan(1700)
   })
 })

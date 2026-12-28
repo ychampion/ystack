@@ -35,21 +35,26 @@ What each mod would need, from the events it hooks and what it calls. This matte
 
 ### What it costs, and how often the right one is picked
 
-Measured on 120 messages written by a separate Claude session that saw the skill descriptions but not the matcher: 60 that call for a skill, 60 everyday ones, a third of those near misses. Tokens are characters divided by four.
+Measured on 240 messages written by separate Claude sessions that saw the skill descriptions but not the matcher: 120 long ones, and 120 short, casual ones of 2 to 11 words with typos. In each set, 60 call for a skill and 60 are everyday, a quarter or more of those near misses. The matcher was tuned on other messages. Tokens are characters divided by four.
 
-| | Plain list, 16 skills (0.1.0) | Plain list, 30 skills | On demand, 30 skills (0.2.0) |
+| | Plain list, 30 skills | On demand, long messages | On demand, short messages |
 | --- | --- | --- | --- |
-| Added when no skill is needed | about 2,000 | about 3,400 | 0 for 44 of 60 messages |
-| Added when one is | about 2,000 | about 3,400 | about 60 when the wording is clear, about 650 once otherwise |
-| Right skill within Claude's reach | not measured | 60 of 60 | 57 of 60 |
-| Everyday message that triggers something | - | none picked | 16 of 60: 14 got the index, 2 a wrong pointer |
+| Needs a skill: named directly, about 50 tokens | - | 32 of 60 | 21 of 60 |
+| Needs a skill: got the index, about 400 tokens once | - | 25 of 60 | 36 of 60 |
+| Needs a skill: only a wrong one named | - | 3 of 60 | 0 of 60 |
+| Needs a skill: got nothing | - | 0 of 60 | 3 of 60 |
+| **Right skill within Claude's reach** | 60 of 60 on each set | 57 of 60 | 57 of 60 |
+| Everyday message: 0 tokens | none (about 3,400 every time) | 37 of 60 | 41 of 60 |
+| Everyday message: got the index or a wrong pointer | - | 23 of 60 | 19 of 60 |
 
-- "Within reach" for on demand means the hook named the right skill (32 of 60) or showed the index (25 of 60). In a separate check, a Claude session given only the index picked the right skill for all 60 and none for the 60 everyday messages, the same as with full descriptions. The 3 misses are messages where the hook named a different skill.
+- "Within reach" means the hook named the right skill or showed the index. Given the index alone, a Claude session picked the right skill for all 60 short messages that needed one and none for the 60 everyday ones, the same as with full descriptions.
+- The hook leans towards showing the index, because silence means a skill nobody uses and the index is shown once. A session that does real work pays about 400 tokens, and it stays in the conversation as the plain list did from the start. A session of small edits and answers pays nothing.
 - Matching words alone is not enough. On 240 messages phrased as differently as possible it named the right skill for only 77, which is why the index exists.
-- The index stays in the conversation once shown, as the plain list did from the start. A session that does real work pays about 650 tokens; one that doesn't pays nothing.
-- Two full tries by a Claude agent: it opened `flaky-test` for a test that kept going red, and opened nothing for a small script.
+- Two full tries by a Claude agent, with a shorter list: it opened `flaky-test` for a test that kept going red, and opened nothing for a small script.
 
-Subagents don't see the index, so Claude is told to put a skill's path in their brief. In claude.ai chat, where hooks don't run, the skills open only by hand, if at all.
+Some work turns out to need a skill halfway. The hook also names one, once each per session, when checks fail three times in a row, when a test fails and then passes with nothing changed in between, and when a database migration is written. These reach subagents too. We tested that they fire; how often they help is not measured.
+
+Subagents don't see your message or the index, so Claude is told to put a skill's path in their brief. In claude.ai chat, where hooks don't run, the skills open only by hand, if at all.
 
 ### On your own computer
 

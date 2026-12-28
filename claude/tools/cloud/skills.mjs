@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // ystack-cloud's skills, at no cost until one may help. The skills sit in library/, which Claude Code doesn't
 // list, so they add nothing to a call. This hook reads each message you send, on this machine, and
-//   - names the skill when the wording is clear (about 60 tokens),
-//   - shows Claude the short index once per session when a message asks for real work (about 650 tokens),
-//   - otherwise says nothing.
+//   - names the skill when the wording is clear (about 50 tokens),
+//   - shows Claude the short index once per session when a message may be real work (about 400 tokens),
+//   - says nothing for answers, small edits, commands and quick questions.
+// While Claude works it also watches for three moments that call for a skill whatever was asked (see `midTask`).
 // It also lets Claude read the plugin's own library without a permission prompt. Any error says nothing.
 import fs from 'node:fs'
 import os from 'node:os'
@@ -31,21 +32,27 @@ function listed(configDir) {
   return Object.keys(TRIGGERS).filter(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md')))
 }
 
+// `fails`: checks failed in a row. `last`: the check that just failed, until anything else happens.
+const EMPTY = Object.freeze({ index: false, named: [], fails: 0, last: '' })
 const stateFile = (dir, id) => path.join(dir, `skills-${String(id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120)}.json`)
 function load(file) {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return { index: s.index === true, named: Array.isArray(s.named) ? s.named : [] }
+    return { ...EMPTY, index: s.index === true, named: Array.isArray(s.named) ? s.named : [], fails: Number(s.fails) || 0, last: typeof s.last === 'string' ? s.last : '' }
   } catch {
-    return { index: false, named: [] }
+    return { ...EMPTY }
   }
+}
+// Written to a temporary file and renamed, so a hook running at the same moment never reads half a file.
+function save(file, state) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(state))
+  fs.renameSync(tmp, file)
 }
 
 export function indexText(names) {
-  return [
-    `Skills you can open for this work. If one fits, Read ${LIBRARY}/<name>/SKILL.md and follow it before you start; if none does, carry on and don't mention this. Subagents can't see this list: put the path in their brief.`,
-    ...names.map(n => `- ${n}: ${TRIGGERS[n].use}`),
-  ].join('\n')
+  return `Skills for bigger work. If one fits, Read ${LIBRARY}/<name>/SKILL.md first and follow it; if none does, carry on and don't mention this. Subagents can't see this list: put the path in their brief.\n${names.map(n => `${n}: ${TRIGGERS[n].use}`).join('\n')}`
 }
 
 export function pointerText(names) {
@@ -63,6 +70,38 @@ export function advise(prompt, state, known = []) {
   if (picks.length > 0) return { text: pointerText(picks), state: { ...state, named: [...state.named, ...picks] } }
   if (pick(text, { skip: known }).length === 0 && isWork(text)) return { text: indexText(names), state: { ...state, index: true } }
   return { state }
+}
+
+const CHECK = /\b(?:test|tests|vitest|jest|pytest|tsc|typecheck|lint|clippy|build|cargo (?:check|run)|go vet|playwright|rspec|phpunit|gradlew?|mvn|xcodebuild|ctest)\b/i
+const TEST = /test|spec|jest|playwright/i
+const MIGRATION = /(?:^|[\\/])(?:migrations?|migrate|alembic[\\/]versions)[\\/][^\\/]+\.(?:sql|py|rb|ts|js|php|go|kt)$/i
+
+/**
+ * Moments in the work that call for a skill, whatever the request said: checks that failed three times in a row, a
+ * test that failed and then passed with nothing changed in between, and a database migration being written. Each
+ * skill is named at most once per session.
+ */
+export function midTask(input, state, known = []) {
+  const failed = input.hook_event_name === 'PostToolUseFailure'
+  const next = { ...state, last: '' }
+  let name
+  let why
+  if (input.tool_name === 'Bash') {
+    const cmd = String(input.tool_input?.command ?? '').trim().slice(0, 400)
+    if (!CHECK.test(cmd) || input.is_interrupt === true) return { state: next }
+    if (failed) {
+      next.fails = state.fails + 1
+      next.last = cmd
+      if (next.fails >= 3) [name, why] = ['debug-loop', 'Checks have failed three times in a row.']
+    } else {
+      next.fails = 0
+      if (state.last === cmd && TEST.test(cmd)) [name, why] = ['flaky-test', 'That test failed, then passed with nothing changed in between.']
+    }
+  } else if (!failed && MIGRATION.test(String(input.tool_input?.file_path ?? ''))) {
+    ;[name, why] = ['migration-plan', 'This is a database migration.']
+  }
+  if (!name || state.named.includes(name) || known.includes(name)) return { state: next }
+  return { text: `${why} A skill may help: ${LIBRARY}/${name}/SKILL.md (${TRIGGERS[name].use}).`, state: { ...next, named: [...state.named, name] } }
 }
 
 /** True for a file inside the library, symlinks resolved. */
@@ -88,13 +127,14 @@ export function handle(input, env = process.env) {
     fs.rmSync(file, { force: true })
     return {}
   }
-  if (event !== 'UserPromptSubmit') return {}
   const before = load(file)
-  const { text, state } = advise(input.prompt, before, listed(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')))
-  if (!text) return {}
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(file, JSON.stringify(state))
-  return { hookSpecificOutput: { hookEventName: event, additionalContext: text } }
+  const known = listed(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'))
+  let said
+  if (event === 'UserPromptSubmit') said = advise(input.prompt, before, known)
+  else if (event === 'PostToolUse' || event === 'PostToolUseFailure') said = midTask(input, before, known)
+  else return {}
+  if (JSON.stringify(said.state) !== JSON.stringify(before)) save(file, said.state)
+  return said.text ? { hookSpecificOutput: { hookEventName: event, additionalContext: said.text } } : {}
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {

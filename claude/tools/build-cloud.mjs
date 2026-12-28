@@ -56,7 +56,11 @@ export function plan(repo = REPO) {
         { matcher: 'Bash', hooks: [hook('push-guard'), hook('package-bouncer')] },
         { matcher: 'Read', hooks: [skillsHook] },
       ],
-      PostToolUse: [{ matcher: 'Bash|Write|Edit|NotebookEdit', hooks: [hook('verify')] }],
+      PostToolUse: [
+        { matcher: 'Bash|Write|Edit|NotebookEdit', hooks: [hook('verify')] },
+        { matcher: 'Bash|Write|Edit', hooks: [skillsHook] },
+      ],
+      PostToolUseFailure: [{ matcher: 'Bash', hooks: [hook('verify'), skillsHook] }],
       Stop: [{ hooks: [hook('verify')] }],
     },
   })))

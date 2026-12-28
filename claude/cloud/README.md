@@ -15,9 +15,11 @@ A hook reads each message you send, on the machine Claude runs on, with no model
 
 | Your message | What Claude gets | Tokens |
 | --- | --- | --- |
-| A small edit, a quick question, "yes, go on" | Nothing | 0 |
-| Clearly asks for something a skill does | The path of that skill | about 60 |
-| Other real work, once per session | A one-line-each index to choose from | about 650, once |
+| An answer, a small edit, a command, a quick question | Nothing | 0 |
+| Clearly asks for something a skill does | The path of that skill | about 50 |
+| Anything else that may be real work, short and sloppy included | A one-line-each index to choose from | about 400, once per session |
+
+It also speaks up while Claude works, once per skill: when checks fail three times in a row (`debug-loop`), when a test fails and then passes with nothing changed (`flaky-test`), and when a database migration is written (`migration-plan`).
 
 Claude then opens the skill it wants. To open one yourself, type `/ystack-cloud:use <name>`, or `/ystack-cloud:use` for the list. The numbers behind this are in [docs/cloud.md](../docs/cloud.md#skills).
 
