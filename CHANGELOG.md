@@ -8,6 +8,11 @@
 
 - New plugin `ystack-cloud`: 16 skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
 
+### Documentation and tests
+
+- The README names the Claude Code version that mods need, and `npx skills add ychampion/ystack` for picking skills without a clone.
+- Every pull request runs the repo's tests: the drift and unit tests, `setup` on Linux, macOS and Windows, and `claude plugin test` for every mod. CONTRIBUTING.md and issue forms say how to report and change things.
+
 ### Fixed
 
 - `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on.
@@ -15,11 +20,6 @@
 - `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
-
-### Documentation and tests
-
-- The README names the Claude Code version that mods need, and `npx skills add ychampion/ystack` for picking skills without a clone.
-- Every pull request runs the repo's tests: the drift and unit tests, `setup` on Linux, macOS and Windows, and `claude plugin test` for every mod. CONTRIBUTING.md and issue forms say how to report and change things.
 
 ### New, off by default
 
