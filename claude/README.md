@@ -20,6 +20,10 @@ Or one at a time:
 
 In the desktop app's Code tab: + next to the prompt box → Plugins → Add marketplace `ychampion/ystack` → Add plugin.
 
+## In the cloud
+
+Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 16 skills and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
+
 ## Extras: off until you turn them on
 
 What changes Claude's behaviour and is new ships switched off: `/ystack` lists these extras and what is on, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about one that fits (at most one a day, no tokens). What each does, costs and measured: [docs/extras.md](docs/extras.md). `/ystack doctor` finds settings that look right and do nothing, such as an `AGENTS.md` Claude never reads.
@@ -168,5 +172,7 @@ claude plugin validate claude/mods/<mod>
 claude plugin test claude/mods/<mod>
 claude plugin eval claude/mods/<mod> --no-publish   # its evals/ cases, with and without the mod
 ```
+
+`claude/cloud` is built from `skills/` and `antigravity/plugins/ystack-guards/scripts`. After changing a skill or a guard it carries, run `node claude/tools/build-cloud.mjs`; `tests/cloud-plugin.test.ts` fails while they differ.
 
 Claude Code writes the mod's type definitions to `.claude-plugin/types/` when it loads the mod (ignored by git); after that, `bunx tsc -p claude/mods/<mod> --noEmit --allowImportingTsExtensions` type-checks it.
