@@ -59,6 +59,10 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 - Your main session gets the same paragraph, and is told that a yes lasts until its step is done, small fixes on the way included, and to ask for several steps in one question. The old line said to ask before every outward-facing step, even one you had already asked for.
 - `iron-rules` 0.3.0 no longer changes commands. It added the commit identity after auto mode had reviewed the command, so auto mode refused the call or asked you. The identity now goes into git's environment; the other rules are said up front, and a command that breaks one is sent back with the corrected version. In the same interactive test, 4 permission prompts became 0. Also fixed: `git merge-base` and other read-only commands were treated as commits.
 
+### Changed
+
+- The `haiku-max` agent now runs at medium effort. On hard tasks with exact grading, Haiku 5.5 at medium passed more than at max and cost about a twelfth as much; at max it thought itself past 100K tokens, where its price is five times higher. A small sample: ten runs each. The name stays, so your rules and briefs keep working.
+
 ### Documentation
 
 - Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
