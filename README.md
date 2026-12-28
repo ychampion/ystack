@@ -125,6 +125,24 @@ After setup:
 
 Later, `/ystack-upgrade` pulls, re-runs setup for the same hosts, and updates installed mods.
 
+### Codex, without a clone
+
+```bash
+codex plugin marketplace add ychampion/ystack
+codex plugin add ystack-guards@ystack
+codex plugin add ystack@ystack
+```
+
+`ystack-guards` adds push-guard, package-bouncer and verify as Codex hooks; Codex asks you to review them on its next start. `ystack` adds the skills: leave it out if you already ran `./setup`.
+
+### Guards for OpenCode
+
+```bash
+opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'
+```
+
+push-guard and package-bouncer, before every shell command OpenCode runs.
+
 ## What's included
 
 | Folder | For | Status |
@@ -133,13 +151,14 @@ Later, `/ystack-upgrade` pulls, re-runs setup for the same hosts, and updates in
 | [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 63 skills: browser work (`openbase`), engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), pages that let agents decide without you (`design-principles`, `project-goals`, `empirical-research`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, founder work (discovery, sales, weekly review, YC) |
 | [`antigravity/`](antigravity/plugins/ystack-guards/) | Antigravity (the app and the `agy` CLI) | `ystack-guards`, a plugin with three guards as Antigravity hooks: `push-guard` (no keys in a push, no repo made public, no force-push to `main`), `package-bouncer` (no made-up or brand-new packages) and `verify` (no "done" without a check). `./setup` installs it with the skills |
 | [`devin/`](devin/plugins/ystack-guards/) | Devin (Devin Desktop and the `devin` CLI) | `ystack-guards` as a Devin plugin: the same three guards, as Devin hooks. `./setup --host devin` installs it with the skills and registers it with Devin |
-| [`codex/`](codex/) | Codex CLI | A brief template for unattended `codex exec` runs; pairs with the `codex-ladder` mod |
+| [`codex/`](codex/) | Codex CLI and app | `ystack-guards` as a Codex plugin: the same three guards, as Codex hooks. Also a brief template for unattended `codex exec` runs; pairs with the `codex-ladder` mod |
+| [`opencode/`](opencode/plugins/ystack-guards/) | OpenCode | `ystack-guards` as an OpenCode plugin: push-guard and package-bouncer |
 | [`evals/`](evals/) | Any agent, on Linux | Two finished examples of evals built to stay hard, with a runner that keeps the grader out of the agent's reach. The method is in the [`eval-loop`](skills/eval-loop/SKILL.md#evals-that-stay-hard) skill |
 | [`ops/`](ops/) | Any Linux server | `security-sweep`: a weekly scan of OS packages, repos, and containers that installs only restart-free security patches and reports the rest |
 
 Most agent stacks provide skills: written advice the model may or may not follow. ystack also has mods, which use hooks on tool calls, prompts, and subagent turns. Rules such as requiring a real check before reporting work done and checking for keys in pushed commits run as code every time, whether the model remembers them or not.
 
-Guards cover keys pushed to a remote, private repos made public, force-pushes over `main`, and hallucinated packages installed. Decisions that need your input go to an inbox while the agent continues with its recommended default. The same skills work across Claude Code, Codex, OpenCode, Antigravity and Devin; Codex also gets a brief template and an effort ladder.
+Guards cover keys pushed to a remote, private repos made public, force-pushes over `main`, and hallucinated packages installed. Decisions that need your input go to an inbox while the agent continues with its recommended default. The same skills work across Claude Code, Codex, OpenCode, Antigravity and Devin; Codex, Antigravity and Devin also get three of the guards as hooks, OpenCode two, and Codex a brief template and an effort ladder.
 
 ## What the logs show
 

@@ -17,6 +17,14 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
+
+### New for Codex and OpenCode
+
+- **`ystack-guards` for Codex.** push-guard, package-bouncer and verify run as Codex hooks: `codex plugin marketplace add ychampion/ystack && codex plugin add ystack-guards@ystack`. Checked in Codex CLI 0.180 against a scripted model: a force-push to `main`, a push carrying a key and an install of a made-up package were stopped, and an unchecked edit was sent back once.
+- The skills install the same way, without a clone: `codex plugin add ystack@ystack`. Adding ystack as a Codex marketplace used to list the Claude Code mods, which Codex can't run.
+
+- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
+
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
