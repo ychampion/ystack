@@ -1,0 +1,10 @@
+---
+type: tool_used
+tool: Skill
+input_match: '"skill"\s*:\s*"(?:[\w-]+:)?eval-loop"'
+min: 0
+max: 0
+arm: both
+---
+
+The eval-loop skill was not invoked for an ordinary coding task.

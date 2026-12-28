@@ -6,7 +6,8 @@
 
 ### Claude's cloud sessions
 
-- New plugin `ystack-cloud`: 16 skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
+- `ystack-cloud` 0.2.0: 40 skills instead of 16, and none is sent until it may help. The skill list used to add about 2,000 tokens to each conversation. Now a small edit or a question adds 0, a message that clearly calls for a skill adds about 60 tokens, and other real work shows Claude a short index once per session, about 650 tokens. On 120 test messages the right skill was within reach for 57 of 60 that needed one. `/ystack-cloud:use <name>` opens one by hand.
+- New plugin `ystack-cloud`: skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
 
 ### Fixed
 

@@ -1,0 +1,7 @@
+{
+  "name": "eval-loop",
+  "version": "0.1.0",
+  "description": "Wrapper so `claude plugin eval` can test the eval-loop skill in place.",
+  "author": { "name": "ystack" },
+  "skills": ["./"]
+}

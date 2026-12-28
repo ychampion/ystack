@@ -2,12 +2,24 @@
 
 ystack for Claude's cloud sessions: Claude Code on the web, and chats and tasks that Claude runs in the cloud. One plugin, nothing else to install.
 
-- **16 skills** that need only a repo and a shell: `agent-writing`, `blast-radius`, `debug-loop`, `dep-upgrade`, `flaky-test`, `grill`, `guardrails`, `migration-plan`, `perf-loop`, `postmortem`, `pr-proof`, `release-notes`, `repo-map`, `secure-diff`, `tdd`, `threat-model`. Their list adds about 2,000 tokens to each call.
+- **40 skills that cost nothing until one may help.** Claude picks up 30 by itself: `agent-writing`, `arena`, `blast-radius`, `chores`, `codebase-design`, `debug-loop`, `dep-upgrade`, `domain-modeling`, `eval-judge`, `eval-loop`, `flaky-test`, `grill`, `guardrails`, `idea-scout`, `migrate-to-rust`, `migration-plan`, `perf-loop`, `postmortem`, `pr`, `pr-proof`, `prototype`, `recall`, `release-notes`, `repo-map`, `research`, `secure-diff`, `tdd`, `threat-model`, `unhobble`, `wizard`. The other 10 open only when you ask: `diagnosing-bugs`, `grilling`, `improve-codebase-architecture`, `retro`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `wayfinder`, `writing-for-agents`.
 - **`push-guard`**: stops a push that carries an API key, a repo made public, and a force-push to `main` or `master`.
 - **`package-bouncer`**: stops packages that don't exist or have known security holes, and asks you about brand-new and look-alike ones (npm and PyPI).
 - **`verify`**, off until you turn it on: when Claude edits code and runs no check, it is sent back once to run one. Set the environment variable `YSTACK_CLOUD_VERIFY=1` in your cloud environment.
 
 The guards are plain Node scripts run by ordinary hooks, because Claude Code's mods don't load in every cloud session.
+
+## How a skill gets picked
+
+A hook reads each message you send, on the machine Claude runs on, with no model call:
+
+| Your message | What Claude gets | Tokens |
+| --- | --- | --- |
+| A small edit, a quick question, "yes, go on" | Nothing | 0 |
+| Clearly asks for something a skill does | The path of that skill | about 60 |
+| Other real work, once per session | A one-line-each index to choose from | about 650, once |
+
+Claude then opens the skill it wants. To open one yourself, type `/ystack-cloud:use <name>`, or `/ystack-cloud:use` for the list. The numbers behind this are in [docs/cloud.md](../docs/cloud.md#skills).
 
 ## Turn it on
 
@@ -16,7 +28,7 @@ The guards are plain Node scripts run by ordinary hooks, because Claude Code's m
 3. Open `ystack-cloud` and add it.
 4. Start a new cloud session. Sessions that are already open don't pick it up.
 
-A plugin on your claude.ai account also loads in Claude Code on your own computer. The guards do nothing there, since the mods do that job, but the skills would be listed twice. If you already have ystack on that computer, run `claude plugin disable ystack-cloud@synced` there once.
+A plugin on your claude.ai account also loads in Claude Code on your own computer, and works the same way there. The guards do nothing on your computer, since the mods do that job. Skills that ystack's setup already put in `~/.claude/skills` are left to Claude Code's own list, so nothing shows up twice.
 
 ## Good to know
 
