@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, SKILLS_INSTALLED, UPSTREAM, autoUpdate, bashPath, findCheckout, type Io, nativePath, type RunResult } from '../hooks/autoupdate.ts'
+import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, SAID, SKILLS_INSTALLED, UNATTENDED_COOLDOWN_MS, UPSTREAM, autoUpdate, bashPath, findCheckout, type Io, mayUpdateUnattended, nativePath, type RunResult } from '../hooks/autoupdate.ts'
 
 const HOME = '/home/u'
 const YS = `${HOME}/ystack`
@@ -36,6 +36,7 @@ type World = {
   noCheckout?: boolean // nothing at ~/ystack until a clone makes it
   cloneFails?: string
   origin?: string // the marketplace clone's remote
+  duringPause?: (store: Map<string, unknown>) => void // what another session does meanwhile
 }
 
 function fake(w: World = {}) {
@@ -116,8 +117,9 @@ function fake(w: World = {}) {
     get: async k => store.get(k),
     set: async (k, v) => void store.set(k, v),
     now: async () => now,
+    pause: async () => w.duringPause?.(store),
   }
-  return { io, calls, envs, store, later: () => void (now += COOLDOWN_MS + 1) }
+  return { io, calls, envs, store, later: (ms = COOLDOWN_MS) => void (now += ms + 1) }
 }
 
 const setupCalls = (calls: string[]) => calls.filter(c => c.includes('/setup '))
@@ -374,4 +376,38 @@ test('a failed clone says why once and is retried next start', async () => {
   f.later()
   expect(await autoUpdate(f.io)).toBeUndefined()
   expect(f.calls.filter(c => c.startsWith('git clone'))).toHaveLength(2)
+})
+
+test('a session with no terminal updates once a day', async () => {
+  const f = fake({ behind: 2 })
+  expect(await autoUpdate(f.io, { unattended: true })).toContain('2 new commits')
+  f.later()
+  f.calls.length = 0
+  expect(await autoUpdate(f.io, { unattended: true })).toBeUndefined()
+  expect(f.calls).toEqual([])
+  f.later(UNATTENDED_COOLDOWN_MS)
+  await autoUpdate(f.io, { unattended: true })
+  expect(f.calls.length).toBeGreaterThan(0)
+})
+
+test('many sessions with no terminal at once: the one that claimed last runs, the others do nothing', async () => {
+  const f = fake({ behind: 2, duringPause: store => void store.set(LAST_RUN, T0 + 0.5) })
+  expect(await autoUpdate(f.io, { unattended: true })).toBeUndefined()
+  expect(f.calls).toEqual([])
+})
+
+test('a warning given where nobody may see it is still given in the next terminal session', async () => {
+  const f = fake({ behind: 1, dirty: true })
+  expect(await autoUpdate(f.io, { unattended: true })).toContain('local changes')
+  expect(f.store.get(SAID)).toBeUndefined()
+  f.later()
+  expect(await autoUpdate(f.io)).toContain('local changes')
+})
+
+test('no unattended update in CI, in a cloud container, or where updates are off', () => {
+  expect(mayUpdateUnattended({})).toBe(true)
+  expect(mayUpdateUnattended({ CI: 'false', DISABLE_AUTOUPDATER: '0' })).toBe(true)
+  for (const name of ['CI', 'CLAUDE_CODE_REMOTE', 'DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC']) expect(mayUpdateUnattended({ [name]: '1' })).toBe(false)
+  expect(mayUpdateUnattended({ DISABLE_AUTOUPDATER: '1', FORCE_AUTOUPDATE_PLUGINS: '1' })).toBe(true)
+  expect(mayUpdateUnattended({ CI: 'true', FORCE_AUTOUPDATE_PLUGINS: '1' })).toBe(false)
 })

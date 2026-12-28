@@ -7,6 +7,7 @@ async function note($: EngineInterface, text: string) {
 }
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    await note($, 'execpath ' + (await $.env.get('CLAUDE_CODE_EXECPATH')))
     await $.command.register({ name: 'probe', description: 'probe' })
     const surfaces = await $.session.surfaces().catch(err => String(err))
     await note($, `start ${JSON.stringify(e)} surfaces=${JSON.stringify(surfaces)} entry=${await $.env.get('CLAUDE_CODE_ENTRYPOINT')}`)
