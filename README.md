@@ -28,7 +28,7 @@ On one heavy user's logs, 248,000 calls over two months, the median call went fr
 
 The same install makes Claude finish properly: `verify` sends it back when it says "done" without running a check, `push-guard` stops a push that carries an API key, and `package-bouncer` stops an install of a package that doesn't exist.
 
-There are 43 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
+There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
 
 > **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
 
