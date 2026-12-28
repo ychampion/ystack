@@ -245,7 +245,8 @@ if (isMain(import.meta.url)) {
     input => {
       if (HOST === 'antigravity') return decide(input)
       if (HOST === 'claude' && process.env.YSTACK_CLOUD_VERIFY !== '1') return STOP
-      if (input?.hook_event_name === 'PostToolUse') return recordDevin(input)
+      // Claude Code reports a command that failed as its own event; a failing check is still a check.
+      if (input?.hook_event_name === 'PostToolUse' || input?.hook_event_name === 'PostToolUseFailure') return recordDevin(input)
       if (input?.hook_event_name === 'Stop') return decideDevin(input)
       return STOP
     },

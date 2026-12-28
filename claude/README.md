@@ -22,7 +22,7 @@ In the desktop app's Code tab: + next to the prompt box → Plugins → Add mark
 
 ## In the cloud
 
-Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 16 skills and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
+Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 40 skills, loaded only when a message calls for one, and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
 
 ## Extras: off until you turn them on
 
@@ -173,6 +173,6 @@ claude plugin test claude/mods/<mod>
 claude plugin eval claude/mods/<mod> --no-publish   # its evals/ cases, with and without the mod
 ```
 
-`claude/cloud` is built from `skills/` and `antigravity/plugins/ystack-guards/scripts`. After changing a skill or a guard it carries, run `node claude/tools/build-cloud.mjs`; `tests/cloud-plugin.test.ts` fails while they differ.
+`claude/cloud` is built from `skills/`, `antigravity/plugins/ystack-guards/scripts` and `claude/tools/cloud`, where `triggers.mjs` says which wording points at which skill. After changing a skill or a guard it carries, run `node claude/tools/build-cloud.mjs`; `tests/cloud-plugin.test.ts` fails while they differ.
 
 Claude Code writes the mod's type definitions to `.claude-plugin/types/` when it loads the mod (ignored by git); after that, `bunx tsc -p claude/mods/<mod> --noEmit --allowImportingTsExtensions` type-checks it.
