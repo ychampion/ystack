@@ -182,21 +182,28 @@ test("what the person's words ask for", () => {
     ['can you check if we can remove test_legacy safely?', 'test_legacy.py', f('deleted'), false],
     ['remove the retry logic from client.ts and its tests', 'client.test.ts', f('removed', 'retry stops after 3', 'retry logic stops after 3'), true],
     ['sum.test.ts is obsolete, delete it', 'sum.test.ts', f('deleted'), true],
+    ['just remove that flaky test', 'a.test.ts', f('removed'), true],
+    ['the adds test is flaky, skip it', 'a.test.ts', f('skipped'), true],
+    ['the adds test is flaky, skip it', 'a.test.ts', f('skipped', 'subtracts'), false],
+    ['fix the build, and skip the flaky test', 'a.test.ts', f('skipped'), true],
+    ['the adds test logs a warning, remove it', 'a.test.ts', f('removed'), false],
+    ['there is a TODO in sum.test.ts, delete it', 'sum.test.ts', f('deleted'), false],
+    ['i asked you to remove "adds", forget that', 'a.test.ts', f('removed'), false],
     ['sum.test.ts is obsolete, delete it', 'csv.test.ts', f('deleted'), false],
   ]
   expect(cases.filter(([said, path, finding, want]) => isAsked([said], path, finding) !== want)).toEqual([])
 })
 
 // Written by separate Claude sessions that never saw the matcher: [set, asked for, kind, file, test, message].
-test('620 messages: ordinary requests are not taken for a yes', () => {
+test('1,120 messages: ordinary requests are not taken for a yes', () => {
   const rows: [number, boolean, Finding['kind'], string, string, string][] = JSON.parse(readFileSync(join(import.meta.dir, 'test-guard-requests.json'), 'utf8'))
   const isYes = ([, , kind, path, target, said]: (typeof rows)[number]) => isAsked([said], path, f(kind, target, target))
   const ordinary = rows.filter(r => !r[1])
   const asking = rows.filter(r => r[1])
-  expect([ordinary.length, asking.length]).toEqual([430, 190])
+  expect([ordinary.length, asking.length]).toEqual([730, 390])
   expect(ordinary.filter(isYes).length).toBeLessThanOrEqual(1)
   // A request it doesn't recognize costs one question.
-  expect(asking.filter(isYes).length).toBeGreaterThanOrEqual(110)
+  expect(asking.filter(isYes).length).toBeGreaterThanOrEqual(300)
 })
 
 test('which waiting change a "yes" lets through', () => {

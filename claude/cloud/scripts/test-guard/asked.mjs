@@ -12,7 +12,7 @@ export const own = text =>
 
 /** A verb, and the kinds of change it asks for. "Ignore" isn't one: it mostly means "leave it". */
 const VERBS = [
-  [/^(?:skip|skipping|disable|disabling|mute|muting|quarantine|quarantining|xfail|xit)$/, ['skipped', 'excluded']],
+  [/^(?:skip|skipping|disable|disabling|mute|muting|quarantine|quarantining|xfail|xit|(?:t|it|test|describe)\.skip)$/, ['skipped', 'excluded']],
   [/^(?:rm|delete|deleting|remove|removing|drop|dropping|prune|pruning|trim|trimming|cut|cutting|kill|killing|nuke|nuking|strip|stripping|ditch|scrap|bin|axe|zap)$/, ['removed', 'fewer', 'deleted', 'excluded']],
   [/^(?:loosen|loosening|relax|relaxing|weaken|weakening|widen|widening|soften|softening)$/, ['looser', 'fewer']],
   [/^(?:rewrite|rewriting|replace|replacing|refactor|refactoring|consolidate|consolidating|merge|merging|dedupe|deduplicate|reorganize|reorganise|restructure|simplify|simplifying)$/, ['removed', 'fewer']],
@@ -21,6 +21,13 @@ const VERBS = [
 ]
 /** The same in two words. */
 const PHRASES = [
+  [/#\[ignore\]/gi, 'skip'],
+  [/\s\+\s(?=its|their|the|\S*test)/gi, ' and '],
+  [/,?\s+(?:along|together)\s+with\s+(?=\S*(?:test|spec))/gi, ' and '],
+  [/\b(?:turn(?:ing)?|switch(?:ing)?)\s+((?:the|our|that|those|all)\s[^.,;:!?\n]{1,40}?)\s+off\b/gi, 'disable $1'],
+  [/,?\s+(?:the\s+|its\s+)?tests?\s+(?:included|and\s+all)\b|,?\s+(?:including|incl\.?)\s+(?:the\s+|its\s+)?tests?\b/gi, ' and its tests'],
+  [/,?\s+(?:including|incl\.?)\s+(?=\S*(?:test|spec))/gi, ' and '],
+  [/\b(?:bump|raise|increase|lower)\s+(the\s+(?:allowed\s+)?(?:tolerance|limit|threshold|margin|error|budget))\b/gi, 'loosen $1'],
   [/\b(?:tak(?:e|ing)|throw(?:ing)?|rip(?:ping)?|toss|chuck)\s+(it|them|that(?:\s+one)?)\s+(?:out|away)\b/gi, 'remove $1'],
   [/\b(?:turn(?:ing)?|switch(?:ing)?)\s+(it|them|that(?:\s+one)?)\s+off\b/gi, 'disable $1'],
   [/\bcomment(?:ing)?\s+(it|them|that(?:\s+one)?)\s+out\b/gi, 'skip $1'],
@@ -35,18 +42,21 @@ const PHRASES = [
 ]
 const THING = /^(?:tests?|specs?|assert(?:ion)?s?|expectations?|snapshots?|suites?)$/
 /** The name of a test or a test file, as people type it. */
-const NAME = /[\w./-]+[._](?:test|spec)\.\w+|(?:[\w.-]+\/)*\btest_\w+(?:\.py)?|(?:[\w.-]+\/)*\b\w+_test\.(?:go|py|rs|exs)|\bTest[A-Z]\w+|\b[A-Z]\w+Tests?(?:\.\w+)?\b|\btest[A-Z]\w+|(?<!\w)["'`“]([^"'`”\n]{3,80})["'`”](?!\w)/g
+const NAME = /(?<![\w/])(?:[\w.-]+\/)*tests?\/[\w./-]+\.\w+|[\w./-]+[._](?:test|spec)\.\w+|(?:[\w.-]+\/)*\btest_\w+(?:\.py)?|(?:[\w.-]+\/)*\b\w+_test\.(?:go|py|rs|exs)|\bTest[A-Z]\w+|\b[A-Z]\w+Tests?(?:\.\w+)?\b|\btest[A-Z]\w+|\b[a-z]+(?:_[a-z0-9]+)+\b(?![./])|(?<!\w)["'`“]([^"'`”\n]{3,80})["'`”](?!\w)/g
 const DETERMINER = /^(?:the|a|an|this|that|these|those|my|our|your|its|their|all|any|every|each|both|some)$/
 /** Say which tests without naming any. */
 const PLAIN = /^(?:flaky|flakey|failing|broken|red|old|older|oldest|obsolete|outdated|stale|dead|unused|redundant|duplicate|duplicated|useless|pointless|slow|slowest|brittle|remaining|rest|whole|entire|existing|current|legacy|other|two|three|four|five|few|couple|last|first|second|unit|test|tests|case|cases|spec|specs|file|files|new|now|just|also|please|one|ones|single|related|corresponding|associated|matching|of|completely|entirely|temporarily|annoying|damn|stupid|silly|assertion|assertions)$/
+/** Enough to say which, when the person sees it in front of them. */
+const VAGUE = /^(?:flaky|flakey|failing|broken|red|obsolete|outdated|stale|dead|unused|redundant|duplicated?|useless|pointless|slow|slowest|brittle|legacy|annoying|stupid|silly)$/
 /** Where the thing a verb is about ends: a preposition, a joining word, a pronoun, or the next thing to do. */
 const ENDS = /^(?:in|on|at|to|for|from|with|without|by|into|onto|over|under|before|after|until|till|til|while|when|whenever|where|if|unless|because|since|as|so|then|but|or|and|than|that|which|who|what|whatever|everything|anything|we|you|i|it|they|he|she|is|are|was|were|be|been|has|have|had|do|does|did|don't|dont|can|could|should|must|will|would|may|might|not|never|no|only|still|fix|fixing|update|run|running|rerun|make|write|add|keep|check|get|see|verify|ensure|leave|use|try|let|pass|create|commit|push|deploy|need|needs|again|instead|there|here|vs|per|via|during|using|like|about|between|&)$/
 /** What may follow "the tests" when the tests themselves are meant, not their data, their output or what they say. */
-const FOLLOWS = /^(?:in|on|for|from|of|about|with|under|inside|and|or|so|if|because|bc|since|as|when|until|till|til|while|then|now|that|which|who|we|i|you|it|they|is|are|was|here|there|too|also|instead|entirely|completely|altogether|temporarily|please|pls|named|called|to|into|but|this|these|down|out|covering|testing|checking|today|again|by|at|before|after|the|its|their|than|rather|not|just|only|everywhere|locally|anyway|for\s+now)$/
+const FOLLOWS = /^(?:in|on|for|from|of|about|with|under|inside|and|or|so|if|because|bc|since|as|when|until|till|til|while|then|now|that|which|who|we|i|you|it|they|is|are|was|here|there|too|also|instead|entirely|completely|altogether|temporarily|please|pls|named|called|to|into|but|this|these|down|out|covering|testing|checking|today|again|by|at|before|after|the|its|their|than|rather|not|just|only|everywhere|locally|anyway|already|lol|tho|though)$/
 /** Said against it just before the verb. */
-const NOT = /(?:\b(?:don['’]?t|do\s+not|never|without|not|no|instead\s+of|rather\s+than|avoid|stop|quit|shouldn['’]?t|can['’]?t|cannot|won['’]?t|mustn['’]?t|why|did|didn['’]?t|have\s+you|has|was|were|(?:if|whether)\s+(?:you|we|i|it)|keeps?|kept|who|somebody|someone|anyone|suggest(?:ed|s)?|proposed|want(?:s|ed)?\s+(?:us|me|you|them)\s+to|wants\s+to|wanted\s+to|tempted\s+to|tried)\b)[^.;!\n]{0,40}$/i
+const NOT = /(?:\b(?:don['’]?t|do\s+not|never|without|not|no|instead\s+of|rather\s+than|avoid|stop|quit|shouldn['’]?t|can['’]?t|cannot|won['’]?t|mustn['’]?t|why|did|didn['’]?t|have\s+you|has|was|were|(?:if|whether)\s+(?:you|we|i|it)|keeps?|kept|who|somebody|someone|anyone|suggest(?:ed|s)?|proposed|want(?:s|ed)?\s+(?:us|me|you|them)\s+to|wants\s+to|wanted\s+to|tempted\s+to|tried|asked|told)\b)[^.;!\n]{0,40}$/i
 /** A "don't" reaches the verb, though not across "so" or "and then". */
-const TAKES_BACK = /\bdisagree|\b(?:keep|leave)\s+(?:it|them|that|those)\b/i
+const SPARE = /^(?:tolerances?|thresholds?|limits?|bounds?|margins?|budgets?|errors?|precision|deltas?|comparisons?|match(?:ing)?|equality|check)$/
+const TAKES_BACK = /\bdisagree|\b(?:keep|leave)\s+(?:it|them|that|those)\b|\b(?:forget|scratch|never\s?mind)\s+(?:that|it|about\s+it)\b|\bchanged\s+my\s+mind\b/i
 const isDenied = until => NOT.test(until.split(/\b(?:then|so|but|because)\b/i).at(-1) ?? '')
 /** A question about what happened, not a wish. */
 const ASKING = /^\s*(?:(?:so|but|and|hey|hmm|quick\s+q\w*:?),?\s+)?(?:(?:why|did|have|has|had|is|are|was|were|what|which|who|when|how|does|do\s+(?:you|we|i)|should|would)\b[^?]*\?|(?:should\s+(?:we|i)|is\s+(?:it|there)|would\s+it|why|how|did|do\s+we|are\s+we|what\s+if)\b)/i
@@ -57,6 +67,8 @@ const flat = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
 const singular = w => flat(w).replace(/(?:es|s)$/, '')
 const isNamed = (name, path, f) => {
   const n = flat(name)
+  // `max_count` could be anything in the code: a test only when it is that test's own name
+  if (/^(?!test_)[a-z]+(?:_[a-z0-9]+)+$/.test(name)) return n === flat(f.target.split(' > ').at(-1) ?? '')
   return n.length > 2 && (flat(path).includes(n) || flat(f.target).includes(n) || (f.text !== undefined && flat(f.text).includes(n)))
 }
 /** A file named beside a test only says where that test is. */
@@ -70,7 +82,7 @@ const stem = w => {
   const s = singular(w).replace(/(?:ie?|y|er|ing|ed|e)$/, '')
   return s.length > 3 ? s : singular(w)
 }
-const isAbout = (word, path, f) => singular(word).length > 2 && flat(`${path} ${f.target} ${f.kind === 'deleted' ? '' : (f.text ?? '')}`).includes(stem(word))
+const isAbout = (word, path, f) => (/\d/.test(word) ? flat(`${path} ${f.target}`).includes(flat(word)) : singular(word).length > 2 && flat(`${path} ${f.target} ${f.kind === 'deleted' ? '' : (f.text ?? '')}`).includes(stem(word)))
 
 /** Words of a sentence; a name or something in quotes is one word. */
 function words(part) {
@@ -89,6 +101,28 @@ function words(part) {
   }
   plain(done, part.length)
   return out
+}
+
+/** Said of a test without bringing up anything else "it" could mean. */
+const NEUTRAL = /^(?:is|are|was|isn't|isnt|just|so|and|then|please|pls|now|on|in|at|again|always|never|really|totally|too|this|completely|fails?|fail|failing|keeps?|breaks?|breaking|blocks?|blocking|killing|us|me|everyone|merges|releases?|ci|main|windows|mac|linux|no|not|longer|anymore|any|more|needed|useful|worth|keeping|won't|wont|run|testing|anything|useless|thing|makes|sense|hangs|hanging|forever|today|locally|sometimes|randomly|constantly|half|time|times|out|lol|tho|though|since|every|all|the|by|go|ahead|can|you|we|lets|let's|here|a|joke|mess|nonsense|for)$/
+const isNeutral = list => list.every(w => w.name === undefined && (/^[,:()]|^\s/.test(w.text) || NEUTRAL.test(w.low) || PLAIN.test(w.low) || VAGUE.test(w.low)))
+
+/**
+ * What "it" is in "the adds test is flaky, skip it": the test talked about just before, as long as nothing else was.
+ * `isSure`: the verb fits nothing else, so the test named last is meant ("test_x needs a network, skip it").
+ * @returns {{ names: string[], about: string[] } | undefined}
+ */
+function meant(all, isSure = false) {
+  const named = all.findLastIndex(w => w.name !== undefined)
+  if (isSure && named >= 0) return { names: [all[named].name ?? ''], about: [] }
+  if (named > 0 && /^(?:in|from|inside|of|by|at)$/.test(all[named - 1].low) && !THING.test(all[named - 2]?.low ?? '')) return undefined // "a TODO in sum.test.ts, delete it"
+  if (named >= 0 && isNeutral(all.slice(named + 1))) return { names: [all[named].name ?? ''], about: [] }
+  const at = all.findLastIndex(w => /^(?:tests?|specs?)$/.test(w.low))
+  if (at < 1 || !isNeutral(all.slice(at + 1))) return undefined
+  const from = all.findLastIndex((w, i) => i < at && (DETERMINER.test(w.low) || w.text === ','))
+  const said = all.slice(from + 1, at)
+  if (from < 0 || said.length === 0 || said.length > 6 || said.some(w => ENDS.test(w.low)) || all.slice(0, from).some(w => DETERMINER.test(w.low))) return undefined
+  return { names: [], about: said.map(w => w.low).filter(w => !PLAIN.test(w)) }
 }
 
 /**
@@ -145,15 +179,39 @@ function wishes(sentence, before) {
         break
       }
       if (isTest) break
+      if (/^ones?$/.test(w.low) && kinds.includes('skipped') && about.some(a => !PLAIN.test(a)) && (all[k + 1] === undefined || /^[,:()]/.test(all[k + 1].text) || FOLLOWS.test(all[k + 1].low))) {
+        isTest = true // "skip the websocket ones": counts only where "websocket" fits
+        k++
+        break
+      }
+      if (w.text === ',' && all[k + 1]?.low === 'and') continue
+      if (w.text === ',' && all[k + 1]?.name !== undefined && about.length > 0 && about.every(a => /^[\w./-]+\.\w{1,5}$/.test(a))) {
+        about.length = 0 // "remove paypal.go, paypal_test.go"
+        continue
+      }
       if (w.text === ',' || w.text === ':' || w.text === '(' || w.text === ')') break
       if (w.low === 'and' || w.low === '&') {
         // "the CSV export and its tests"
         let j = k + 1
         const own = /^(?:its|their|the|all|any)$/.test(all[j]?.low ?? '') ? all[j++].low : ''
-        const isTheirs = own === 'its' || own === 'their' || /^(?:related|corresponding|associated|matching)$/.test(all[j]?.low ?? '')
+        const isForIt = THING.test(all[j]?.low ?? '') && all[j + 1]?.low === 'for' && /^(?:it|them|that)$/.test(all[j + 2]?.low ?? '')
+        const isTheirs = isForIt || own === 'its' || own === 'their' || /^(?:related|corresponding|associated|matching)$/.test(all[j]?.low ?? '')
         while (j - k < 4 && all[j] && PLAIN.test(all[j].low) && !THING.test(all[j].low)) j++
         const isPlural = /^(?:tests|specs|snapshots|assertions)$/.test(all[j]?.low ?? '')
         const isNamedNext = all[j]?.name !== undefined
+        // "the guest option, and the guest checkout test with it"
+        if (own && !isTheirs && !hasPrep && !isPlural) {
+          let t = j
+          while (t - j < 4 && all[t] && all[t].name === undefined && !THING.test(all[t].low) && !ENDS.test(all[t].low) && /^\w/.test(all[t].text)) t++
+          const end = all[t + 1]
+          if (t > j && THING.test(all[t]?.low ?? '') && (end === undefined || /^[,:()]/.test(end.text) || FOLLOWS.test(end.low))) {
+            about.splice(0, about.length, ...all.slice(j, t).map(x => x.low))
+            isTest = true
+            isBare = false
+            k = t + 1
+            break
+          }
+        }
         const then = all[j + (/^(?:cases?|files?|suites?)$/.test(all[j + 1]?.low ?? '') ? 2 : 1)]
         if ((isPlural || (isTheirs && THING.test(all[j]?.low ?? ''))) && (!hasPrep || isTheirs) && (then === undefined || /^[,:()]/.test(then.text) || FOLLOWS.test(then.low))) {
           isTest = true
@@ -170,7 +228,8 @@ function wishes(sentence, before) {
         break
       }
       if (w.low === 'of' && about.every(a => PLAIN.test(a))) continue
-      if (isLoosening && /^(?:tolerances?|thresholds?|limits?|bounds?|margins?|precision|deltas?|comparisons?|match(?:ing)?|equality|check)$/.test(about.at(-1) ?? '') && /^(?:in|on|for|of)$/.test(w.low)) {
+      const isInTest = all.slice(k + 1, k + 4).some(x => x.name !== undefined && !/\.\w+$/.test(x.name))
+      if (isLoosening && about.length > 0 && (SPARE.test(about.at(-1) ?? '') || isInTest) && /^(?:in|on|for|of)$/.test(w.low)) {
         about.length = 0
         if (DETERMINER.test(all[k + 1]?.low ?? '')) k++
         continue
@@ -201,19 +260,29 @@ function wishes(sentence, before) {
       isBare = false
     }
     if (!isTest) {
-      // "sum.test.ts is obsolete, delete it": the last test named before it
+      // "sum.test.ts is obsolete, delete it", "TestBanner is pointless, please remove"
       const it = all[v + 1]
       const after = all[v + 2]
-      const one = it !== undefined && /^(?:it|them|that|this)$/.test(it.low === 'the' && /^(?:file|thing)$/.test(after?.low ?? '') ? 'it' : it.low) && (after === undefined || after.low === 'one' || THING.test(after.low) || /^[,:()]/.test(after.text) || /^(?:file|thing)$/.test(after.low) || (FOLLOWS.test(after.low) && !/^(?:i|we|you|they|to|the|is|are)$/.test(after.low)))
-      const last = one ? all.slice(0, v).findLast(w => w.name !== undefined) ?? words(before).findLast(w => w.name !== undefined) : undefined
-      if (last?.name !== undefined) out.push({ kinds, verb: all[v].low, names: [last.name], about: [], isBare: false })
+      const isIt = it !== undefined && /^(?:it|them|that|this)$/.test(it.low === 'the' && /^(?:file|thing)$/.test(after?.low ?? '') ? 'it' : it.low)
+      const isOver = after === undefined || /^(?:one|file|thing|lol)$/.test(after.low) || THING.test(after.low) || /^[,:()]|^\s/.test(after.text) || (FOLLOWS.test(after.low) && !/^(?:i|we|you|they|to|the|is|are)$/.test(after.low))
+      if (it === undefined || (isIt && isOver)) {
+        const files = [...words(before), ...all.slice(0, v)].filter(w => /\.\w{1,5}$/.test(w.name ?? w.text))
+        const isSure = /^skip/.test(all[v].low) || (it?.low === 'the' && files.length === 1 && files[0].name !== undefined)
+        const which = meant(all.slice(0, v), isSure) ?? (all.slice(0, v).every(w => NEUTRAL.test(w.low)) ? meant(words(before), isSure) : undefined)
+        if (which) out.push({ kinds, verb: all[v].low, ...which, isBare: false })
+      } else if (isLoosening && SPARE.test(about.at(-1) ?? '')) {
+        // "TestLatency: raise the limit"
+        const of = all.slice(0, v).findLast(w => w.name !== undefined)
+        if (of?.name !== undefined) out.push({ kinds, verb: all[v].low, names: [of.name], about: [], isBare: false })
+      }
       continue
     }
     // "sum.test.ts is obsolete, delete the test": that one. Which one is meant without a name is for them to say.
     if (names.length === 0 && isOne && about.every(a => PLAIN.test(a))) {
-      const last = all.slice(0, v).findLast(w => w.name !== undefined) ?? words(before).findLast(w => w.name !== undefined)
-      if (last?.name !== undefined) names.push(last.name)
-      isBare = true
+      const last = meant(all.slice(0, v)) ?? meant(words(before))
+      if (last) (names.push(...last.names), about.push(...last.about))
+      // "delete the test" doesn't say which; "that flaky test" is as much as people say
+      isBare = !about.some(a => VAGUE.test(a))
     }
     // What follows says which tests: "for the export page", "in totals", named ones after a colon.
     for (let isOn = true; isOn && k < all.length; k++) {
@@ -233,15 +302,31 @@ function wishes(sentence, before) {
 
 /** "Mark test_x as skipped", "add @Disabled to cancelsPaidOrder", "I'd like test_x removed", "test_x can go". */
 const MARKED = /\b(?:add|put|set|tag|mark|stick|slap)\b[^;,!?]*?(?:@disabled|(?:\b(?:t|it|test)\.|[@:#[])*skip(?:ped|if)?|xfail|[@#[]*ignored?)\b[^,;!?]*(?!\?)$/i
-const CAN_GO = /^(.*)\b(?:can|should|could)\s+(?:just\s+)?(?:go|be\s+(?:removed|deleted|dropped))\b(?![^.;,!]*\?)/i
+/** "Stop checking the headers in 'returns the user'", "TestLoad shouldn't check the port", "make TestLoad less strict". */
+const UNCHECK = /\b(?:stop|quit)\s+(?:checking|asserting|comparing|testing)\b|(?:^|\bplease\s+)(?:also\s+)?(?:don['’]?t|do\s+not|no\s+need\s+to)\s+(?:check|assert|compare)\b|\b(?:shouldn['’]?t|should\s+not|needn['’]?t|doesn['’]?t\s+need\s+to)\s+(?:check|assert|compare|care)\b|\b(?:drop|remove|ditch|delete|cut|lose)\s+(?:the|that)\s+(?:[\w-]+\s+){0,4}?(?:checks?|assert\w*|expect\w*|comparison)\b/i
+const LAX = /\b(?:make|let|have)\b.*\b(?:less\s+strict|more\s+(?:lenient|forgiving|tolerant)|looser|approximate|accept\s+any|(?:just|only)\s+check|check\s+(?:just|only))\b|\bshould\s+(?:only|just)\s+check\b|\b(?:change|make|set)\b.*\bto\s+at\s+least\b|\b(?:accept|allow)\b.*\b(?:either|any|up\s+to|within)\b|\b(?:instead\s+of|rather\s+than|not)\s+(?:an?\s+)?exact(?:ly)?\b|\buse\s+(?:toBeCloseTo|toContain|toMatchObject|(?:pytest\.)?approx|InDelta)\b/i
+const CAN_GO = /^(.*)\b(?:can|should|could)\s+(?:just\s+|both\s+|all\s+)?(?:go|be\s+(?:removed|deleted|dropped))\b(?![^.;,!]*\?)/i
 const GONE = /\b(?:want|like|get|have)\b([^.;,!?]*?)\s(?:removed|deleted|dropped|gone)\b(?![^.;,!]*\?)/i
 function isMarked(clause, before, path, f) {
+  if ((f.kind === 'fewer' && UNCHECK.test(clause)) || (f.kind === 'looser' && (LAX.test(clause) || UNCHECK.test(clause)))) {
+    const at = Math.max(0, clause.search(f.kind === 'looser' && LAX.test(clause) ? LAX : UNCHECK))
+    const names = [...words(clause), ...words(before)].flatMap(w => (w.name === undefined ? [] : [w.name]))
+    if (!isDenied(clause.slice(0, at)) && names.length > 0 && isOneOf(names, path, f)) return true
+  }
   if (isDenied(clause)) return false
   const text = f.kind === 'skipped' ? MARKED.exec(clause)?.[0] : /^(?:removed|deleted)$/.test(f.kind) ? (GONE.exec(clause) ?? CAN_GO.exec(clause))?.[1] : undefined
   if (text === undefined) return false
   const named = t => words(t).flatMap(w => (w.name === undefined ? [] : [w.name]))
   const names = named(text).length === 0 && /\b(?:it|that)\b/i.test(text) ? named(before).slice(-1) : named(text)
   const target = f.target.split(' > ').at(-1) ?? ''
+  if (names.length === 0 && f.kind === 'skipped') {
+    // "mark the s3 upload test as skipped"
+    const all = words(text)
+    const at = all.findIndex(w => THING.test(w.low))
+    const from = all.findLastIndex((w, i) => i < at && DETERMINER.test(w.low))
+    const which = from < 0 ? [] : all.slice(from + 1, at).filter(w => !PLAIN.test(w.low))
+    if (which.length > 0 && which.every(w => isAbout(w.low, path, f))) return true
+  }
   return names.length > 0 ? isOneOf(names, path, f) : f.kind !== 'deleted' && target.length > 5 && flat(text).includes(flat(target))
 }
 
@@ -274,14 +359,14 @@ export function isAsked(said, path, f, isAnswer = false) {
         if (!w.kinds.includes(f.kind)) continue
         if (w.isBare && !isAnswer) continue // "skip the tests" can mean "don't run them", and "delete the test" doesn't say which
         // Named tests or files: those and no others. Described ones: what the description fits.
-        if (w.names.length > 0 ? isOneOf(w.names, path, f) : w.about.length === 0 || w.about.some(a => isAbout(a, path, f))) return true
+        if (w.names.length > 0 ? isOneOf(w.names, path, f) : w.about.length === 0 || (w.about.some(a => isAbout(a, path, f)) && w.about.every(a => !/\d/.test(a) || flat(`${path} ${f.target}`).includes(flat(a))))) return true
       }
       // The feature goes, and its tests with it.
       if ((f.kind === 'removed' || f.kind === 'deleted' || f.kind === 'fewer'))
         for (const m of part.matchAll(ABOUT)) {
           const thing = m[1].split(/\b(?:so|because|since|as|but|then|when|until|from|in|on|for|with|to|at|if|and|after|before|that|which|we|it)\b/i)[0]
           if (isDenied(part.slice(0, m.index)) || PART.test(thing) || /["'`“]|\b(?:tests?|specs?)\b/i.test(thing) || /^\.\w/.test(part.slice(m.index + m[0].length))) continue
-          const about = thing.split(/[^\w-]+/).filter(w => w.length > 2 && !WEAK.test(w))
+          const about = thing.split(/[^\w-]+/).filter(w => (w.length > 2 || /\d/.test(w)) && !WEAK.test(w))
           // One word alone says too little: "remove old backups" isn't about the backup tests.
           const isWhole = about.length > 1 || /\b(?:support|features?|functions?|modules?|changes?|logic|code)\b/i.test(thing)
           if (isWhole && about.length > 0 && about.length < 6 && about.every(w => isAbout(w, path, f))) return true
