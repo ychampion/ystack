@@ -17,7 +17,7 @@ async function session($: $T, on: OnT, isInteractive: boolean, env: Record<strin
   on('store.set', (_, e) => (kept.set(e.key, e.value), { value: undefined }) as never)
   on('command.register', () => ({ value: undefined }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('turn.complete', () => ({}) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   on('fs.exists', () => ({ value: false }) as never)
   on('fs.list', () => ({ value: [] }) as never)
