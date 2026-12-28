@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// verify for Antigravity (Stop) and Devin (PostToolUse + Stop, see the Devin section). Port of the gate in ystack's Claude Code verify mod: when the agent is about
+// verify for Antigravity (Stop), Devin and Codex (PostToolUse + Stop, see the Devin section). Port of the gate in ystack's Claude Code verify mod: when the agent is about
 // to finish (it answered with no tool call) after editing code files, and ran no test, build or check
 // command after its last edit, it is sent back once to run a real check. Once per conversation at most:
 // a marker file keyed by the conversation id is written before asking, so it can never loop.
@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { HOST, isMain, runHook } from './lib.mjs'
+import { HOST, SHELL_TOOLS, isMain, log, runHook } from './lib.mjs'
 
 const GUARD = 'verify'
 const STOP = Object.freeze({})
@@ -144,20 +144,19 @@ export function decide(input, { dir = stateDir() } = {}) {
   }
 }
 
-// ---- Devin ----
-// Devin's Stop input carries no transcript, so the Devin hooks keep their own record: PostToolUse notes each
+// ---- Devin and Codex ----
+// Neither gives Stop a transcript in a format to rely on, so these hooks keep their own record: PostToolUse notes each
 // code file edited and clears the list when a check command runs; Stop reads it.
 
 const DEVIN_EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'notebook_edit'])
-const DEVIN_SHELL_TOOLS = new Set(['exec', 'shell_command'])
 const PATCH_FILE = /^\*\*\* (?:Add|Update) File: (.+)$/gm
 
-/** The files a Devin edit-tool call wrote, from whichever field names it uses. */
+/** The files a Devin or Codex edit-tool call wrote, from whichever field names it uses (Codex: the patch in `command`). */
 export function devinEditedFiles(toolInput) {
   const ti = toolInput && typeof toolInput === 'object' ? toolInput : {}
   const out = []
   for (const k of ['file_path', 'path', 'target_file', 'filePath', 'notebook_path']) if (typeof ti[k] === 'string' && ti[k]) out.push(ti[k])
-  for (const k of ['patch', 'input', 'diff']) {
+  for (const k of ['patch', 'input', 'diff', 'command']) {
     if (typeof ti[k] !== 'string') continue
     for (const m of ti[k].matchAll(PATCH_FILE)) out.push(m[1].trim())
   }
@@ -194,7 +193,7 @@ export function recordDevin(input, { dir = stateDir() } = {}) {
     return STOP
   }
   const file = stateFor(dir, id)
-  if (DEVIN_SHELL_TOOLS.has(tool)) {
+  if (SHELL_TOOLS.has(tool)) {
     // A check counts even when it fails (a failing test still tells the agent something); no success test here.
     let cmd = input.tool_input?.command
     if (Array.isArray(cmd)) cmd = cmd.map(String).join(' ')
@@ -239,7 +238,7 @@ if (isMain(import.meta.url)) {
   await runHook(
     GUARD,
     input => {
-      if (HOST !== 'devin') return decide(input)
+      if (HOST === 'antigravity') return decide(input)
       if (input?.hook_event_name === 'PostToolUse') return recordDevin(input)
       if (input?.hook_event_name === 'Stop') return decideDevin(input)
       return STOP

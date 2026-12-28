@@ -138,6 +138,18 @@ check "--host opencode installs there" is_ours "$H/.config/opencode/skills/beta"
 new_home codexhome
 OUT="$(HOME="$H" CODEX_HOME="$H/custom-codex" bash "$FX/setup" --host codex 2>&1)"
 check "CODEX_HOME is honoured" is_ours "$H/custom-codex/skills/alpha"
+section "the Next lines fit the hosts installed"
+new_home nextcodex ".codex"
+run "$FX"
+check "Codex only: names the Codex guards" has "codex plugin add ystack-guards@ystack"
+check "Codex only: no Claude Code steps" sh -c '! printf "%s" "$1" | grep -q "/ystack-stats"' _ "$OUT"
+printf '[plugins."ystack-guards@ystack"]\nenabled = true\n' >"$H/.codex/config.toml"
+run "$FX"
+check "not named again once installed" sh -c '! printf "%s" "$1" | grep -q "codex plugin add"' _ "$OUT"
+new_home nextclaude ".claude"
+run "$FX"
+check "Claude Code only: its steps, nothing about Codex" sh -c 'printf "%s" "$1" | grep -q "/ystack-stats" && ! printf "%s" "$1" | grep -q "codex plugin"' _ "$OUT"
+
 section "Antigravity: found by ~/.gemini/antigravity, skills in ~/.gemini/config/skills"
 new_home agy .gemini/antigravity
 run "$FX"

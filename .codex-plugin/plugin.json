@@ -1,0 +1,11 @@
+{
+  "name": "ystack",
+  "version": "0.3.0",
+  "description": "ystack's skills for Codex: engineering workflow, debugging, planning, design and agent work. Install ystack-guards as well for the hooks.",
+  "author": { "name": "ychampion" },
+  "homepage": "https://github.com/ychampion/ystack",
+  "repository": "https://github.com/ychampion/ystack",
+  "license": "MIT",
+  "keywords": ["skills", "workflow", "review", "debugging"],
+  "skills": "./skills/"
+}
