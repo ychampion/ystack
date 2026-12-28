@@ -4,8 +4,13 @@
 
 **Everything new below that changes how Claude works is off until you turn it on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
 
+### Claude's cloud sessions
+
+- New plugin `ystack-cloud`: 16 skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
+
 ### Fixed
 
+- `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on.
 - **`prompt-diet` 0.3.0: long lists came back in every session.** Once the mod's store reached 4 MB, every write failed and the skill, agent and tool lists went out at full length, in new sessions and after each compaction, with no message. On one machine the first call after a compaction went from 74.5k tokens to 43.0k with the fix, and a new session from 73.4k to 42.6k. The store now cleans itself, and a failed write no longer stops the shortening. If you use `prompt-diet`, this is the reason to update.
 - `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
