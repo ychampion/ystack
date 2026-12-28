@@ -2,6 +2,10 @@
 
 Keeps tests honest while Claude works. Both parts are off until you turn them on.
 
+```text
+/plugin install test-guard --marketplace ychampion/ystack
+```
+
 - **tamper**: you asked for a bug or a failing test to be fixed, and Claude edits the test instead: deletes it, skips it, removes or loosens an assertion, widens a tolerance, re-records snapshots. The edit is refused once. Sent again with the reason, it goes through. A test rewritten by a shell command can only be seen afterwards, so there Claude gets a remark beside the output instead. Costs one repeated call when it fires.
 - **mutants**: Claude wrote new tests in a turn. At its end they are run against small changes to the code from the same turn, and the changes no test noticed are sent back once. JavaScript, TypeScript and Python.
 

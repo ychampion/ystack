@@ -11,6 +11,10 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
+### Documentation
+
+- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
+
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
