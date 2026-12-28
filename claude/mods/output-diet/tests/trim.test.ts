@@ -213,7 +213,7 @@ test('saved outputs older than 7 days are deleted at session start; newer ones s
     [`${root}/mixed-session`]: [file('1.txt', 9), file('2.txt', 1)],
     [`${root}/new-session`]: [file('1.txt', 0)],
   }
-  const slash = (p: string) => p.replace(/\\/g, '/') // the engine hands fs events the platform's own separators
+  const slash = (p: string) => p.replace(/\\/g, '/').replace(/^.*\/(?=C:\/)/, '') // the engine hands fs events a native path; on macOS and Linux `C:/x` is relative, so the folder comes first
   on('fs.exists', (_, e) => ({ value: slash(e.path) === root }))
   on('fs.list', (_, e) => ({ value: tree[slash(e.path)] ?? [] }) as never)
   const runs: { argv: readonly string[]; init?: { env?: Record<string, string> } }[] = []

@@ -1,7 +1,8 @@
 import { type TestBody, expect, test } from 'claude-code/testing'
 
-// A fake disk and git beneath the plugin. Keys drop the drive and use '/', as the engine may hand either spelling on.
-const key = (p: string) => p.replace(/\\/g, '/').replace(/^[a-z]:/i, '')
+// A fake disk and git beneath the plugin. Keys use '/' and drop the drive, as the engine may hand either spelling
+// on, and what macOS and Linux put before it: there `c:/x` is a relative path.
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^(.*\/)?[a-z]:/i, '')
 type Host = { files: Map<string, string>; grep: number; commands: string[] }
 
 function fakeHost(on: Parameters<TestBody>[1], files: Record<string, string>, grepExit = 1): Host {
