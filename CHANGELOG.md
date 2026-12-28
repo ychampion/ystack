@@ -16,7 +16,6 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
-- The Antigravity and Devin `verify` guard went quiet for the rest of a session when its own record was damaged. It now starts afresh.
 
 ### New for Codex and OpenCode
 
