@@ -11,7 +11,7 @@ In a Claude cloud container (Claude Code 2.1.358, December 28, 2026), each in a 
 | `ystack-core` | Installs with its 14 mods. 0 of 14 load. |
 | `ystack` | Installs with its 43 mods and `self-learning`. 0 of 43 mods load; `self-learning`'s commands and skill do. The 63 skills never arrive, because a mod installs them. |
 | `./setup --host claude` | All 63 skills install and are listed. Their list adds about 25,500 characters to each call. |
-| `ystack-cloud` | 16 skills listed, about 2,000 tokens by Claude Code's own estimate. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
+| `ystack-cloud` | 40 skills, none listed: a small edit sends exactly as much as without the plugin. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
 
 For every mod, Claude Code gave the same reason: "this process started in a tool server's container, so no hooks module loads in it". That is Claude Code's own rule for that kind of container, and no change to a mod gets past it.
 
@@ -31,15 +31,49 @@ What each mod would need, from the events it hooks and what it calls. This matte
 
 ## Skills
 
-All 63 load. Every listed skill costs tokens on each call, so `ystack-cloud` carries the 16 that need only a repo and a shell.
+`ystack-cloud` carries the 40 skills that need only a repo and a shell. They sit outside the folders Claude Code lists, so they cost nothing until the plugin's hook, which reads your message locally, points at one.
 
-| Left out | Why |
+### What it costs, and how often the right one is picked
+
+Measured on 240 messages written by separate Claude sessions that saw the skill descriptions but not the matcher: 120 long ones, and 120 short, casual ones of 2 to 11 words with typos. In each set, 60 call for a skill and 60 are everyday, a quarter or more of those near misses. The matcher was tuned on other messages. Tokens are characters divided by four.
+
+| | Plain list, 30 skills | On demand, long messages | On demand, short messages |
+| --- | --- | --- | --- |
+| Needs a skill: named directly, about 50 tokens | - | 32 of 60 | 21 of 60 |
+| Needs a skill: got the index, about 400 tokens once | - | 25 of 60 | 36 of 60 |
+| Needs a skill: only a wrong one named | - | 3 of 60 | 0 of 60 |
+| Needs a skill: got nothing | - | 0 of 60 | 3 of 60 |
+| **Right skill within Claude's reach** | 60 of 60 on each set | 57 of 60 | 57 of 60 |
+| Everyday message: 0 tokens | none (about 3,400 every time) | 37 of 60 | 41 of 60 |
+| Everyday message: got the index or a wrong pointer | - | 23 of 60 | 19 of 60 |
+
+- "Within reach" means the hook named the right skill or showed the index. Given the index alone, a Claude session picked the right skill for all 60 short messages that needed one and none for the 60 everyday ones, the same as with full descriptions.
+- The hook leans towards showing the index, because silence means a skill nobody uses and the index is shown once. A session that does real work pays about 400 tokens, and it stays in the conversation as the plain list did from the start. A session of small edits and answers pays nothing.
+- Matching words alone is not enough. On 240 messages phrased as differently as possible it named the right skill for only 77, which is why the index exists.
+- Two full tries by a Claude agent, with a shorter list: it opened `flaky-test` for a test that kept going red, and opened nothing for a small script.
+
+Some work turns out to need a skill halfway. The hook also names one, once each per session, when checks fail three times in a row, when a test fails and then passes with nothing changed in between, and when a database migration is written. These reach subagents too. We tested that they fire; how often they help is not measured.
+
+Subagents don't see your message or the index, so Claude is told to put a skill's path in their brief. In claude.ai chat, where hooks don't run, the skills open only by hand, if at all.
+
+### On your own computer
+
+The same plugin works there, with the same costs. If ystack's setup already put the skills in `~/.claude/skills`, Claude Code lists them (about 25,500 characters for all 63) and the plugin stays quiet about those. To switch Claude Code to on demand:
+
+```bash
+~/ystack/setup --host claude --uninstall
+claude plugin install ystack-cloud --marketplace ychampion/ystack
+```
+
+What stays different: the 23 skills below aren't in the plugin, and the full mods run only where Claude Code loads them.
+
+| Not in the plugin | Why |
 | --- | --- |
 | `bun-playwright-runner-selection`, `cinematic-shot`, `clean-ui-shot`, `earshot`, `make-media`, `openbase`, `real-sound`, `taste`, `taste-skill`, `visualize` | Need a browser, media tools or a paid key, which a cloud session may not have |
 | `multi-agent-windows-hazards`, `windows-bash-backslash-halving` | About Windows |
-| `discover`, `idea-scout`, `sell`, `weekly`, `yc` | Keep their results in a founder folder that has to outlive the session |
-| `interrogate`, `recall`, `subagent-report-recovery`, `ystack-upgrade` | Need a second model's CLI, your past sessions, or a ystack checkout |
-| `arena`, `chores`, `codebase-design`, `design-principles`, `diagnosing-bugs`, `domain-modeling`, `empirical-research`, `eval-judge`, `eval-loop`, `grilling`, `improve-codebase-architecture`, `migrate-to-rust`, `pr`, `project-goals`, `prototype`, `research`, `retro`, `statechart`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `unhobble`, `wayfinder`, `wizard`, `writing-for-agents` | Nothing against them; left out to keep the list short |
+| `discover`, `sell`, `weekly`, `yc` | Keep their results in a founder folder that has to outlive the session |
+| `interrogate`, `statechart`, `subagent-report-recovery`, `ystack-upgrade` | Need a second model's CLI, Java, the session's own logs, or a ystack checkout |
+| `design-principles`, `empirical-research`, `project-goals` | New, and not in the plugin yet. `./setup` installs them |
 
 ### All 63 in Claude Code on the web
 
@@ -51,4 +85,4 @@ A cloud environment can run a setup script before Claude Code starts. This one i
 ~/ystack/setup --host claude
 ```
 
-Paste it into the environment's **Setup script** ([how](https://code.claude.com/docs/en/cloud-environments#setup-scripts)). Use this or `ystack-cloud`, not both, or skills are listed twice. The commands were run in a cloud container, not yet from an environment's own setup script.
+Paste it into the environment's **Setup script** ([how](https://code.claude.com/docs/en/cloud-environments#setup-scripts)). This lists all 63 on every call. The commands were run in a cloud container, not yet from an environment's own setup script.

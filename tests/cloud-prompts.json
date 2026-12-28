@@ -1,0 +1,1219 @@
+{
+ "long": [
+  {
+   "prompt": "make the sidebar 240px and collapse it under 768",
+   "ok": []
+  },
+  {
+   "prompt": "our security page needs a link to the soc2 report, pdf is at /public/soc2.pdf",
+   "ok": []
+  },
+  {
+   "prompt": "unused exports and dead files keep building up in this repo, i clean it by hand every couple months. i'd rather have an agent do a little bit of it every monday and open a small pr. what would i tell it",
+   "ok": [
+    "chores"
+   ]
+  },
+  {
+   "prompt": "put the price before the title on the product card on mobile only",
+   "ok": []
+  },
+  {
+   "prompt": "thinking of removing the --legacy-output option from the cli, nobody should be on it anymore... but check first pls, i got burned last time when some customer's cron was relying on it",
+   "ok": [
+    "blast-radius"
+   ]
+  },
+  {
+   "prompt": "can u mock up 3 or 4 ways the filter panel could look, fake data is fine, doesn't need to be real code. want to feel it before deciding",
+   "ok": [
+    "prototype"
+   ]
+  },
+  {
+   "prompt": "ok looks good, commit and push",
+   "ok": []
+  },
+  {
+   "prompt": "in train.py add an argument --warmup-steps default 500 and use it in the scheduler",
+   "ok": []
+  },
+  {
+   "prompt": "put my name and the year in the LICENSE, MIT",
+   "ok": []
+  },
+  {
+   "prompt": "our AGENTS.md is like 900 lines now and codex clearly stops reading halfway. cut it to what actually matters, keep the stuff about the monorepo layout and the commit format",
+   "ok": [
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "im going to hand the billing screens to a second claude while you do the api. write what i should paste to it so it doesnt go off and touch the auth code, and so i know when its really finished",
+   "ok": [
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "look at .claude/ (hooks, agents, settings) + CLAUDE.md. half of it was to babysit older models. i suspect it makes the new one worse, show me what you'd delete and prove it doesnt hurt",
+   "ok": [
+    "unhobble"
+   ]
+  },
+  {
+   "prompt": "new devs need to create a google oauth client, a stripe test account and paste 6 secrets in github. everyone gets stuck. make a script that takes them through it one by one, opens the right page and checks the value they paste",
+   "ok": [
+    "wizard"
+   ]
+  },
+  {
+   "prompt": "create a github action that runs pytest on push to main and on PRs, python 3.12",
+   "ok": []
+  },
+  {
+   "prompt": "our support bot answers ~300 tickets a day and i read maybe 10. i know a bad answer when i see it. want something that scores all of them the way i would, and i want to know how often it agrees with me before i trust it",
+   "ok": [
+    "eval-judge"
+   ]
+  },
+  {
+   "prompt": "the /v1/reports endpoint takes 6-9s for the big accounts, small ones are ok. needs to be under 1s, a customer is threatening to leave over it",
+   "ok": [
+    "perf-loop"
+   ]
+  },
+  {
+   "prompt": "i wrote .claude/skills/invoice-parser last week and im not sure claude ever picks it up, or picks it up at the wrong time. can you test that properly",
+   "ok": [
+    "eval-loop"
+   ]
+  },
+  {
+   "prompt": "users.phone is a varchar with all kind of formats in it, we need e164 and unique. table is 11M rows, app is running 24/7 and we deploy rolling. how do we get there",
+   "ok": [
+    "migration-plan"
+   ]
+  },
+  {
+   "prompt": "i cloned this from a client, never seen it before. looks like django + some celery + a go thing?? before we change anything give me the lay of the land",
+   "ok": [
+    "repo-map"
+   ]
+  },
+  {
+   "prompt": "make a page /changelog that renders the markdown files in content/changelog, newest at top",
+   "ok": []
+  },
+  {
+   "prompt": "wait stop",
+   "ok": []
+  },
+  {
+   "prompt": "the empty state on the invoices tab needs an illustration and a button that goes to /invoices/new. svg is in assets/empty-invoice.svg",
+   "ok": []
+  },
+  {
+   "prompt": "we're shipping 3.8 tomorrow. go through everything merged since 3.7 and write the thing our customers get in the in-app update popup. they're accountants so nothing technical",
+   "ok": [
+    "release-notes"
+   ]
+  },
+  {
+   "prompt": "install lodash.debounce and use it on the search input",
+   "ok": []
+  },
+  {
+   "prompt": "branch is ready, open it against develop and write up the description, last one i did just said \"fixes\" and i got yelled at",
+   "ok": [
+    "pr"
+   ]
+  },
+  {
+   "prompt": "the way we just did the shopify theme deploy (pull, diff, preview, push, smoke check) i do every week. make it so you know how to do it next time without me explaining, and check it really does it better than without",
+   "ok": [
+    "eval-loop"
+   ]
+  },
+  {
+   "prompt": "start the dev server on 3001, 3000 is taken",
+   "ok": []
+  },
+  {
+   "prompt": "add a `--json` output to `acme status` so i can pipe it in jq",
+   "ok": []
+  },
+  {
+   "prompt": "in rust how do i turn a Vec<String> into a &[&str]",
+   "ok": []
+  },
+  {
+   "prompt": "our main js chunk was 180kb in june and now its 410. i'd like something that runs by itself each night, brings it down a bit and quits when it's under 200",
+   "ok": [
+    "chores"
+   ]
+  },
+  {
+   "prompt": "what test framework are we using here? jest or vitest",
+   "ok": []
+  },
+  {
+   "prompt": "i want to change formatMoney() in packages/shared/src/money.ts to return minor units instead of a string. mobile and the admin both import that package i think, maybe the invoice worker too. can we just do it?",
+   "ok": [
+    "blast-radius"
+   ]
+  },
+  {
+   "prompt": "moving our dns from godaddy to cloudflare on saturday, i have to do it as only i have the logins. can you make me something in the terminal that tells me each click, waits for me and verifies before the next one",
+   "ok": [
+    "wizard"
+   ]
+  },
+  {
+   "prompt": "im a solo founder, considering a tool that tests mcp servers before companies install them. is there real pain here or am i imagining it? who else is doing it, go look at what people post",
+   "ok": [
+    "idea-scout",
+    "research"
+   ]
+  },
+  {
+   "prompt": "add an \"agent\" role to the roles dropdown next to admin and member (its for real estate agents)",
+   "ok": []
+  },
+  {
+   "prompt": "back from 2 weeks vacation. i was in the middle of the sso thing, no idea whats merged and whats still sitting on a branch",
+   "ok": [
+    "recall"
+   ]
+  },
+  {
+   "prompt": "So the plan: usage based billing. We meter api calls in redis, flush to postgres every minute, stripe meter events at end of the day, customers see live usage in the dashboard, hard cap for free tier. before anyone writes code i want you to tell me whats wrong with this and then split it in tasks for me and Karthik",
+   "ok": [
+    "grill"
+   ]
+  },
+  {
+   "prompt": "whats the difference between useMemo and useCallback here",
+   "ok": []
+  },
+  {
+   "prompt": "the landing hero is boring. have a few agents each make their own version seperately, then compare them and give me the best one with the good bits from the rest",
+   "ok": [
+    "arena"
+   ]
+  },
+  {
+   "prompt": "run the linter",
+   "ok": []
+  },
+  {
+   "prompt": "add the model name to the eval results table, its the `model` field in results.json",
+   "ok": []
+  },
+  {
+   "prompt": "we say workspace, org, account and tenant for i think 2 different things. sales says one thing, the db another. help me settle which word means what and write it down somewhere in the repo",
+   "ok": [
+    "domain-modeling"
+   ]
+  },
+  {
+   "prompt": "can you add pagination to GET /customers, limit & cursor same as we do in /orders",
+   "ok": []
+  },
+  {
+   "prompt": "add sentry to the flutter app. dsn is in .env.example already",
+   "ok": []
+  },
+  {
+   "prompt": "i finished the new drag and drop upload, branch feat/dropzone. before i open it for review i want before/after pics and a short clip of it working in there, our reviewers never check out the branch",
+   "ok": [
+    "pr-proof"
+   ]
+  },
+  {
+   "prompt": "first enterprise prospect asks for our security posture and honestly its all in my head. i want one page in the repo that says what data matters, who we are defending against, what's out of scope, and what coding agents are ok to do on their own",
+   "ok": [
+    "threat-model"
+   ]
+  },
+  {
+   "prompt": "not happy with the scheduling algorithm you came up with. can you do like 3 totally different ones from scratch in parallel, run them all on data/shifts_oct.json and keep whichever leaves the fewest unfilled shifts",
+   "ok": [
+    "arena",
+    "prototype"
+   ]
+  },
+  {
+   "prompt": "we set up our claude code config back in the sonnet 3.7 days: plan first hook, reviewer agent after every edit, \"think step by step\", 40 lines of ALWAYS and NEVER. on opus now and every task takes forever and burns tokens. what of this can go",
+   "ok": [
+    "unhobble"
+   ]
+  },
+  {
+   "prompt": "NotificationService has 23 public methods and every caller has to know in which order to call them. what should it look like from the outside instead",
+   "ok": [
+    "codebase-design"
+   ]
+  },
+  {
+   "prompt": "approve plan, go ahead with step 1",
+   "ok": []
+  },
+  {
+   "prompt": "migrate up and then seed, my local db is empty",
+   "ok": []
+  },
+  {
+   "prompt": "no, the other button. the one in the header",
+   "ok": []
+  },
+  {
+   "prompt": "have 2 free weeks in january and want to make some small open source dev tool ppl would really use. what are people complaining about rn around postgres / migrations / that area? with links not vibes",
+   "ok": [
+    "idea-scout"
+   ]
+  },
+  {
+   "prompt": "move the helper functions from utils.ts lines 80-140 into dates.ts and fix imports",
+   "ok": []
+  },
+  {
+   "prompt": "thanks, that works now",
+   "ok": []
+  },
+  {
+   "prompt": "write a regex that matches indian gst numbers",
+   "ok": []
+  },
+  {
+   "prompt": "show a yellow banner at the top \"We are investigating an incident with exports\" when INCIDENT_BANNER=true",
+   "ok": []
+  },
+  {
+   "prompt": "give me a sql for number of signups per week for the last 3 months, table users, created_at",
+   "ok": []
+  },
+  {
+   "prompt": "yes do it",
+   "ok": []
+  },
+  {
+   "prompt": "the date in the email footer still says 2025, make it dynamic",
+   "ok": []
+  },
+  {
+   "prompt": "Implement the rate limiter in internal/limit. One test at a time please, make it pass, then clean, then next one. Don't write whole thing at once.",
+   "ok": [
+    "tdd"
+   ]
+  },
+  {
+   "prompt": "Marta commented on #482 \"looks right but have you actually opened the page on a phone width?\" can you do that and put something in the pr so she can see it",
+   "ok": [
+    "pr-proof"
+   ]
+  },
+  {
+   "prompt": "the text on #1190 is outdated, i changed the approach since (no more polling, we use sse). rewrite it so the reviewer knows what theyre looking at",
+   "ok": [
+    "pr"
+   ]
+  },
+  {
+   "prompt": "i dont like the green. try something closer to our logo color",
+   "ok": []
+  },
+  {
+   "prompt": "continue",
+   "ok": []
+  },
+  {
+   "prompt": "you just wrote the file upload + the signed url endpoint, i'm about to push. go over what you wrote like someone who wants to break in, can i read another users files by changing the id for example",
+   "ok": [
+    "secure-diff"
+   ]
+  },
+  {
+   "prompt": "dockerfile: use node 22 alpine and copy only package files before install so the layer caches",
+   "ok": []
+  },
+  {
+   "prompt": "bump the version in package.json to 1.4.2",
+   "ok": []
+  },
+  {
+   "prompt": "set the vite build target to es2020",
+   "ok": []
+  },
+  {
+   "prompt": "our pricing engine is python/numpy in services/pricing and its the bottleneck. team wants to move it over to rust entirely. look at it, plan it and start porting",
+   "ok": [
+    "migrate-to-rust"
+   ]
+  },
+  {
+   "prompt": "just joined this company and got access today. no docs, the guy who wrote it left. how does a request get from the gateway to the db and how do i even run it locally",
+   "ok": [
+    "repo-map"
+   ]
+  },
+  {
+   "prompt": "you keep using console.log instead of our logger. its in CLAUDE.md, ive said it in chat probably 5 times. make it impossible",
+   "ok": [
+    "guardrails",
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "going to tag v0.12.0 of the cli. whats changed for people using it since 0.11.2? need text for the github page, put the renamed flags on top as people will hit that",
+   "ok": [
+    "release-notes"
+   ]
+  },
+  {
+   "prompt": "i think we should use zod there instead of the manual checks, can you switch it in this one file",
+   "ok": []
+  },
+  {
+   "prompt": "we decided yesterday to go with sqs instead of kafka, mostly ops cost. record that decision + why properly next to the others in docs/adr",
+   "ok": [
+    "domain-modeling"
+   ]
+  },
+  {
+   "prompt": "delete the branch feat/old-nav local and remote",
+   "ok": []
+  },
+  {
+   "prompt": "explain this error: error[E0502]: cannot borrow `self.items` as mutable because it is also borrowed as immutable",
+   "ok": []
+  },
+  {
+   "prompt": "squash my last 3 commits, message \"feat: bulk invite\"",
+   "ok": []
+  },
+  {
+   "prompt": "ok site is back. we were down from around 14:10 to 15:35 utc because the redis upgrade evicted all the sessions. put together a doc i can send to the team and two enterprise customers' contacts internally on what went on, when, and what we do so it doesnt repeat. deploy log is in ops/deploys.log and slack export in tmp/incident-channel.json",
+   "ok": [
+    "postmortem"
+   ]
+  },
+  {
+   "prompt": "rename the variable `res` to `invoice` in createInvoice, its confusing",
+   "ok": []
+  },
+  {
+   "prompt": "cant unit test anything in src/checkout because everything imports stripe and the db directly. where would you cut it so i can swap those out? talk me through the shape before changing files",
+   "ok": [
+    "codebase-design"
+   ]
+  },
+  {
+   "prompt": "our embedding job gets OOM killed at 32gb on the 4M doc set, it shouldnt need that much imo. jobs/embed_corpus.py. figure out where it all goes and get it to fit in 16",
+   "ok": [
+    "perf-loop"
+   ]
+  },
+  {
+   "prompt": "rebase on main pls, conflict in package-lock take theirs and reinstall",
+   "ok": []
+  },
+  {
+   "prompt": "third time im asking for this. the cart badge still shows 1 after you remove the last item. you \"fixed\" it twice and it comes back every time, i can make it happen 100% on the product page. find the real reason",
+   "ok": [
+    "debug-loop"
+   ]
+  },
+  {
+   "prompt": "sort the leaderboard by score desc then by name",
+   "ok": []
+  },
+  {
+   "prompt": "turn the animation duration down to 150ms, it feels slow",
+   "ok": []
+  },
+  {
+   "prompt": "add a multi-step form wizard component for the onboarding, 3 steps, use the Stepper we have in ui/",
+   "ok": []
+  },
+  {
+   "prompt": "generate a favicon set from logo.png",
+   "ok": []
+  },
+  {
+   "prompt": "add a dark mode toggle to settings page, we already have the css vars",
+   "ok": []
+  },
+  {
+   "prompt": "pls add a loading spinner to save button and disable it during request. also same for the delete button",
+   "ok": []
+  },
+  {
+   "prompt": "use the prototype font (Inter Tight) for the headings",
+   "ok": []
+  },
+  {
+   "prompt": "can we send a slack message to #sales when somebody submits the contact form? webhook url is SLACK_SALES_WEBHOOK",
+   "ok": []
+  },
+  {
+   "prompt": "translate en.json new keys to german and french, there are 7 missing ones",
+   "ok": []
+  },
+  {
+   "prompt": "write the proration calculator but start w the tests, i want to see them fail before you write any of the real code. cases: upgrade mid month, downgrade, cancel on the first day, feb 29",
+   "ok": [
+    "tdd"
+   ]
+  },
+  {
+   "prompt": "need to split `address` json blob in customers into real columns (street, city, zip, country). prod postgres, two services write to it. dont want downtime and i want to be able to go back if it goes wrong",
+   "ok": [
+    "migration-plan"
+   ]
+  },
+  {
+   "prompt": "how do i get the k8s pod logs from the container that crashed before this one",
+   "ok": []
+  },
+  {
+   "prompt": "which skill did you just use for that? just curious",
+   "ok": []
+  },
+  {
+   "prompt": "does apple allow linking out to a web checkout from the ios app in the EU and US right now? i keep reading different things in blog posts. want it from apple docs / the actual rulings, saved in docs/ so i can share w our lawyer",
+   "ok": [
+    "research"
+   ]
+  },
+  {
+   "prompt": "TypeError: Cannot read properties of undefined (reading 'map')\n    at OrdersTable (OrdersTable.tsx:41:22)\n\norders is undefined while loading, just add a default",
+   "ok": []
+  },
+  {
+   "prompt": "add a unit test for slugify with a couple of unicode inputs",
+   "ok": []
+  },
+  {
+   "prompt": "we're about to let customers plug their own webhooks and their own aws creds in. we never wrote down anything about security for this product. help me work out what someone would come after and what we don't care about, ask me stuff if you need",
+   "ok": [
+    "threat-model"
+   ]
+  },
+  {
+   "prompt": "test_webhook_retry_ordering went red again on main, i hit rerun and it went green. this is happening maybe 1 of 8 runs and everyone just reruns now",
+   "ok": [
+    "flaky-test"
+   ]
+  },
+  {
+   "prompt": "yesterday another session was working on the kafka consumer rewrite and it ran out of context. pick it up from there, but first tell me what was done and whats left",
+   "ok": [
+    "recall"
+   ]
+  },
+  {
+   "prompt": "need to know exactly how stripe, adyen and paddle handle webhook retries: how many times, backoff, signature expiry. read the official docs and leave me notes in the repo, ill work on something else meanwhile",
+   "ok": [
+    "research"
+   ]
+  },
+  {
+   "prompt": "i want to add teams to the app (right now its single user accounts). theres a lot i havent decided, like who owns the projects, what happens w billing, invites. ask me what you need to know first and then write it up",
+   "ok": [
+    "grill"
+   ]
+  },
+  {
+   "prompt": "csv export has the wrong totals since some time last week. v0.41 was fine, main is wrong, theres like 70 commits in between. same input file gives wrong number every time: fixtures/orders_march.csv should be 18,204.50 and we get 18,197.10",
+   "ok": [
+    "debug-loop"
+   ]
+  },
+  {
+   "prompt": "gonna make this repo public in an hour after i commit whats staged. anything in there i will regret? keys, internal hostnames, that kind of stuff",
+   "ok": [
+    "secure-diff"
+   ]
+  },
+  {
+   "prompt": "add a `created_by` param to the listProjects query and pass it from the route",
+   "ok": []
+  },
+  {
+   "prompt": "npm audit\n\n14 vulnerabilities (3 moderate, 9 high, 2 critical)\n\nTo address issues that do not require attention, run:\n  npm audit fix\n\nTo address all issues (including breaking changes), run:\n  npm audit fix --force\n\nsort this out without breaking the build",
+   "ok": [
+    "dep-upgrade"
+   ]
+  },
+  {
+   "prompt": "where do we set the cors headers?",
+   "ok": []
+  },
+  {
+   "prompt": "https://github.com/oldlab/seqalign — 14k lines of C from 2004, segfaults on large genomes. i want the whole thing in rust, no unsafe, same outputs byte for byte",
+   "ok": [
+    "migrate-to-rust"
+   ]
+  },
+  {
+   "prompt": "this is the 4th time someone merged a query without the tenant_id filter. reviewers catch it sometimes. i dont want to depend on people noticing, what can we put in place so it just cant get in",
+   "ok": [
+    "guardrails"
+   ]
+  },
+  {
+   "prompt": "change \"Sign up free\" to \"Start free trial\" everywhere on the marketing site",
+   "ok": []
+  },
+  {
+   "prompt": "is there an open pr for the search thing? link me",
+   "ok": []
+  },
+  {
+   "prompt": "the ios ui test for onboarding passes on my mac every time but on the github runner it dies like half the time with \"Failed to find matching element\". was about to wrap it in a retry(3) but feels wrong",
+   "ok": [
+    "flaky-test",
+    "debug-loop"
+   ]
+  },
+  {
+   "prompt": "we're still on next 13 and react 18, need to get to current. pages router mostly, some app dir. dont want one giant commit that i cant revert",
+   "ok": [
+    "dep-upgrade"
+   ]
+  },
+  {
+   "prompt": "what does this do\n\nawk -F, 'NR>1 {a[$3]+=$5} END {for (k in a) print k, a[k]}' sales.csv",
+   "ok": []
+  },
+  {
+   "prompt": "not sure if order status should be one enum or separate payment/fulfilment states. hack something small i can click or run through the weird cases with, we'll throw it away after",
+   "ok": [
+    "prototype"
+   ]
+  },
+  {
+   "prompt": "last night's nightly load wrote 0 rows to the warehouse and nobody noticed until the CFO opened the dashboard at 11. it's fixed now. can you go through the airflow logs + the commits from yesterday and write up how that happened, no finger pointing please, Dana feels bad enough",
+   "ok": [
+    "postmortem"
+   ]
+  },
+  {
+   "prompt": "changed the summarizer prompt and it *feels* better but i cant prove it to my cofounder. i have ~200 old outputs in runs/. how do we put a number on it that matches what i think is good",
+   "ok": [
+    "eval-judge"
+   ]
+  }
+ ],
+ "short": [
+  {
+   "prompt": "perfect thx, leave footer as it is",
+   "ok": []
+  },
+  {
+   "prompt": "open SKILL.md and fix the typo in line 3",
+   "ok": []
+  },
+  {
+   "prompt": "every friday something shud remove unused code by itself",
+   "ok": [
+    "chores"
+   ]
+  },
+  {
+   "prompt": "run the seed script again with 200 users",
+   "ok": []
+  },
+  {
+   "prompt": "changing default timeout 30s to 5s, will smth die",
+   "ok": [
+    "blast-radius"
+   ]
+  },
+  {
+   "prompt": "hack smth dirty to check if turn order states work",
+   "ok": [
+    "prototype"
+   ]
+  },
+  {
+   "prompt": "no not that, the other file with same name",
+   "ok": []
+  },
+  {
+   "prompt": "add 8px more padding around player health bar",
+   "ok": []
+  },
+  {
+   "prompt": "model dropdown in settings shud say sonnet 5 not 4",
+   "ok": []
+  },
+  {
+   "prompt": "cursor rules 900 lines, cut it",
+   "ok": [
+    "agent-writing",
+    "unhobble"
+   ]
+  },
+  {
+   "prompt": "write prompt for sub agent that scrape flight prices",
+   "ok": [
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "agent setup burn so many tokens since new model, trim",
+   "ok": [
+    "unhobble",
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "make script that guide cofounder thru aws key setup",
+   "ok": [
+    "wizard"
+   ]
+  },
+  {
+   "prompt": "npm install n build, tell me if it pass",
+   "ok": []
+  },
+  {
+   "prompt": "score support bot answers automatic like i would",
+   "ok": [
+    "eval-judge"
+   ]
+  },
+  {
+   "prompt": "feed scroll laggy af on android",
+   "ok": [
+    "perf-loop"
+   ]
+  },
+  {
+   "prompt": "my lint skill never fires, check n fix",
+   "ok": [
+    "eval-loop",
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "need split name into first n last, 4m rows live",
+   "ok": [
+    "migration-plan"
+   ]
+  },
+  {
+   "prompt": "new hire monday, needs 1 page how this code works",
+   "ok": [
+    "repo-map"
+   ]
+  },
+  {
+   "prompt": "merge #212 when ci is green, then delete branch",
+   "ok": []
+  },
+  {
+   "prompt": "remove console.log from cart.tsx",
+   "ok": []
+  },
+  {
+   "prompt": "jump height shud be 2.5 instead of 2",
+   "ok": []
+  },
+  {
+   "prompt": "tagging 1.8 tmrw, tell users what changed",
+   "ok": [
+    "release-notes"
+   ]
+  },
+  {
+   "prompt": "install rust on this vm, stable one, i need cargo",
+   "ok": []
+  },
+  {
+   "prompt": "branch done, write description for reviewers",
+   "ok": [
+    "pr"
+   ]
+  },
+  {
+   "prompt": "always do same steps for shopify deploy, make it reusable",
+   "ok": [
+    "eval-loop",
+    "agent-writing"
+   ]
+  },
+  {
+   "prompt": "whats diff between useMemo and useCallback again",
+   "ok": []
+  },
+  {
+   "prompt": "sort leaderboard by score desc then name, top 50 only",
+   "ok": []
+  },
+  {
+   "prompt": "print the current git tag n its date",
+   "ok": []
+  },
+  {
+   "prompt": "agent keep docker image small while i sleep",
+   "ok": [
+    "chores"
+   ]
+  },
+  {
+   "prompt": "put loading spinner while the images are fetching",
+   "ok": []
+  },
+  {
+   "prompt": "wanna remove getUser helper, who depend on it",
+   "ok": [
+    "blast-radius"
+   ]
+  },
+  {
+   "prompt": "9 github secrets to set, walk me thru",
+   "ok": [
+    "wizard"
+   ]
+  },
+  {
+   "prompt": "any gap in vet clinic software worth building for",
+   "ok": [
+    "idea-scout"
+   ]
+  },
+  {
+   "prompt": "save this screenshot to docs/images folder",
+   "ok": []
+  },
+  {
+   "prompt": "where is the stripe thing at",
+   "ok": [
+    "recall"
+   ]
+  },
+  {
+   "prompt": "thinking to add multiplayer, ask me stuff b4 we start",
+   "ok": [
+    "grill"
+   ]
+  },
+  {
+   "prompt": "why u stopped? finish the rest of list",
+   "ok": []
+  },
+  {
+   "prompt": "pricing page 3 diffrent ways, keep best",
+   "ok": [
+    "arena",
+    "prototype"
+   ]
+  },
+  {
+   "prompt": "do same thing for the ios side too",
+   "ok": []
+  },
+  {
+   "prompt": "put security@ mail in footer instead of info@",
+   "ok": []
+  },
+  {
+   "prompt": "account vs workspace vs org, settle the words",
+   "ok": [
+    "domain-modeling"
+   ]
+  },
+  {
+   "prompt": "set learning rate to 3e-4 in config.yaml",
+   "ok": []
+  },
+  {
+   "prompt": "does pandas merge keep order of left df",
+   "ok": []
+  },
+  {
+   "prompt": "put b4/after numbers on my branch so they believe me",
+   "ok": [
+    "pr-proof",
+    "pr"
+   ]
+  },
+  {
+   "prompt": "need doc on what hackers want from our wallet app",
+   "ok": [
+    "threat-model"
+   ]
+  },
+  {
+   "prompt": "make few agents each try the matching algo, take winner",
+   "ok": [
+    "arena"
+   ]
+  },
+  {
+   "prompt": "on opus 5 now, hooks feel useless",
+   "ok": [
+    "unhobble"
+   ]
+  },
+  {
+   "prompt": "payments module has 40 exported functions, make interface sane",
+   "ok": [
+    "codebase-design"
+   ]
+  },
+  {
+   "prompt": "update react docs link in readme, its dead",
+   "ok": []
+  },
+  {
+   "prompt": "drop rows where price is null in notebook cell 4",
+   "ok": []
+  },
+  {
+   "prompt": "ok continue",
+   "ok": []
+  },
+  {
+   "prompt": "free weekend, what devs complain abt lately",
+   "ok": [
+    "idea-scout"
+   ]
+  },
+  {
+   "prompt": "email field shud trim spaces b4 submit",
+   "ok": []
+  },
+  {
+   "prompt": "start dev server on 4000 n give me url",
+   "ok": []
+  },
+  {
+   "prompt": "swap logo with the new svg in assets",
+   "ok": []
+  },
+  {
+   "prompt": "ideas page link 404s, route is /idea now",
+   "ok": []
+  },
+  {
+   "prompt": "add dark mode toggle in settings screen, under language",
+   "ok": []
+  },
+  {
+   "prompt": "yes go with second one, but keep old colors",
+   "ok": []
+  },
+  {
+   "prompt": "squash my last 3 commits in one",
+   "ok": []
+  },
+  {
+   "prompt": "failing spec for tax rounding, then make it pass",
+   "ok": [
+    "tdd"
+   ]
+  },
+  {
+   "prompt": "reviewer wanna see new modal actually working",
+   "ok": [
+    "pr-proof"
+   ]
+  },
+  {
+   "prompt": "fill the body for #482, its empty now",
+   "ok": [
+    "pr"
+   ]
+  },
+  {
+   "prompt": "show toast when user click copy link",
+   "ok": []
+  },
+  {
+   "prompt": "nah revert that pls, liked it more before",
+   "ok": []
+  },
+  {
+   "prompt": "any holes in my upload endpoint?",
+   "ok": [
+    "secure-diff"
+   ]
+  },
+  {
+   "prompt": "restart docker containers, only api and queue, leave db alone",
+   "ok": []
+  },
+  {
+   "prompt": "hide the tab bar when keyboard is open",
+   "ok": []
+  },
+  {
+   "prompt": "delete the old outage banner from homepage",
+   "ok": []
+  },
+  {
+   "prompt": "whole python pricing engine in rust pls",
+   "ok": [
+    "migrate-to-rust"
+   ]
+  },
+  {
+   "prompt": "just cloned this, wtf is it",
+   "ok": [
+    "repo-map"
+   ]
+  },
+  {
+   "prompt": "want bots merging small fixes themself, what checks needed",
+   "ok": [
+    "guardrails"
+   ]
+  },
+  {
+   "prompt": "customers ask whats different since october build",
+   "ok": [
+    "release-notes"
+   ]
+  },
+  {
+   "prompt": "how i undo last commit but keep the files",
+   "ok": []
+  },
+  {
+   "prompt": "write down why we chose kafka over sqs for later",
+   "ok": [
+    "domain-modeling"
+   ]
+  },
+  {
+   "prompt": "tail last 50 lines of nginx log on staging",
+   "ok": []
+  },
+  {
+   "prompt": "conflict in package-lock, just take theirs",
+   "ok": []
+  },
+  {
+   "prompt": "i meant staging not prod sorry",
+   "ok": []
+  },
+  {
+   "prompt": "db down 2h last nite, write up pls",
+   "ok": [
+    "postmortem"
+   ]
+  },
+  {
+   "prompt": "pls add terraform output for the bucket name",
+   "ok": []
+  },
+  {
+   "prompt": "cant test notifier without real smtp, where do i cut it",
+   "ok": [
+    "codebase-design"
+   ]
+  },
+  {
+   "prompt": "training epoch take 40 min, shud be like 10",
+   "ok": [
+    "perf-loop"
+   ]
+  },
+  {
+   "prompt": "make the header sticky on mobile, desktop is fine",
+   "ok": []
+  },
+  {
+   "prompt": "cart total wrong when coupon used twice, fixed it 2x already",
+   "ok": [
+    "debug-loop",
+    "tdd"
+   ]
+  },
+  {
+   "prompt": "stash my stuff and pull main",
+   "ok": []
+  },
+  {
+   "prompt": "add judge name column to the hackathon table",
+   "ok": []
+  },
+  {
+   "prompt": "add slow motion for 1 sec when boss dies",
+   "ok": []
+  },
+  {
+   "prompt": "commit this as wip n push",
+   "ok": []
+  },
+  {
+   "prompt": "typo in hero, its receive not recieve",
+   "ok": []
+  },
+  {
+   "prompt": "add csv export btn on invoices table",
+   "ok": []
+  },
+  {
+   "prompt": "make the menu animation faster, like 300ms",
+   "ok": []
+  },
+  {
+   "prompt": "make new branch from main called dark-mode n switch to it",
+   "ok": []
+  },
+  {
+   "prompt": "which port is redis running on in docker compose",
+   "ok": []
+  },
+  {
+   "prompt": "tests first then code, for coupon stacking rules",
+   "ok": [
+    "tdd"
+   ]
+  },
+  {
+   "prompt": "orders from mongo to postgres, no downtime",
+   "ok": [
+    "migration-plan"
+   ]
+  },
+  {
+   "prompt": "change btn color to #ff5500 on landing page",
+   "ok": []
+  },
+  {
+   "prompt": "run pending migrations on my local db, not the staging",
+   "ok": []
+  },
+  {
+   "prompt": "real limits of apple push api?",
+   "ok": [
+    "research"
+   ]
+  },
+  {
+   "prompt": "hmm ok but use the smaller icon",
+   "ok": []
+  },
+  {
+   "prompt": "bump version in package.json to 1.4.2, nothing else pls",
+   "ok": []
+  },
+  {
+   "prompt": "who wud even attack us",
+   "ok": [
+    "threat-model"
+   ]
+  },
+  {
+   "prompt": "checkout e2e red 1 in 5 runs",
+   "ok": [
+    "flaky-test"
+   ]
+  },
+  {
+   "prompt": "what did we finish on auth yesterday n whats left",
+   "ok": [
+    "recall"
+   ]
+  },
+  {
+   "prompt": "s3 vs r2 egress price from official pages, save it",
+   "ok": [
+    "research"
+   ]
+  },
+  {
+   "prompt": "here is billing plan, find holes then split in tasks",
+   "ok": [
+    "grill"
+   ]
+  },
+  {
+   "prompt": "login broke since tuesday, no clue which change",
+   "ok": [
+    "debug-loop"
+   ]
+  },
+  {
+   "prompt": "did i leave any keys in what i changed",
+   "ok": [
+    "secure-diff"
+   ]
+  },
+  {
+   "prompt": "looks good, keep going till all screens done",
+   "ok": []
+  },
+  {
+   "prompt": "npm audit screaming 14 highs, sort it",
+   "ok": [
+    "dep-upgrade"
+   ]
+  },
+  {
+   "prompt": "rename var usrCnt to userCount in this file only",
+   "ok": []
+  },
+  {
+   "prompt": "port this c++ parser to rust",
+   "ok": [
+    "migrate-to-rust"
+   ]
+  },
+  {
+   "prompt": "raw sql commited again, block it forever",
+   "ok": [
+    "guardrails"
+   ]
+  },
+  {
+   "prompt": "wait dont touch the billing folder for now",
+   "ok": []
+  },
+  {
+   "prompt": "run only the login test once, show output",
+   "ok": []
+  },
+  {
+   "prompt": "ci green only after i rerun it, why",
+   "ok": [
+    "flaky-test"
+   ]
+  },
+  {
+   "prompt": "get us off react native 0.71",
+   "ok": [
+    "dep-upgrade"
+   ]
+  },
+  {
+   "prompt": "where is env file for the worker located",
+   "ok": []
+  },
+  {
+   "prompt": "mock onboarding quick, not sure how shud feel",
+   "ok": [
+    "prototype",
+    "arena"
+   ]
+  },
+  {
+   "prompt": "lost webhooks saturday, logs in /tmp, need timeline n causes",
+   "ok": [
+    "postmortem"
+   ]
+  },
+  {
+   "prompt": "need to know if v2 summarizer prompt beats v1",
+   "ok": [
+    "eval-judge",
+    "eval-loop"
+   ]
+  }
+ ]
+}
