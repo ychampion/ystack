@@ -150,18 +150,18 @@ export function decide(input, { dir = stateDir() } = {}) {
 
 // Claude Code's cloud sessions (`--host claude`) use the same record, with Claude Code's tool names. The gate is
 // off there until YSTACK_CLOUD_VERIFY is 1: a cloud app may already have ended its turn with a message to the
-// person, and sending Claude back then makes it post twice.
+// person, and sending Claude back then makes it post twice. Codex uses it too, always on.
 
 const DEVIN_EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'notebook_edit', 'Write', 'Edit', 'NotebookEdit'])
 const DEVIN_SHELL_TOOLS = new Set(['exec', 'shell_command', 'Bash'])
 const PATCH_FILE = /^\*\*\* (?:Add|Update) File: (.+)$/gm
 
-/** The files a Devin edit-tool call wrote, from whichever field names it uses. */
+/** The files an edit-tool call wrote, from whichever field names the host uses (Codex: the patch in `command`). */
 export function devinEditedFiles(toolInput) {
   const ti = toolInput && typeof toolInput === 'object' ? toolInput : {}
   const out = []
   for (const k of ['file_path', 'path', 'target_file', 'filePath', 'notebook_path']) if (typeof ti[k] === 'string' && ti[k]) out.push(ti[k])
-  for (const k of ['patch', 'input', 'diff']) {
+  for (const k of ['patch', 'input', 'diff', 'command']) {
     if (typeof ti[k] !== 'string') continue
     for (const m of ti[k].matchAll(PATCH_FILE)) out.push(m[1].trim())
   }

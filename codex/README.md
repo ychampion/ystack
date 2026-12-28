@@ -10,6 +10,17 @@ Material for driving the [Codex CLI](https://github.com/openai/codex) well, espe
 Skills in [`../skills/`](../skills/) install for Codex too: `./setup --host codex` puts them in
 `${CODEX_HOME:-~/.codex}/skills`.
 
+## Install from Codex
+
+```sh
+codex plugin marketplace add ychampion/ystack
+codex plugin add ystack-guards@ystack   # the three guards, as Codex hooks
+codex plugin add ystack@ystack          # the skills
+```
+
+Skip the last line if you installed the skills with `./setup`, or each skill is listed twice. What the guards
+stop: [`plugins/ystack-guards`](plugins/ystack-guards/).
+
 ## With the `codex-ladder` mod
 
 If you start Codex runs from Claude Code, the [`codex-ladder`](../claude/mods/codex-ladder/) mod checks

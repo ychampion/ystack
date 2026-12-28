@@ -12,16 +12,18 @@
 // `--host claude` is for Claude Code's cloud sessions (the `ystack-cloud` plugin): Claude Code's own input, and
 // answers through `toClaude`. There the guards act only when CLAUDE_CODE_REMOTE is `true`, because a plugin
 // turned on for a claude.ai account also loads on the person's own computer, where the mods do this job.
+//
+// `--host codex` is for Codex: the same input, with patches in `tool_input.command`, and answers through `toCodex`.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-/** The host that started this script: `devin` or `claude` when run with `--host <name>`, else `antigravity`. */
+/** The host that started this script: `devin`, `claude` or `codex` when run with `--host <name>`, else `antigravity`. */
 export function hostFrom(argv) {
   const k = argv.indexOf('--host')
   const name = k >= 0 ? argv[k + 1] : undefined
-  return name === 'devin' || name === 'claude' ? name : 'antigravity'
+  return name === 'devin' || name === 'claude' || name === 'codex' ? name : 'antigravity'
 }
 export const HOST = hostFrom(process.argv)
 
@@ -49,6 +51,19 @@ export function toClaude(ans, event) {
   }
   return toDevin(ans, event)
 }
+
+/**
+ * The same answer for Codex. Codex refuses `permissionDecision: "ask"` as unsupported and then runs the
+ * command, so an "ask" becomes a block that has the agent put the question to the user.
+ */
+export function toCodex(ans) {
+  if (ans?.decision === 'ask') {
+    return { decision: 'block', reason: `${ans.reason ?? ''}\n\nAsk the user before going further. If they want it, they run the command themselves.`.trim() }
+  }
+  return toDevin(ans)
+}
+
+const ANSWER = { devin: toDevin, claude: toClaude, codex: toCodex }
 
 /**
  * True when this module is the script node was started with (not imported by a test). Compares real paths:
@@ -106,7 +121,7 @@ export async function runHook(guard, handler, { pass, budgetMs = 20_000, host = 
     if (done) return
     done = true
     try {
-      process.stdout.write(JSON.stringify(host === 'devin' ? toDevin(obj, event) : host === 'claude' ? toClaude(obj, event) : obj))
+      process.stdout.write(JSON.stringify(ANSWER[host] ? ANSWER[host](obj, event) : obj))
     } catch {}
     // Pending sockets or child processes must not keep the hook alive past its answer.
     setTimeout(() => process.exit(0), 50).unref?.()
@@ -153,12 +168,12 @@ export function commandCwd(input, args) {
   return path.resolve(c)
 }
 
-// Devin's shell tool is `exec`; `shell_command` is the name hooks imported from Windsurf use. `Bash` is Claude Code's.
+// Devin's shell tool is `exec`; `shell_command` is the name hooks imported from Windsurf use. `Bash` is Claude Code's and Codex's.
 const SHELL_TOOLS = new Set(['exec', 'shell_command', 'Bash'])
 
 /**
  * The shell command a PreToolUse call is about to run, and the folder it runs in, from either host's
- * input; undefined when the call is not a shell command. Devin and Claude Code: `tool_input.command`, run in its `cwd`
+ * input; undefined when the call is not a shell command. Devin, Claude Code and Codex: `tool_input.command`, run in its `cwd`
  * (else the session's cwd, else the project folder Devin names in DEVIN_PROJECT_DIR).
  */
 export function shellCall(input) {
