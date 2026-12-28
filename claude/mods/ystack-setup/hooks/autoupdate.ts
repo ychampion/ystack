@@ -4,6 +4,11 @@
 // mods. Quiet unless something changed or needs the person; one toast says what happened, and a warning
 // is said once, not at every start.
 //
+// A session with no terminal (`claude -p`, the Agent SDK, apps built on it such as T3 Code) updates later and
+// less often: once a turn has ended and the session is still open, at most once a day. A one-shot run has
+// exited by then, so it never waits on an update or leaves one half done. CI, cloud containers and machines
+// that turned updates off don't update this way at all (mayUpdateUnattended).
+//
 // Safety:
 // - git only touches a folder that is the top of its own repository, on a branch, with no merge, rebase or
 //   bisect under way; it only fast-forwards, never over local changes, and never resets or stashes.
@@ -13,6 +18,8 @@
 
 /** The environment variables auto-update reads (the engine lists each one a mod reads). */
 export type EnvName = 'HOME' | 'USERPROFILE' | 'CODEX_HOME' | 'APPDATA' | 'LOCALAPPDATA' | 'ProgramFiles' | 'CLAUDE_CODE_GIT_BASH_PATH' | 'GIT_SSH_COMMAND'
+/** What says that a session with nobody at a terminal should leave its tools alone. */
+export type OffSwitch = 'CI' | 'CLAUDE_CODE_REMOTE' | 'DISABLE_AUTOUPDATER' | 'DISABLE_UPDATES' | 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC' | 'FORCE_AUTOUPDATE_PLUGINS'
 
 export type RunResult = { exitCode: number; stdout: string; stderr: string }
 export type Io = {
@@ -27,6 +34,7 @@ export type Io = {
   get: (key: string) => Promise<unknown>
   set: (key: string, value: unknown) => Promise<void>
   now: () => Promise<number>
+  pause: (ms: number) => Promise<void>
 }
 
 export const LAST_RUN = 'autoUpdate.lastRun'
@@ -40,6 +48,12 @@ export const BUNDLE_ID = 'ystack@ystack'
 export const UPSTREAM = 'https://github.com/ychampion/ystack.git'
 /** A second session (or a reload) within this long of the last run does nothing. */
 export const COOLDOWN_MS = 2 * 60_000
+/** The same, for a session with no terminal: apps start a new one for every conversation. */
+export const UNATTENDED_COOLDOWN_MS = 24 * 60 * 60_000
+/** How long after a turn such a session waits first. By then a one-shot run has exited. */
+export const IDLE_MS = 20_000
+/** How long a session waits to see whether another one claimed the same pass. */
+export const CLAIM_MS = 2_000
 /** The folders setup copies out to the agents. */
 export const COPIED = ['skills', 'antigravity/plugins', 'devin/plugins', 'claude/agents']
 
@@ -52,6 +66,13 @@ const samePath = (a: string, b: string, isWindows: boolean) => {
   const x = norm(nativePath(a, isWindows))
   const y = norm(nativePath(b, isWindows))
   return isWindows ? x.toLowerCase() === y.toLowerCase() : x === y
+}
+
+/** False in CI, in a cloud container, and where plugin updates were turned off (Claude Code's own variables). */
+export function mayUpdateUnattended(env: Partial<Record<OffSwitch, string | undefined>>): boolean {
+  const isSet = (n: OffSwitch) => !['', '0', 'false'].includes((env[n] ?? '').trim().toLowerCase())
+  if (isSet('CI') || isSet('CLAUDE_CODE_REMOTE')) return false
+  return isSet('FORCE_AUTOUPDATE_PLUGINS') || !(isSet('DISABLE_AUTOUPDATER') || isSet('DISABLE_UPDATES') || isSet('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))
 }
 
 async function home(io: Io): Promise<string> {
@@ -333,23 +354,30 @@ let running = false
 
 /**
  * One auto-update pass. Returns the toast text, or undefined when there is nothing to tell.
- * `force` skips the cooldown (the manual command) and repeats warnings already given.
+ * `force` skips the cooldown (the manual command) and repeats warnings already given. `unattended` is a
+ * session with no terminal: it runs once a day, and since many can start together, only one of them runs.
  */
-export async function autoUpdate(io: Io, { force = false } = {}): Promise<string | undefined> {
+export async function autoUpdate(io: Io, { force = false, unattended = false } = {}): Promise<string | undefined> {
   if (running) return force ? 'An update is already running in this session.' : undefined
   const now = await io.now()
   const last = Number(await io.get(LAST_RUN)) || 0
-  if (!force && now - last < COOLDOWN_MS) return undefined
+  if (!force && now - last < (unattended ? UNATTENDED_COOLDOWN_MS : COOLDOWN_MS)) return undefined
   running = true
   try {
-    await io.set(LAST_RUN, now)
-    return await pass(io, force)
+    // The fraction tells this session's claim from another's made in the same millisecond.
+    const claim = unattended ? now + Math.random() : now
+    await io.set(LAST_RUN, claim)
+    if (unattended) {
+      await io.pause(CLAIM_MS)
+      if ((await io.get(LAST_RUN)) !== claim) return undefined
+    }
+    return await pass(io, force, unattended)
   } finally {
     running = false
   }
 }
 
-async function pass(io: Io, force: boolean): Promise<string | undefined> {
+async function pass(io: Io, force: boolean, unattended: boolean): Promise<string | undefined> {
   const said: string[] = []
   // A warning is said once per situation (its key), not at every start; news is always said.
   const before = ((await io.get(SAID)) ?? {}) as Record<string, string>
@@ -393,6 +421,7 @@ async function pass(io: Io, force: boolean): Promise<string | undefined> {
     if (m.updated.length > 0) said.push(`${plural(m.updated.length, 'ystack mod')} updated (${m.updated.join(', ')}): restart Claude Code or run /reload-plugins to load them.`)
     if (m.failed.length > 0) warn('mods', `failed:${m.failed.join(',')}`, `Couldn't update ${m.failed.join(', ')}; run /ystack-upgrade.`)
   }
-  await io.set(SAID, warnings)
+  // An app may not show what a mod says, so the next terminal session still gives the warning.
+  if (!unattended) await io.set(SAID, warnings)
   return said.length > 0 ? said.join(' ') : undefined
 }

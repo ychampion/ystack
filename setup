@@ -1016,7 +1016,7 @@ if [ "$UNINSTALL" -eq 0 ] && [ "$QUIET" -eq 0 ]; then
     echo "  Codex guards     codex plugin marketplace add $MARKETPLACE_REPO && codex plugin add ystack-guards@$MARKETPLACE_NAME"
   fi
   if [ "$want_opencode" -eq 1 ] && ! grep -qs 'opencode/plugins/ystack-guards' "$(host_home opencode)"/opencode.json*; then
-    echo "  OpenCode guards  opencode plugin add 'github:$MARKETPLACE_REPO::path:opencode/plugins/ystack-guards'"
+    echo "  OpenCode guards  opencode plugin add 'github:$MARKETPLACE_REPO#main::path:opencode/plugins/ystack-guards'"
   fi
   if [ "$MODE" = copy ]; then
     echo "  Skills were copied, not linked: re-run ./setup after every git pull, or use /ystack-upgrade."

@@ -12,7 +12,7 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 ## What you will notice
 
-At each start and `/reload-plugins`, updates ystack in the background (pulls the checkout, refreshes the skills, updates the mods) and says in a toast what changed. With the full `ystack` bundle and no ystack skills yet, the first start also clones ystack to `~/ystack` and installs its skills for every agent it finds; once only, so a skill you remove stays removed.
+At each start and `/reload-plugins`, updates ystack in the background (pulls the checkout, refreshes the skills, updates the mods) and says in a toast what changed. In apps built on the Agent SDK, such as T3 Code, it does so once a day after a reply; one-shot `claude -p` runs and CI update only with `claude -p "/ystack-setup update"`. With the full `ystack` bundle and no ystack skills yet, the first start also clones ystack to `~/ystack` and installs its skills for every agent it finds; once only, so a skill you remove stays removed.
 
 ## Settings
 
@@ -21,7 +21,7 @@ In `/config`, under `ystack-setup`.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `haikuModel` | `claude-haiku-5-5` | The Haiku model the 100k auto-compact item sets. ANTHROPIC_DEFAULT_HAIKU_MODEL, when set, wins over this. |
-| `autoUpdate` | on | At each start and /reload-plugins: pull a newer ystack checkout (fast-forward only, never over local changes), re-run its setup for the agents that have ystack, and update the installed ystack mods. Turn off to update only with /ystack-upgrade. |
+| `autoUpdate` | on | At each start and /reload-plugins, and once a day in apps built on the Agent SDK: pull a newer ystack checkout (fast-forward only, never over local changes), re-run its setup for the agents that have ystack, and update the installed ystack mods. Turn off to update only with /ystack-upgrade. |
 
 ## Turn it off
 
