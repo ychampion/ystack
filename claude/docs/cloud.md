@@ -9,8 +9,8 @@ In a Claude cloud container (Claude Code 2.1.358, December 28, 2026), each in a 
 | Tried | Result |
 | --- | --- |
 | `ystack-core` | Installs with its 14 mods. 0 of 14 load. |
-| `ystack` | Installs with its 43 mods and `self-learning`. 0 of 43 mods load; `self-learning`'s commands and skill do. The 60 skills never arrive, because a mod installs them. |
-| `./setup --host claude` | All 60 skills install and are listed. Their list adds about 24,000 characters to each call. |
+| `ystack` | Installs with its 43 mods and `self-learning`. 0 of 43 mods load; `self-learning`'s commands and skill do. The 63 skills never arrive, because a mod installs them. |
+| `./setup --host claude` | All 63 skills install and are listed. Their list adds about 25,500 characters to each call. |
 | `ystack-cloud` | 16 skills listed, about 2,000 tokens by Claude Code's own estimate. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
 
 For every mod, Claude Code gave the same reason: "this process started in a tool server's container, so no hooks module loads in it". That is Claude Code's own rule for that kind of container, and no change to a mod gets past it.
@@ -31,7 +31,7 @@ What each mod would need, from the events it hooks and what it calls. This matte
 
 ## Skills
 
-All 60 load. Every listed skill costs tokens on each call, so `ystack-cloud` carries the 16 that need only a repo and a shell.
+All 63 load. Every listed skill costs tokens on each call, so `ystack-cloud` carries the 16 that need only a repo and a shell.
 
 | Left out | Why |
 | --- | --- |
@@ -39,9 +39,9 @@ All 60 load. Every listed skill costs tokens on each call, so `ystack-cloud` car
 | `multi-agent-windows-hazards`, `windows-bash-backslash-halving` | About Windows |
 | `discover`, `idea-scout`, `sell`, `weekly`, `yc` | Keep their results in a founder folder that has to outlive the session |
 | `interrogate`, `recall`, `subagent-report-recovery`, `ystack-upgrade` | Need a second model's CLI, your past sessions, or a ystack checkout |
-| `arena`, `chores`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `eval-judge`, `eval-loop`, `grilling`, `improve-codebase-architecture`, `migrate-to-rust`, `pr`, `prototype`, `research`, `retro`, `statechart`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `unhobble`, `wayfinder`, `wizard`, `writing-for-agents` | Nothing against them; left out to keep the list short |
+| `arena`, `chores`, `codebase-design`, `design-principles`, `diagnosing-bugs`, `domain-modeling`, `empirical-research`, `eval-judge`, `eval-loop`, `grilling`, `improve-codebase-architecture`, `migrate-to-rust`, `pr`, `project-goals`, `prototype`, `research`, `retro`, `statechart`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `unhobble`, `wayfinder`, `wizard`, `writing-for-agents` | Nothing against them; left out to keep the list short |
 
-### All 60 in Claude Code on the web
+### All 63 in Claude Code on the web
 
 A cloud environment can run a setup script before Claude Code starts. This one installs every skill:
 
