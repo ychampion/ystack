@@ -13,10 +13,12 @@
 
 - The Antigravity and Devin `verify` guard went quiet for the rest of a session when its own record was damaged. It now starts afresh.
 
-### New for Codex
+### New for Codex and OpenCode
 
 - **`ystack-guards` for Codex.** push-guard, package-bouncer and verify run as Codex hooks: `codex plugin marketplace add ychampion/ystack && codex plugin add ystack-guards@ystack`. Checked in Codex CLI 0.180 against a scripted model: a force-push to `main`, a push carrying a key and an install of a made-up package were stopped, and an unchecked edit was sent back once.
 - The skills install the same way, without a clone: `codex plugin add ystack@ystack`. Adding ystack as a Codex marketplace used to list the Claude Code mods, which Codex can't run.
+
+- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
 
 ### New, off by default
 
