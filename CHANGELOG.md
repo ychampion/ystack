@@ -11,6 +11,11 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
+### Documentation and tests
+
+- The README names the Claude Code version that mods need, and `npx skills add ychampion/ystack` for picking skills without a clone.
+- Every pull request runs the repo's tests: the drift and unit tests, `setup` on Linux, macOS and Windows, and `claude plugin test` for every mod. CONTRIBUTING.md and issue forms say how to report and change things.
+
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
