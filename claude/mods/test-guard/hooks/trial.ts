@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import { TEST_FILE } from './tamper.ts'
+import { isTest } from './detect.mjs'
 import { type Survivor, apply, changedLines, mutants, spread, survivorsNote } from './mutate.ts'
 
 // Runs the turn's new tests against small changes to the turn's own code, in a copy of the project. The person's
@@ -79,7 +79,7 @@ export async function trial($: EngineInterface, touched: Touched, temp: string):
     const text = await $.fs.read(`${root}/${rel}`).catch(() => undefined)
     if (typeof text !== 'string') continue
     const lines = changedLines(before ?? '', text)
-    if (!TEST_FILE.test(rel)) sources.push({ rel, text, lines })
+    if (!isTest(rel)) sources.push({ rel, text, lines })
     else if ([...lines].some(n => /\b(?:it|test)(?:\.\w+)*\s*\(|^\s*(?:async\s+)?def\s+test_/.test(text.split('\n')[n - 1] ?? ''))) {
       tests.push(rel)
       testText += text

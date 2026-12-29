@@ -24,18 +24,6 @@
     "changelog": "`receipts`, option `disclose`: files deleted, release config changed, errors swallowed or checks removed that you did not ask for and the message leaves out are sent back once for a short list."
   },
   {
-    "id": "test-guard-tamper",
-    "mod": "test-guard",
-    "option": "tamper",
-    "value": true,
-    "title": "Refuse weaker tests as a fix",
-    "line": "Refuses once to skip, delete or loosen a test when you asked for a fix.",
-    "cost": "no model call; one repeated call when it fires",
-    "status": "tested",
-    "measured": "In 906 logged test edits made during fixes it finds 7, all real weakenings, several with a good reason. Eval not measured: too easy, plain Claude got full marks on two cases (3 runs per arm).",
-    "changelog": "New mod `test-guard`, option `tamper`: while a fix was asked for, an edit that makes a test weaker is refused once and goes through when sent again with the reason; a test weakened by a shell command gets a remark."
-  },
-  {
     "id": "test-guard-mutants",
     "mod": "test-guard",
     "option": "mutants",

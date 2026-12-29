@@ -1,16 +1,16 @@
 {
   "name": "test-guard",
-  "version": "0.1.0",
-  "description": "Keeps tests honest. Tamper: while you asked for a fix, an edit that makes a test weaker (deleted, skipped, assertions removed or loosened, tolerance widened, snapshots re-recorded) is refused once, and goes through when sent again with the reason. Mutants: new tests are run against small changes to the new code, in a copy, and the changes they miss are sent back once. Both off until you turn them on.",
+  "version": "0.2.0",
+  "description": "Keeps tests honest. A change that makes a test check less (deleted, skipped, assertions removed or loosened, snapshots re-recorded as a fix) waits until you agree: you're asked, or say so in the chat, or type /test-guard allow. Ordinary test edits go through. Off until you turn it on: new tests are run against small changes to the new code, in a copy, and the changes they miss are sent back once.",
   "author": {
     "name": "ychampion"
   },
   "userConfig": {
     "tamper": {
       "type": "boolean",
-      "title": "Refuse weaker tests as a fix",
-      "description": "When you asked for a bug or failing test to be fixed, refuse once an edit that deletes, skips or loosens a test instead; the same call goes through when sent again with the reason. No model call; one repeated call when it fires.",
-      "default": false
+      "title": "Ask before a test is weakened",
+      "description": "Hold back a change that deletes, skips or loosens a test, or takes it out of the run, until you ask for it or allow it. Also looks at each commit and at the end of a turn, for `.only` and for tests a script changed. No model call, and nothing is added to a conversation until it fires.",
+      "default": true
     },
     "mutants": {
       "type": "boolean",
