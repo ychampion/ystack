@@ -34,6 +34,8 @@ There are more than 40 mods and 60 skills in all, and the skills work in Codex, 
 
 ## Install for Claude Code: start with the core
 
+Mods load in Claude Code 2.1.287 and later: `claude --version` shows yours, `claude update` gets the newest.
+
 At the prompt of a Claude Code terminal session:
 
 ```text
@@ -134,6 +136,12 @@ Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `packag
 git clone https://github.com/ychampion/ystack.git ~/ystack && ~/ystack/setup
 ```
 
+Without a clone, for any agent that reads skills, pick the ones you want:
+
+```bash
+npx skills add ychampion/ystack
+```
+
 Eleven to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd`, `taste` and `openbase` (browser work through OpenBase; `npx @afterfault/openbase connect <agent> --local` adds its tools).
 
 Setup installs every skill in `skills/` for each agent you have (Claude Code, Codex, OpenCode, Antigravity, Devin). For Antigravity it also installs the `ystack-guards` plugin into `~/.gemini/config/plugins`; quit the Antigravity app before updating or removing it, because the app keeps the folder open. For Devin (Devin Desktop and the `devin` CLI) it installs the same guards as a Devin plugin and registers it with `devin plugins install --local`, which needs the CLI logged in once (`devin auth login`); Desktop picks it up in its next session. Run it again to update them. Machine-specific values, including your git identity, thresholds, and paths, are settings you fill in at install.
@@ -215,6 +223,10 @@ You can also use [`claude/tools/usage-report.py`](claude/tools/usage-report.py) 
 ```bash
 python claude/tools/usage-report.py --days 14
 ```
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the test commands.
 
 ## License
 

@@ -45,8 +45,9 @@ function world(on: On, shellAnswer: (command: string, env: Map<string, string>) 
     }
     return { value: { exitCode: 1, stdout: '', stderr: 'unexpected', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  // The kit hands paths over resolved; one spelling per file here.
-  const key = (p: string) => p.replace(/\//g, '\\')
+  // The kit hands paths over resolved; one spelling per file here. On macOS and Linux `C:\x` is a relative path, so
+  // the folder it was resolved against comes off first.
+  const key = (p: string) => p.replace(/^.*\/(?=C:)/, '').replace(/\//g, '\\')
   on('fs.read', async ($, e) => (w.files.has(key(e.path)) ? { value: w.files.get(key(e.path)) as string } : { deny: 'ENOENT' }))
   on('fs.write', async ($, e) => {
     w.files.set(key(e.path), e.text)

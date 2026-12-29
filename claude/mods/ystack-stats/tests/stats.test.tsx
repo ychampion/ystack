@@ -9,7 +9,7 @@ type OnT = Parameters<TestBody>[1]
 const NOW = Date.parse('2026-06-15T12:00:00Z')
 const HOME = '/home/t'
 const PROJ = `${HOME}/.claude/projects`
-const key = (p: string) => p.replace(/\\/g, '/').replace(/^[a-z]:/i, '')
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^(.*\/)?[a-z]:/i, '') // on macOS and Linux `C:/x` is relative, so a folder comes before it
 
 type U = { fresh?: number; write?: number; read?: number; out?: number; w1h?: number }
 const line = (id: string, minsAgo: number, u: U, extra: Record<string, unknown> = {}) =>
