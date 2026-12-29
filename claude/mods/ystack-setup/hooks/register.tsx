@@ -2,11 +2,11 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentEdit, ApplyRecord, SettingEdit } from '../types'
-import { hub, startHub } from './hub.ts'
+import { hub, hubReply, startHub } from './hub.ts'
 import { AGENTS, type Ctx, ITEMS, KEEP, type Settings, type State, SUBAGENT_MODELS, agentState, effectivePick, get, modelId } from './items.ts'
 import { BOM, claudeDir, freeBackup, norm, parseSettings, readOrUndefined } from './files.ts'
 import { isEmptyObject, rawAt, removeAt, sameJson, setAt } from './jsonedit.ts'
-import { autoUpdate, type Io } from './autoupdate.ts'
+import { IDLE_MS, autoUpdate, type Io, mayUpdateUnattended } from './autoupdate.ts'
 
 const PANE = 'ystack-setup'
 const STACK = 'undo-stack'
@@ -289,13 +289,14 @@ async function engineIo($: EngineInterface): Promise<Io> {
     get: k => $.store.get(k),
     set: (k, v) => $.store.set(k, v),
     now: () => $.clock.now(),
+    pause: ms => $.clock.sleep(ms),
   }
 }
 
 /** Runs one auto-update pass and shows what changed; errors go to a toast, never into the session. */
-async function runAutoUpdate($: EngineInterface, force: boolean): Promise<string | undefined> {
+async function runAutoUpdate($: EngineInterface, how: { force?: boolean; unattended?: boolean } = {}): Promise<string | undefined> {
   try {
-    const said = await autoUpdate(await engineIo($), { force })
+    const said = await autoUpdate(await engineIo($), how)
     if (said) $.ui.toast(said, { timeoutMs: 15_000 })
     return said
   } catch (err) {
@@ -303,6 +304,31 @@ async function runAutoUpdate($: EngineInterface, force: boolean): Promise<string
     $.ui.toast(msg, { timeoutMs: 15_000 })
     return msg
   }
+}
+
+/** A session with no terminal that may update once it goes idle, and whether that is already on its way. */
+let updatesWhenIdle = false
+let isIdleUpdateDue = false
+
+async function mayUpdateHere($: EngineInterface): Promise<boolean> {
+  return mayUpdateUnattended({
+    CI: await $.env.get('CI'),
+    CLAUDE_CODE_REMOTE: await $.env.get('CLAUDE_CODE_REMOTE'),
+    DISABLE_AUTOUPDATER: await $.env.get('DISABLE_AUTOUPDATER'),
+    DISABLE_UPDATES: await $.env.get('DISABLE_UPDATES'),
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'),
+    FORCE_AUTOUPDATE_PLUGINS: await $.env.get('FORCE_AUTOUPDATE_PLUGINS'),
+  })
+}
+
+/** After a turn in a session with no terminal: update if the session is still open a moment later. */
+function updateWhenIdle($: EngineInterface) {
+  if (!updatesWhenIdle || isIdleUpdateDue) return
+  isIdleUpdateDue = true
+  $.clock.after(IDLE_MS, () => {
+    isIdleUpdateDue = false
+    void runAutoUpdate($, { unattended: true })
+  })
 }
 
 export const register: Register = (on, options) => {
@@ -313,13 +339,22 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'ystack-setup', description: 'Recommended Claude Code settings: tick, Apply, Undo. "/ystack-setup check" prints a report; "/ystack-setup update" updates ystack now' })
     await startHub($, e.isInteractive).catch(() => undefined)
     // In the background, so the session never waits on git or the network. A reload runs this again.
-    if (opts.autoUpdate !== false && e.isInteractive) void runAutoUpdate($, false)
+    if (opts.autoUpdate !== false && e.isInteractive) void runAutoUpdate($)
+    updatesWhenIdle = opts.autoUpdate !== false && !e.isInteractive && (await mayUpdateHere($).catch(() => false))
     return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+    if (e.agentId !== undefined) return done
+    if (typeof e.answer === 'string') hubReply($, e.answer)
+    updateWhenIdle($)
+    return done
   })
 
   on('command.run', { command: 'ystack-setup' }, async ($, e) => {
     if (e.args.trim() === 'check') return { text: await report($, opts) }
-    if (e.args.trim() === 'update') return { text: (await runAutoUpdate($, true)) ?? 'ystack is up to date: nothing to pull, refresh or update.' }
+    if (e.args.trim() === 'update') return { text: (await runAutoUpdate($, { force: true })) ?? 'ystack is up to date: nothing to pull, refresh or update.' }
     const n = (await readStack($)).length
     await update($, undoable, () => n)
     await $.ui.open({ id: PANE, title: 'ystack setup' })

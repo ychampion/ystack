@@ -30,7 +30,7 @@ The same install makes Claude finish properly: `verify` sends it back when it sa
 
 There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
 
-> **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
+> **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod [update themselves](#update). Issues and requests are welcome.
 
 ## Install for Claude Code: start with the core
 
@@ -89,13 +89,23 @@ Each mod is independent. What each one does, with its settings: [`claude/README.
 
 ## Update
 
-ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle, `ystack-core` and the starter set), every Claude Code start and every `/reload-plugins` checks for a newer ystack in the background:
+ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle, `ystack-core` and the starter set), Claude Code checks for a newer ystack in the background:
 
 - it pulls your checkout when the remote has something newer (fast-forward only; never over local changes, which it tells you about instead);
 - it re-runs setup for every agent that already has ystack skills (Claude Code, Codex, OpenCode, Antigravity, Devin), so their copies follow too;
 - it updates the installed ystack mods whose version changed.
 
-One line tells you what changed; restart or `/reload-plugins` to load updated mods. `/ystack-setup update` runs it now. To turn it off, set the mod's `autoUpdate` option to off (`/plugin`, `ystack-setup`, Configure).
+When it checks depends on how you use ystack:
+
+| Where | When |
+| --- | --- |
+| Claude Code in a terminal | Every start and every `/reload-plugins`. One line tells you what changed |
+| T3 Code and other apps built on the Agent SDK | Once a day, about 20 seconds after a reply. Your next conversation has the new version |
+| `claude -p`, scripts and CI | When you run `claude -p "/ystack-setup update"` |
+| Guards added with `codex plugin` or `opencode plugin` | When you open Codex or OpenCode, which update them on their own. Codex then asks you to review the hooks again, and runs them once you have |
+| Skills in Codex, OpenCode, Antigravity and Devin, and the Antigravity and Devin guards | With Claude Code, as above. Without it, run `/ystack-upgrade` in the agent, or `cd ~/ystack && git pull --ff-only && ./setup --host installed` |
+
+Restart or `/reload-plugins` to load updated mods. `/ystack-setup update` runs it now, in a terminal or an app. To turn it off, set the mod's `autoUpdate` option to off (`/plugin`, `ystack-setup`, Configure). Apps also leave ystack alone where `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set.
 
 Or update by hand:
 
@@ -114,7 +124,7 @@ Restart Claude Code after an update to load the new versions.
 
 ## Headless: `claude -p` and harnesses
 
-ystack works when Claude Code runs headless: `claude -p`, the Agent SDK, and apps built on them such as T3 Code. Install it the same way; the harness runs the same Claude Code, so it loads the same mods and skills.
+ystack works when Claude Code runs headless: `claude -p`, the Agent SDK, and apps built on them such as T3 Code. Install it the same way; the harness runs the same Claude Code, so it loads the same mods and skills. An app that passes the Agent SDK its own `settingSources` has to include `user`, as T3 Code does. Updates work a little differently there: see [Update](#update).
 
 Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `package-bouncer`, `iron-rules`, `model-router` and the rest). What needs a person is skipped: panes and the prompt box don't exist, toasts and status lines arrive as `ui_toast` and `ui_status` events the harness can show or ignore, and no mod starts a turn of its own. `context-meter` doesn't hand off or compact by itself there, since an unasked turn would show up in the harness's chat; Claude Code's own auto-compaction still runs. Commands you type, such as `/review-panel` or `/queue`, work as they do in a terminal.
 
@@ -162,7 +172,7 @@ codex plugin add ystack@ystack
 ### Guards for OpenCode
 
 ```bash
-opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'
+opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'
 ```
 
 push-guard and package-bouncer, before every shell command OpenCode runs.

@@ -3,7 +3,7 @@
 Two guards for OpenCode, run before every shell command. Plain JavaScript, no dependencies.
 
 ```sh
-opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'
+opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'
 ```
 
 | Guard | What it does |
@@ -16,7 +16,8 @@ runs out of time or can't reach a registry lets the command through. The guards 
 no security boundary: a git alias or an escaped word can hide a push, and a command run by another plugin or an
 MCP server doesn't pass through them.
 
-`opencode plugin list` shows it, `opencode plugin remove` takes it out.
+`opencode plugin list` shows it, `opencode plugin remove` takes it out. OpenCode updates it when you open OpenCode;
+`opencode plugin update` does it now.
 
 ## Editing
 

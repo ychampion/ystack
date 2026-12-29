@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- **`ystack-setup` 0.2.4: ystack updates in T3 Code and other apps too.** Updates started only from a terminal session, so an install used only through an app built on the Agent SDK stayed at its first version, without the bundle's skills. Those sessions now update once a day, about 20 seconds after a reply. One-shot `claude -p` runs and CI change nothing by themselves; `claude -p "/ystack-setup update"` updates them. The README says how each agent gets its updates.
+- The OpenCode guards' install line now names the branch, which OpenCode needs: `opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'`.
 - `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on. In `ystack-cloud`, a check that fails counts as a check.
 - **`prompt-diet` 0.3.0: long lists came back in every session.** Once the mod's store reached 4 MB, every write failed and the skill, agent and tool lists went out at full length, in new sessions and after each compaction, with no message. On one machine the first call after a compaction went from 74.5k tokens to 43.0k with the fix, and a new session from 73.4k to 42.6k. The store now cleans itself, and a failed write no longer stops the shortening. If you use `prompt-diet`, this is the reason to update.
 - `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
@@ -24,7 +26,7 @@
 - **`ystack-guards` for Codex.** push-guard, package-bouncer and verify run as Codex hooks: `codex plugin marketplace add ychampion/ystack && codex plugin add ystack-guards@ystack`. Checked in Codex CLI 0.180 against a scripted model: a force-push to `main`, a push carrying a key and an install of a made-up package were stopped, and an unchecked edit was sent back once.
 - The skills install the same way, without a clone: `codex plugin add ystack@ystack`. Adding ystack as a Codex marketplace used to list the Claude Code mods, which Codex can't run.
 
-- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
+- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
 
 ### New, off by default
 

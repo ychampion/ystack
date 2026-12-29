@@ -18,6 +18,9 @@ codex plugin add ystack-guards@ystack   # the three guards, as Codex hooks
 codex plugin add ystack@ystack          # the skills
 ```
 
+Codex updates both when you open it, then asks you to review the changed hooks; they run once you have.
+`codex plugin marketplace upgrade ystack` updates them now, for machines that only run `codex exec`.
+
 Skip the last line if you installed the skills with `./setup`, or each skill is listed twice. What the guards
 stop: [`plugins/ystack-guards`](plugins/ystack-guards/).
 

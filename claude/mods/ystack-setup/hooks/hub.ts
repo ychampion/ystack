@@ -105,6 +105,11 @@ export async function startHub($: EngineInterface, isInteractive: boolean): Prom
   $.ui.toast('ystack has extras that are off until you want them: /ystack. For a one-line idea now and then: /ystack ideas on', { timeoutMs: 15_000 })
 }
 
+/** After a reply, from the mod's one turn.complete hook. */
+export function hubReply($: EngineInterface, answer: string): void {
+  void idea($, 'reply', answer).catch(() => undefined)
+}
+
 export const hub: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if ((e.origin.kind === 'composer' || e.origin.kind === 'bridge') && e.command === undefined) void idea($, 'prompt', e.text).catch(() => undefined)
@@ -115,12 +120,6 @@ export const hub: Register = on => {
     if (isWanted && e.agentId === undefined) void idea($, 'command', e.command).catch(() => undefined)
     return next(e)
   }).catch(($, e, next) => next(e))
-
-  on('turn.complete', async ($, e, next) => {
-    const done = await next(e)
-    if (e.agentId === undefined && typeof e.answer === 'string') void idea($, 'reply', e.answer).catch(() => undefined)
-    return done
-  })
 
   on('command.run', { command: 'ystack' }, async ($, e) => {
     const [cmd = '', arg = ''] = e.args.trim().split(/\s+/)
