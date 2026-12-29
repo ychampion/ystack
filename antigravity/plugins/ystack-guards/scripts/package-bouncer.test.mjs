@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { decide, editDistance, isTypingSlip, lookalikeOf, npmVulns, osvVulns, parseInstalls, pickVersion, sortVulns } from './package-bouncer.mjs'
+import { decide, editDistance, isPrerelease, isTypingSlip, lookalikeOf, npmVulns, osvVulns, parseInstalls, pickVersion, pinned, sortVulns } from './package-bouncer.mjs'
 import { toClaude } from './lib.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -203,6 +203,46 @@ test('with OSV out of reach, known problems come from PyPI and npm themselves', 
   assert.equal(down.decision, 'allow')
   assert.match(down.note, /couldn't check left-pad@1\.3\.0 for known security problems/)
   assert.deepEqual(toClaude(down, 'PreToolUse'), { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: down.note } })
+})
+
+test("in Claude's cloud sessions a version that is too new is swapped for an older one, so nobody waits", async () => {
+  const fresh = NOW - 3 * DAY
+  const reg = {
+    ...REGISTRY,
+    lib: { created: OLD, versions: { '1.0.0': OLD, '1.1.0': OLD + DAY, '2.0.0-9': OLD + 2 * DAY, '2.0.0': fresh } },
+    'fix-release': { created: OLD, versions: { '1.0.0': OLD, '1.0.1': fresh } }, // the new version is the security fix
+    'pypi:uvicorn': { created: OLD, versions: { '0.30.0': OLD, '0.31.0': fresh } },
+  }
+  const vulns = { 'fix-release@1.0.0': [{ id: 'GHSA-1', affected: [{ package: { name: 'fix-release' }, ranges: [{ events: [{ fixed: '1.0.1' }] }] }] }] }
+  const run = (cmd, host = 'claude', f = fakeFetch(reg, { vulns })) => decide(input(cmd), { fetchFn: f, now: NOW, host })
+  const swap = await run('npm i lib')
+  assert.equal(swap.decision, 'deny')
+  assert.match(swap.reason, /lib@2\.0\.0 came out 3 days ago, too recently to be trusted\. Install lib@1\.1\.0 instead\./)
+  assert.match(swap.reason, /If the user asked for the newest one.*ask them first/)
+  assert.deepEqual(await run('npm i lib@1.1.0'), { decision: 'allow' })
+  assert.match((await run('pip install "uvicorn[standard]>=0.29"')).reason, /Install uvicorn\[standard\]==0\.30\.0 instead/)
+  // Still a question: that exact version was named, no older one fits, the older one has a hole, or the package itself is new.
+  for (const c of ['npm i lib@2.0.0', 'npm i lib@^2.0.0', 'npm i fix-release', 'npm i brand-new-thing']) assert.equal((await run(c)).decision, 'ask', c)
+  assert.match((await run('npm i fix-release')).reason, /The one before it, 1\.0\.0, has a known security problem/)
+  // Both kinds in one command: refused, with the question kept in the message.
+  const both = await run('npm i lib brand-new-thing')
+  assert.equal(both.decision, 'deny')
+  assert.match(both.reason, /lib@1\.1\.0 instead[\s\S]*brand-new-thing was first published/)
+  // The other hosts have a person there: they ask as before.
+  for (const h of ['antigravity', 'devin', 'codex']) assert.equal((await run('npm i lib', h)).decision, 'ask', h)
+  // The older version couldn't be checked: ask.
+  const blind = fakeFetch(reg)
+  assert.equal((await run('npm i lib', 'claude', async (u, i) => (/osv\.dev|advisories/.test(u) ? { ok: false, status: 403, json: async () => ({}) } : blind(u, i)))).decision, 'ask')
+})
+
+test('the older version is written the way the command wrote the package', () => {
+  const spec = cmd => parseInstalls(cmd)[0]
+  assert.equal(pinned(spec('npm create vite@latest app'), '6.1.0'), 'vite@6.1.0')
+  assert.equal(pinned(spec('npm i @types/node@^20'), '20.1.0'), '@types/node@20.1.0')
+  assert.equal(pinned(spec('npm i old@npm:react@^18'), '18.2.0'), 'old@npm:react@18.2.0')
+  assert.equal(pinned(spec('pip install "uvicorn[standard]>=0.29"'), '0.30.0'), 'uvicorn[standard]==0.30.0')
+  assert.equal(isPrerelease('5.0.0-9'), true)
+  assert.equal(isPrerelease('1.0.post1'), false)
 })
 
 test('malware is stopped with or without a fixed version, and a fix that is not published yet is no fix', () => {

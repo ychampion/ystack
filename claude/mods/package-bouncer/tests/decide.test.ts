@@ -334,6 +334,7 @@ test('version ranges pick what the package manager would', async () => {
   expect(compareVersions('1.10.0', '1.9.0')).toBeGreaterThan(0)
   expect(compareVersions('2.0.0', '2.0.0rc1')).toBeGreaterThan(0)
   expect(compareVersions('1.0.post1', '1.0')).toBeGreaterThan(0)
+  expect(compareVersions('5.0.0-9', '5.0.0')).toBeLessThan(0)
   expect(compareVersions('v1.2.3', '1.2.3')).toBe(0)
 })
 
