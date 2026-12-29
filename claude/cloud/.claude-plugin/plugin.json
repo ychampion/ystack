@@ -1,6 +1,6 @@
 {
   "name": "ystack-cloud",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "ystack for Claude's cloud sessions, where mods may not load: 43 engineering skills that cost nothing until one fits your message, and guards that stop pushes carrying keys, repos made public, force-pushes to main, and made-up or brand-new packages. The guards act only in cloud sessions.",
   "author": {
     "name": "ychampion"

@@ -224,3 +224,19 @@ export function lookalikeOf(name: string, eco: Ecosystem): string | undefined {
   }
   return best?.name
 }
+
+/**
+ * Whether `name` differs from `twin` the way a typing slip does: two neighbours swapped, a letter repeated, or
+ * characters that look the same (l, 1 and i; 0 and o). Those names are asked about however old the package is.
+ */
+export function isTypingSlip(name: string, twin: string): boolean {
+  const bones = (s: string) => s.toLowerCase().replace(/[1i]/g, 'l').replace(/0/g, 'o').replace(/[-_.]/g, '').replace(/(.)\1+/g, '$1')
+  const a = name.toLowerCase()
+  const b = twin.toLowerCase()
+  if (a === b) return false
+  if (bones(a) === bones(b)) return true
+  if (a.length !== b.length) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
+}

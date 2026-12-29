@@ -142,6 +142,18 @@ test('look-alike names are denied unless popular in their own right', async () =
   expect(judge(spec('preact'), { kind: 'found', facts: quiet, vulns: [] }, CFG, NOW).denies).toEqual([])
 })
 
+test('a long release history answers for a name near a popular one', async () => {
+  const long = { '0.4.0': { age: 3300 }, '0.5.0': { age: 2900 }, '0.7.0': { age: 2200 }, '0.8.0': { age: 1100 } }
+  const level = (name: string, versions: Parameters<typeof packument>[0], downloads?: number) =>
+    judge(spec(name), { kind: 'found', facts: npmFacts(packument(versions), downloads === undefined ? undefined : { downloads }), vulns: [] }, CFG, NOW).denies.length
+  expect(level('ladash', long)).toBe(0) // download counts out of reach
+  expect(level('ladash', long, 4_000)).toBe(0)
+  expect(level('ladash', long, 40)).toBe(1) // hardly anyone uses it
+  expect(level('lodahs', long)).toBe(1) // a typing slip, however old
+  expect(level('ladash', { '1.0.0': { age: 3300 }, '1.0.1': { age: 3299 } })).toBe(1)
+  expect(level('ladash', { '1.0.0': { age: 300 }, '1.1.0': { age: 200 }, '1.2.0': { age: 100 }, '1.3.0': { age: 50 } })).toBe(1)
+})
+
 test('npm security placeholders are denied', async () => {
   const facts = npmFacts(packument({ '0.0.1-security': { age: 100 } }, 500, '0.0.1-security'), { downloads: 10 })
   const j = judge(spec('evil-pkg'), { kind: 'found', facts, vulns: [] }, CFG, NOW)

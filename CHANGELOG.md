@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- `package-bouncer` (0.1.1) and the package guard for Antigravity, Devin, Codex, OpenCode and `ystack-cloud` (0.2.2): established packages whose names are close to a popular one no longer stop an install. `pip install pyte` was held back as a misspelling of `pytz`. Release dates from the registry now count next to downloads: two years old, with releases on at least four days spread over a year. That also covers cloud sessions that can't reach the download counts. Names shaped like a typing slip (`lodahs`, `corejs`) are still held back unless they are widely used.
 - **`ystack-setup` 0.2.4: ystack updates in T3 Code and other apps too.** Updates started only from a terminal session, so an install used only through an app built on the Agent SDK stayed at its first version, without the bundle's skills. Those sessions now update once a day, about 20 seconds after a reply. One-shot `claude -p` runs and CI change nothing by themselves; `claude -p "/ystack-setup update"` updates them. The README says how each agent gets its updates.
 - The OpenCode guards' install line now names the branch, which OpenCode needs: `opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'`.
 - `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on. In `ystack-cloud`, a check that fails counts as a check.

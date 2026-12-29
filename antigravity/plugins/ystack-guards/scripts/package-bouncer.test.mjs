@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { decide, editDistance, lookalikeOf, parseInstalls, pickVersion } from './package-bouncer.mjs'
+import { decide, editDistance, isTypingSlip, lookalikeOf, parseInstalls, pickVersion } from './package-bouncer.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const fixture = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'pre-tool-use.json'), 'utf8'))
@@ -16,7 +16,7 @@ const DAY = 86_400_000
 const iso = t => new Date(t).toISOString()
 
 /** A fake registry: `pkgs` maps name -> { created, versions: { v: publishedAt } , downloads }. */
-function fakeFetch(pkgs, { down = false, vulns = {} } = {}) {
+function fakeFetch(pkgs, { down = false, noStats = false, vulns = {} } = {}) {
   const calls = []
   const fn = async (url, init) => {
     calls.push(url)
@@ -48,7 +48,7 @@ function fakeFetch(pkgs, { down = false, vulns = {} } = {}) {
       return json({ info: { version: vs[vs.length - 1] }, releases: Object.fromEntries(vs.map(v => [v, [{ upload_time_iso_8601: iso(p.versions[v]), yanked: false }]])) })
     }
     m = /^https:\/\/pypistats\.org\/api\/packages\/(.+)\/recent$/.exec(url)
-    if (m) return json({ data: { last_week: pkgs[`pypi:${m[1]}`]?.downloads ?? 100_000 } })
+    if (m) return noStats ? { ok: false, status: 403, json: async () => ({}) } : json({ data: { last_week: pkgs[`pypi:${m[1]}`]?.downloads ?? 100_000 } })
     return missing
   }
   fn.calls = calls
@@ -127,6 +127,26 @@ test('a look-alike name asks', async () => {
   const out = await decide(input('npm i lodahs'), { fetchFn: fakeFetch(REGISTRY), now: NOW })
   assert.equal(out.decision, 'ask')
   assert.match(out.reason, /misspelling of the popular package lodash/)
+})
+
+test('a long release history answers for a name near a popular one, also when download counts are out of reach', async () => {
+  const y = n => NOW - n * 365 * DAY
+  const long = { '0.4.0': y(9), '0.5.0': y(8), '0.7.0': y(6), '0.8.0': y(3) }
+  const reg = {
+    'pypi:pyte': { created: y(9), versions: long },
+    'pypi:pytx': { created: y(9), versions: { '1.0': y(9), '1.1': y(9) + DAY } }, // two early releases, then nothing
+    'pypi:pyto': { created: y(1), versions: { '1.0': y(1), '1.1': y(0.9), '1.2': y(0.8), '1.3': y(0.7) } }, // too young
+    'pypi:pyts': { created: y(9), versions: { '1.0': y(9), '9.0': NOW - 20 * DAY, '9.1': NOW - 2 * DAY } }, // an old name taken over
+    'pypi:ptyz': { created: y(9), versions: long }, // a typing slip of pytz, however old
+  }
+  const ask = async cmd => (await decide(input(cmd), { fetchFn: fakeFetch(reg, { noStats: true }), now: NOW })).decision
+  assert.equal(await ask('pip install pyte'), 'allow')
+  for (const n of ['pytx', 'pyto', 'pyts', 'ptyz']) assert.equal(await ask(`pip install ${n}`), 'ask', n)
+  assert.equal(isTypingSlip('expresss', 'express'), true)
+  assert.equal(isTypingSlip('corejs', 'core-js'), true)
+  assert.equal(isTypingSlip('jeIlyfish', 'jellyfish'), true)
+  assert.equal(isTypingSlip('pyte', 'pytz'), false)
+  assert.equal(isTypingSlip('boto', 'boto3'), false)
 })
 
 test('a made-up version, known vulnerabilities and an unreadable name are denied', async () => {
