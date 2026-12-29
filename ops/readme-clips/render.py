@@ -2,7 +2,7 @@
 
 python render.py <recordings> <JetBrainsMono-Regular.ttf> <JetBrainsMono-Bold.ttf> <Inter.ttf> <output folder>
 
-Needs ffmpeg, and python with pillow, fonttools and pyte. Each clip becomes a .gif for the README and a .mp4 with a pause button.
+Needs ffmpeg, and python with pillow, fonttools and pyte. Each clip becomes a .gif for the README and an .mp4.
 """
 import bisect, json, os, re, subprocess, sys, textwrap
 from PIL import Image, ImageDraw, ImageFont
@@ -56,16 +56,21 @@ def ui(size, weight=400):
 
 
 def write(name, size, frames):
-    """Encodes frames to an mp4, and to a gif with a palette of its own."""
-    mp4, gif, raw = f'{out}/{name}.mp4', f'{out}/{name}.gif', f'{out}/{name}.raw.mkv'
+    """Encodes frames to a gif for the README and an mp4 for everywhere else."""
+    mp4, gif, raw, end = (f'{out}/{name}{s}' for s in ('.mp4', '.gif', '.raw.mkv', '.end.png'))
     p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '%dx%d' % size, '-r', str(FPS), '-i', '-', '-c:v', 'ffv1', raw], stdin=subprocess.PIPE)
     for n, f in enumerate(frames):
         p.stdin.write(f.tobytes())
     p.stdin.close()
     p.wait()
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-crf', '30', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4], check=True)
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', raw, '-vf', 'fps=8,split[a][b];[a]palettegen=max_colors=48:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', '-loop', '0', gif], check=True)
+    f.save(end)
+    ffmpeg = ['ffmpeg', '-y', '-loglevel', 'error']
+    subprocess.run([*ffmpeg, '-i', raw, '-c:v', 'libx264', '-crf', '30', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4], check=True)
+    # The gif opens on its last frame, so it says something where animation is turned off.
+    look = '[0]fps=8,format=rgb24,setsar=1[e];[1]fps=8,format=rgb24,setsar=1[v];[e][v]concat,split[a][b];[a]palettegen=max_colors=48:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle'
+    subprocess.run([*ffmpeg, '-loop', '1', '-framerate', '8', '-t', '0.125', '-i', end, '-i', raw, '-filter_complex', look, '-loop', '0', gif], check=True)
     os.remove(raw)
+    os.remove(end)
     print(name, f'{(n + 1) / FPS:.1f}s', *(f'{os.path.getsize(f) // 1024} KB' for f in (gif, mp4)))
 
 

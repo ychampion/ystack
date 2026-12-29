@@ -16,7 +16,7 @@ Then turn it on:
 /plugin install ystack-core --marketplace ychampion/ystack
 ```
 
-<a href="claude/docs/clips/install.mp4"><img src="claude/docs/clips/install.gif" width="100%" alt="A Claude Code terminal: one line installs ystack-core, then /ystack-setup opens a list of settings. One is ticked and applied, and an Undo button appears."></a>
+<img src="claude/docs/clips/install.gif" width="100%" alt="A Claude Code terminal: one line installs ystack-core, then /ystack-setup opens a list of settings. One is ticked and applied, and an Undo button appears.">
 
 | What uses up your limit | What ystack does |
 | --- | --- |
@@ -32,13 +32,13 @@ On one heavy user's logs, 248,000 calls over two months, the median call went fr
 
 Your list of skills goes out with every call. `prompt-diet` sends the names, and Claude looks up the rest when it needs a skill. With 62 skills the list went from 20,687 characters to 1,309, and the first call of a session got 29% smaller.
 
-<a href="claude/docs/clips/skills.mp4"><img src="claude/docs/clips/skills.gif" width="100%" alt="Side by side, the skill list Claude Code sends: 20,687 characters without ystack and 1,309 with it. The first call is 29% smaller."></a>
+<img src="claude/docs/clips/skills.gif" width="100%" alt="Side by side, the skill list Claude Code sends: 20,687 characters without ystack and 1,309 with it. The first call is 29% smaller.">
 
 One run of 302 tests. `output-diet` gives Claude 8,506 characters of it instead of 16,719, and saves the full log to a file it can open.
 
-<a href="claude/docs/clips/tests.mp4"><img src="claude/docs/clips/tests.gif" width="100%" alt="Side by side, the output of one npm test as Claude reads it: 16,719 characters without ystack and 8,506 with it, with the full log saved."></a>
+<img src="claude/docs/clips/tests.gif" width="100%" alt="Side by side, the output of one npm test as Claude reads it: 16,719 characters without ystack and 8,506 with it, with the full log saved.">
 
-Click a clip to open it as a video. [How they were recorded and counted](ops/readme-clips/README.md).
+[How the clips were recorded and the numbers counted](ops/readme-clips/README.md).
 
 The same install makes Claude finish properly: `verify` sends it back when it says "done" without running a check, `push-guard` stops a push that carries an API key, and `package-bouncer` stops an install of a package that doesn't exist.
 

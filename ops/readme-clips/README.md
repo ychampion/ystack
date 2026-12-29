@@ -2,9 +2,9 @@
 
 | Clip | What it shows |
 | --- | --- |
-| [`install`](../../claude/docs/clips/install.mp4) | A Claude Code terminal: `/plugin install ystack-core`, then a setting ticked and applied in `/ystack-setup`. The typing is played by a script and waits are cut short. |
-| [`tests`](../../claude/docs/clips/tests.mp4) | The result of one `npm test`, as Claude Code passes it to the model, without and with `output-diet`. |
-| [`skills`](../../claude/docs/clips/skills.mp4) | The skill list in the first call of a session, without and with `prompt-diet`. |
+| [`install`](../../claude/docs/clips/install.gif) | A Claude Code terminal: `/plugin install ystack-core`, then a setting ticked and applied in `/ystack-setup`. The typing is played by a script and waits are cut short. |
+| [`tests`](../../claude/docs/clips/tests.gif) | The result of one `npm test`, as Claude Code passes it to the model, without and with `output-diet`. |
+| [`skills`](../../claude/docs/clips/skills.gif) | The skill list in the first call of a session, without and with `prompt-diet`. |
 
 ## The numbers
 
@@ -24,7 +24,8 @@ On Linux, with `claude`, Node, git, ffmpeg and Python with `pyte`, `pillow` and 
 
 ```bash
 ops/readme-clips/record.sh /tmp/recordings
-python3 ops/readme-clips/render.py /tmp/recordings JetBrainsMono-Regular.ttf JetBrainsMono-Bold.ttf Inter.ttf claude/docs/clips
+python3 ops/readme-clips/render.py /tmp/recordings JetBrainsMono-Regular.ttf JetBrainsMono-Bold.ttf Inter.ttf /tmp/clips
+cp /tmp/clips/*.gif claude/docs/clips/
 ```
 
 `record.sh` uses port 8977 and a temporary home folder, and leaves your own Claude Code settings alone. The fonts are [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and [Inter](https://github.com/google/fonts/tree/main/ofl/inter).
