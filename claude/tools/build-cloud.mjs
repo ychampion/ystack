@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import { TRIGGERS } from './cloud/triggers.mjs'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.2.1'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const GUARDS = path.join('antigravity', 'plugins', 'ystack-guards', 'scripts')
 

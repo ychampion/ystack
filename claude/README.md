@@ -22,7 +22,7 @@ In the desktop app's Code tab: + next to the prompt box → Plugins → Add mark
 
 ## In the cloud
 
-Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 40 skills, loaded only when a message calls for one, and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
+Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 43 skills, loaded only when a message calls for one, and the push and package guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
 
 ## Extras: off until you turn them on
 

@@ -9,7 +9,9 @@ Each is a folder here: read its SKILL.md and follow it.
 - codebase-design: where to cut modules, what to hide
 - debug-loop: hard bug: reproduce, failing test, bisect
 - dep-upgrade: upgrade dependencies safely
+- design-principles: the rules you decide by
 - domain-modeling: agree on terms, record decisions
+- empirical-research: should we do this? test first
 - eval-judge: grader that matches your judgment
 - eval-loop: make a repeated task a proven skill
 - flaky-test: test that fails only sometimes
@@ -22,6 +24,7 @@ Each is a folder here: read its SKILL.md and follow it.
 - postmortem: incident write-up
 - pr: pull request description
 - pr-proof: run the change, attach proof to the PR
+- project-goals: measures of success
 - prototype: throwaway version to try an idea
 - recall: where earlier work stands
 - release-notes: what changed, for users
