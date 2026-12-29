@@ -4,7 +4,7 @@ python render.py <recordings> <JetBrainsMono-Regular.ttf> <JetBrainsMono-Bold.tt
 
 Needs ffmpeg, and python with pillow, fonttools and pyte. Each clip becomes a .gif for the README and an .mp4.
 """
-import bisect, json, os, re, subprocess, sys, textwrap
+import bisect, itertools, json, os, re, subprocess, sys, textwrap
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 import pyte
@@ -196,7 +196,7 @@ def skills():
 NAMED = {'black': '#000000', 'red': '#e06c75', 'green': '#6fcf97', 'brown': '#e8b04a', 'blue': '#6ea8fe', 'magenta': '#c792ea', 'cyan': '#6cc7d9', 'white': '#d8d8d4'}
 
 
-def terminal(name, size=17, longest=1.3, tail=4.0):
+def terminal(name, size=17, longest=1.0, speed=1.25, scroll=1.6, tail=2.8):
     lines = [json.loads(l) for l in open(f'{src}/{name}.cast')]
     head, events = lines[0], lines[1:]
     cols, rows = head['width'], head['height']
@@ -205,12 +205,17 @@ def terminal(name, size=17, longest=1.3, tail=4.0):
     bar = 74
     H = bar + rows * rh + 28
     H += H % 2
-    # Waits are cut to `longest` seconds, so an install that takes ten plays in one.
-    at, t, prev = [], 0.0, 0.0
-    for e in events:
-        t += min(longest if e[1] == 'o' else 0.9, e[0] - prev)
-        prev = e[0]
-        at.append(t)
+    # Waits are cut to `longest` seconds, so an install that takes ten plays in one, and the scroll through a long
+    # list to `scroll` seconds: it is what lies between one click and the caption after it.
+    gaps = [min(longest if e[1] == 'o' else 0.9, e[0] - p[0]) / speed for p, e in zip([[0]] + events, events)]
+    first = next(i for i, e in enumerate(events) if e[1] == 'c') + 1
+    last = next(i for i, e in enumerate(events) if i > first and e[1] == 'm')
+    # The click's own effect stays at its pace; the scroll starts after the first long wait.
+    first = next(i for i in range(first, last) if gaps[i] >= 0.9 * longest / speed) + 1
+    long = sum(gaps[first:last])
+    gaps[first:last] = [g * min(1, scroll / long) for g in gaps[first:last]]
+    at = list(itertools.accumulate(gaps))
+    t = at[-1]
     screen = pyte.Screen(cols, rows)
     stream = pyte.ByteStream(screen)
     caption, click, done, im = next(e[2] for e in events if e[1] == 'm'), None, 0, None
