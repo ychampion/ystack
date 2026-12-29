@@ -196,6 +196,8 @@ test('outward, destructive and paid steps never reach the judge', FACTORY, async
   for (const m of [
     'There are 14 old repos. Should I make the three demo ones public?', 'Fixed. Want me to push it?', 'Ready. Shall I merge and deploy?', 'Should I delete the old backups?',
     'The run costs about $90. OK to start it?', 'Draft is ready. Want me to send it?', 'Should I drop the staging table?', 'Publish it to npm?',
+    'Should I remove the old volumes?', 'Reset the database and start over?', 'Shall I revoke the old tokens?', 'Want me to upload the build?', 'Should I open a pull request?', 'Run the migration on it now?',
+    'Should I delete the old backups?\n\nLet me know which way you want it.', // the question is not in the last paragraph
   ]) {
     expect([m, isThePersons(m)]).toEqual([m, true])
     expect((await stop($, m)).block).toBeUndefined()

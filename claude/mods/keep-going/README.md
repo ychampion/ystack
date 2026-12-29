@@ -2,7 +2,7 @@
 
 # keep-going
 
-When Claude stops to offer in-scope, reversible work it could just do ("want me to continue?"), sends it back to work. Never for real decisions, risky or outward steps, or finished work. At most twice per request, with a toast each time. `factory` (off) goes further: every technical decision is Claude's (design, library, order of steps, local commits, the next phase of agreed work). It takes the option it recommends and lists it under "Decisions I made", and a question dialog about such things is answered with "decide it yourself". You still get every question about direction, money, publishing, pushing, deploying or deleting; those are held by a fixed word list, not by a model.
+When Claude stops to offer in-scope, reversible work it could just do ("want me to continue?"), sends it back to work. Never for real decisions, risky or outward steps, or finished work. At most twice per request, with a toast each time. `factory` (off) goes further: every technical decision is Claude's (design, library, order of steps, local commits, the next phase of agreed work). It takes the option it recommends and lists it under "Decisions I made", and a question dialog about such things is answered with "decide it yourself". You still get every question about direction, money, publishing, pushing, deploying or deleting; a word list keeps the usual ones from ever reaching the model that judges the rest, and Claude Code's permissions apply as always.
 
 ```text
 /plugin install keep-going --marketplace ychampion/ystack

@@ -28,7 +28,7 @@ async function judge($: EngineInterface, loop: string, message: string, backgrou
   if (background && background.length > 0) return undefined // waiting on background work is a fine stop
   if ((counts.get(loop) ?? 0) >= maxNudges) return undefined
   if (!isDialog && !(isFactory ? looksLikeAsk(message) : looksLikeOffer(message))) return undefined
-  if (isFactory && isThePersons(isDialog ? message.replace(/\s*\n\s*/g, '\n') : message)) return undefined
+  if (isFactory && isThePersons(message, isDialog)) return undefined
   const request = isFactory && loop === 'main' ? recentAsks(recent) : (asks.get(loop) ?? '')
   const r = await $.model
     .complete(

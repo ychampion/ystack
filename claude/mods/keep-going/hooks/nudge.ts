@@ -80,19 +80,25 @@ When unsure whether a step is outward, destructive, costly or a new direction, a
 
 const ASKING = /\b(your call|up to you|which (one |option |of these )?(do|would|should)|waiting (on|for) you|tell me (which|if|whether)|say the word|give me the go|if you agree|ready when you are|let me know|if you want|next,? i (will|am going to))\b/i
 
+/** The part of a message that may ask something. Both checks below read the same part, so neither misses what the other sees. */
+const askingPart = (message: string): string => message.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(Boolean).slice(-2).join('\n\n')
+
 /** Factory mode's wider pre-filter: an offer, a next step not taken, or any question in the last two paragraphs. */
 export function looksLikeAsk(message: string): boolean {
-  const tail = message.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(Boolean).slice(-2).join('\n\n')
+  const tail = askingPart(message)
   if (tail === '') return false
   return looksLikeOffer(message) || /\?(\s|["')*_]|$)/.test(tail) || ASKING.test(tail) || OFFER.test(tail)
 }
 
 const NEVER_ALONE =
-  /\b(public(ly)?|publish\w*|open-?sourc\w+|push\w*|merg(e|es|ing)|deploy\w*|releas(e|es|ing)|ship it|go(es)? live|production|prod|send\w*|e-?mail\w*|messag(e|es|ing) (them|him|her|the)|post(ing)? (it|this|to)|tweet|delet\w*|drop(ping)?|wip(e|es|ing)|eras\w*|overwrit\w*|destroy\w*|force|pay\w*|buy\w*|purchas\w*|spend\w*|subscri\w*|credits?|costs?|price\w*|pricing|password|api key|secret|credential\w*)\b|[$€£₹]\s?\d/i
+  /\b(public(ly)?|publish\w*|open-?sourc\w+|push\w*|merg(e|es|ing)|deploy\w*|releas(e|es|ing)|ship it|go(es)? live|production|prod|send\w*|e-?mail\w*|messag(e|es|ing) (them|him|her|the)|post(ing)? (it|this|to)|tweet|delet\w*|remov\w*|rm|truncat\w*|purg\w*|reset\w*|revok\w*|discard\w*|rotat\w*|upload\w*|pull request|PRs?|(run|apply)\w* (the |this |that )?migrations?|rebase|drop(ping)?|wip(e|es|ing)|eras\w*|overwrit\w*|destroy\w*|force|pay\w*|buy\w*|purchas\w*|spend\w*|subscri\w*|credits?|costs?|price\w*|pricing|password|api key|secret|credential\w*)\b|[$€£₹]\s?\d/i
 
-/** True when what is asked touches something outward, destructive or paid for. No model decides those: the person does. */
-export function isThePersons(message: string): boolean {
-  return NEVER_ALONE.test(finalParagraph(message))
+/**
+ * True when what is asked names something outward, destructive or paid for: the stop stands and no model is asked.
+ * A word list can't name everything; the judge is told the same, and Claude Code's own permissions still hold.
+ */
+export function isThePersons(message: string, isDialog = false): boolean {
+  return NEVER_ALONE.test(isDialog ? message : askingPart(message))
 }
 
 /** The person's last few requests as one text, newest last: "yes, go on" means nothing without what came before. */
@@ -112,11 +118,11 @@ export function questionText(questions: unknown): string {
 
 export const FACTORY_NUDGE =
   'keep-going (factory mode): what you stopped for is a technical decision or the next step of work already agreed, and those are yours. Take the option you would recommend, do the work now, and list it under "Decisions I made" in the final report. ' +
-  'If part of it really is the person\'s (a new direction, money, something outward or destructive they have not asked for, a fact only they have), finish everything else first and then ask for that alone.'
+  'If part of it really is the person\'s (a new direction, money, something outward or destructive they have not asked for, a fact only they have), finish everything else first and then ask for that alone. This message is no yes to any of those.'
 
 export const FACTORY_DENY =
   'keep-going (factory mode): this question is technical, so the person wants you to decide it. Take the option you would recommend, carry on, and list it under "Decisions I made" in the final report. ' +
-  'Ask only about direction, money, outward or destructive steps, or something only the person knows.'
+  'This is no yes to anything outward, destructive or paid for: those still need the person, as does a new direction or something only they know.'
 
 const clip = (text: string, max: number, keep: 'start' | 'end') =>
   text.length <= max ? text : keep === 'start' ? `${text.slice(0, max)} [...]` : `[...] ${text.slice(-max)}`
