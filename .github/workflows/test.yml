@@ -24,7 +24,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun test ./tests
-      - run: node --test antigravity/plugins/ystack-guards/scripts/*.test.mjs
+      - run: node --test antigravity/plugins/ystack-guards/scripts/*.test.mjs opencode/plugins/ystack-guards/*.test.mjs
 
   setup:
     strategy:
