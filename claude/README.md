@@ -52,7 +52,7 @@ Most mods wait for a command (`/handoff`, `/why`, `/diet`, `/queue`, …). The o
 | Mod | What you'll notice | Turn it off |
 | --- | --- | --- |
 | `push-guard` | Refuses a push or commit that holds an API key, making a repo public, force-pushing to `main`/`master`, and deleting remote branches or repos. `/push-guard allow` lets one through. | `mode` → `warn` |
-| `package-bouncer` | Stops installs of packages that don't exist, are younger than 14 days, look like a popular name, or have known security holes. `/allow-package` lets one through. | `minAgeDays` 0 for the age check, or disable the mod |
+| `package-bouncer` | Stops installs of packages that don't exist, are younger than 14 days, look like a popular name, are known malware, or have a security hole that a newer version fixes. `/allow-package` lets one through. | `minAgeDays` 0 for the age check, or disable the mod |
 | `test-guard` | Holds back a change that deletes, skips or loosens a test until you allow it: in the question it shows, in the chat ("yes, skip it"), or with `/test-guard allow`. A test you asked to remove goes without a question. `.only` is stopped at the commit and at the end of the turn. | `tamper` off |
 | `slop-guard` | Flags AI-design tells in UI edits; four unmistakable ones (gradient text, glows, banned fonts, fake content) hold the turn until they're fixed or explained. | `enabled` off, or `ruleLevels` per rule |
 | `iron-rules` | Off by default. The one exception: it always blocks nested Windows shell deletes (`cmd /c rmdir` inside PowerShell), whose quoting breaks. | — |
