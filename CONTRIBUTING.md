@@ -21,7 +21,7 @@ claude --plugin-dir claude/mods/<mod>     # try one mod from your checkout
 | the guards for Antigravity, Devin or Codex | `node --test antigravity/plugins/ystack-guards/scripts/*.test.mjs`, then copy the scripts as the drift tests in `tests/` say |
 | anything else | `bun test ./tests` |
 
-Pull requests run all of these. A new behaviour ships switched off, with an entry in `claude/extras/`, and says what it costs and how you measured it. Add a line to [CHANGELOG.md](CHANGELOG.md) under Unreleased.
+Pull requests run all of these. Agents working for the maintainer don't open one: they put their own finished work into `main` with the [`land`](skills/land/SKILL.md) skill, which runs the same tests first. A new behaviour ships switched off, with an entry in `claude/extras/`, and says what it costs and how you measured it. Add a line to [CHANGELOG.md](CHANGELOG.md) under Unreleased.
 
 ## Add a skill
 
