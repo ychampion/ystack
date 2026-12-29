@@ -5,7 +5,8 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { decide, editDistance, isTypingSlip, lookalikeOf, parseInstalls, pickVersion } from './package-bouncer.mjs'
+import { decide, editDistance, isTypingSlip, lookalikeOf, npmVulns, osvVulns, parseInstalls, pickVersion, sortVulns } from './package-bouncer.mjs'
+import { toClaude } from './lib.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const fixture = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'pre-tool-use.json'), 'utf8'))
@@ -161,9 +162,65 @@ test('a made-up version, known vulnerabilities and an unreadable name are denied
   assert.equal(dyn.decision, 'deny')
 })
 
+test('with OSV out of reach, known problems come from PyPI and npm themselves', async () => {
+  const base = fakeFetch(REGISTRY)
+  const answer = json => ({ ok: true, status: 200, json: async () => json })
+  const PYPI = {
+    '2.31.0': [
+      { id: 'PYSEC-1', aliases: ['CVE-1'], fixed_in: ['2.32.0'], withdrawn: null },
+      { id: 'PYSEC-2', aliases: [], fixed_in: [], withdrawn: '2026-01-01T00:00:00Z' },
+    ],
+    '2.32.0': [{ id: 'GHSA-open', aliases: ['CVE-9'], fixed_in: [], withdrawn: null }],
+  }
+  const NPM = { '1.2.0': [{ id: 1, url: 'https://github.com/advisories/GHSA-aaaa-bbbb-cccc', vulnerable_versions: '>=1.1.0 <=1.2.9', cwe: ['CWE-94'] }] }
+  let listsDown = false
+  const f = async (url, init) => {
+    if (url.startsWith('https://api.osv.dev/')) throw new TypeError('fetch failed')
+    if (url.endsWith('/security/advisories/bulk')) {
+      if (listsDown) throw new TypeError('fetch failed')
+      const [[name, [version]]] = Object.entries(JSON.parse(init.body))
+      return answer(name === 'left-pad' && NPM[version] ? { [name]: NPM[version] } : {})
+    }
+    const m = /^https:\/\/pypi\.org\/pypi\/requests\/(?:([^/]+)\/)?json$/.exec(url)
+    if (m) return answer({ ...(await (await base('https://pypi.org/pypi/requests/json', init)).json()), vulnerabilities: PYPI[m[1] ?? '2.32.0'] })
+    return base(url, init)
+  }
+  const run = cmd => decide(input(cmd), { fetchFn: f, now: NOW })
+  const npm = await run('npm i left-pad@1.2.0')
+  assert.equal(npm.decision, 'deny')
+  assert.match(npm.reason, /GHSA-aaaa-bbbb-cccc \(fixed in 1\.3\.0\)/) // the first published version outside the range
+  assert.deepEqual(await run('npm i left-pad@1.3.0'), { decision: 'allow' })
+  const old = await run('pip install requests==2.31.0')
+  assert.equal(old.decision, 'deny')
+  assert.match(old.reason, /PYSEC-1 \(fixed in 2\.32\.0\)/)
+  assert.doesNotMatch(old.reason, /PYSEC-2/)
+  // The newest version has a problem nobody has fixed: a note, not a stop.
+  const open = await run('pip install requests')
+  assert.equal(open.decision, 'allow')
+  assert.match(open.note, /requests@2\.32\.0 has a known security problem with no fixed version out yet: GHSA-open/)
+  listsDown = true
+  const down = await run('npm i left-pad@1.3.0')
+  assert.equal(down.decision, 'allow')
+  assert.match(down.note, /couldn't check left-pad@1\.3\.0 for known security problems/)
+  assert.deepEqual(toClaude(down, 'PreToolUse'), { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: down.note } })
+})
+
+test('malware is stopped with or without a fixed version, and a fix that is not published yet is no fix', () => {
+  const versions = { '1.0.0': {}, '1.1.0': {} }
+  const kinds = list => Object.fromEntries(Object.entries(sortVulns(list, versions)).map(([k, v]) => [k, v.map(x => x.id)]))
+  assert.deepEqual(kinds([{ id: 'MAL-1', malware: true }, { id: 'A', fixed: '1.1.0' }, { id: 'B', fixed: '1.2.0' }, { id: 'C' }]), { malware: ['MAL-1'], fixable: ['A'], open: ['B', 'C'] })
+  assert.equal(osvVulns({ vulns: [{ id: 'MAL-2025-1', affected: [] }] }, 'pypi', 'x', '1.0')[0].malware, true)
+  assert.equal(npmVulns({ x: [{ id: 5, url: 'https://github.com/advisories/GHSA-1', vulnerable_versions: '=0.7.29', cwe: ['CWE-506'] }] }, 'x', '0.7.29', ['0.7.29'])[0].malware, true)
+  // OSV names the last bad version instead of the fix: the next published one is safe.
+  const last = { vulns: [{ id: 'G', affected: [{ package: { name: 'x' }, ranges: [{ events: [{ introduced: '0' }, { last_affected: '1.0.0' }] }] }] }] }
+  assert.equal(osvVulns(last, 'npm', 'x', '1.0.0', ['1.0.0', '1.1.0'])[0].fixed, '1.1.0')
+  assert.equal(osvVulns(last, 'npm', 'x', '1.0.0', ['1.0.0'])[0].fixed, undefined)
+})
+
 test('a registry that cannot be reached lets the install through', async () => {
   const out = await decide(input('npm install zq-not-a-real-package-8f3a9c'), { fetchFn: fakeFetch(REGISTRY, { down: true }), now: NOW })
-  assert.deepEqual(out, { decision: 'allow' })
+  assert.equal(out.decision, 'allow')
+  assert.match(out.note, /couldn't reach npm to check zq-not-a-real-package-8f3a9c/)
 })
 
 test('commands that install nothing make no network calls', async () => {
