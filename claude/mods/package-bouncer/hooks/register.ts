@@ -4,6 +4,7 @@ import { ALLOW_PREFIX, denyMessage, judge, noteText, type Config, type Judgement
 import { isGoPrivate, parseInstalls, parseRequirements, type Ecosystem, type Shell, type Spec } from './parse.ts'
 import { canonical } from './popular.ts'
 import {
+  NPM_ADVISORIES_URL,
   OSV_URL,
   cratesFacts,
   cratesUrl,
@@ -14,6 +15,7 @@ import {
   npmDownloadsUrl,
   npmFacts,
   npmUrl,
+  npmVulns,
   osvBody,
   osvVulns,
   packagistFacts,
@@ -21,6 +23,8 @@ import {
   pypiFacts,
   pypiStatsUrl,
   pypiUrl,
+  pypiVersionUrl,
+  pypiVulns,
   rubygemsFacts,
   rubygemsUrl,
   type Facts,
@@ -167,9 +171,23 @@ function fetchJson($: EngineInterface, url: string, init?: { method?: string; bo
   return p
 }
 
-async function osv($: EngineInterface, spec: Spec, name: string, version: string) {
+async function osv($: EngineInterface, spec: Spec, name: string, version: string, facts: Facts) {
   const got = await fetchJson($, OSV_URL, { method: 'POST', body: osvBody(spec.ecosystem, name, version) })
-  return got.kind === 'ok' ? osvVulns(got.json, spec.ecosystem, name, version) : got.kind === 'missing' ? [] : ('error' as const)
+  const published = Object.keys(facts.versions)
+  if (got.kind === 'ok') return osvVulns(got.json, spec.ecosystem, name, version, published)
+  if (got.kind === 'missing') return []
+  // OSV can't be reached: PyPI and npm keep lists of their own.
+  if (spec.ecosystem === 'pypi') {
+    const latest = await fetchJson($, pypiUrl(spec.name))
+    const latestJson = latest.kind === 'ok' ? latest.json : undefined
+    const own = version === facts.latest ? latest : await fetchJson($, pypiVersionUrl(spec.name, version))
+    return own.kind === 'ok' ? pypiVulns(own.json, spec.name, version, facts.latest, latestJson) : ('error' as const)
+  }
+  if (spec.ecosystem === 'npm') {
+    const own = await fetchJson($, NPM_ADVISORIES_URL, { method: 'POST', body: JSON.stringify({ [spec.name]: [version] }) })
+    return own.kind === 'ok' ? npmVulns(own.json, spec.name, version, published) : ('error' as const)
+  }
+  return 'error' as const
 }
 
 /** What the registry and the advisory database say about one requested package. */
@@ -229,7 +247,7 @@ async function lookup($: EngineInterface, spec: Spec): Promise<Lookup> {
   }
   const pick = pickVersion(spec.version, Object.keys(facts.versions), facts.latest, spec.ecosystem, facts.tags)
   const version = pick.kind === 'missing' ? undefined : pick.version
-  const vulns = version ? await osv($, spec, osvName, version) : undefined
+  const vulns = version ? await osv($, spec, osvName, version, facts) : undefined
   return { kind: 'found', facts, ...(vulns !== undefined ? { vulns } : {}) }
 }
 

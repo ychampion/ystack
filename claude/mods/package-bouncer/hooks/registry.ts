@@ -1,7 +1,7 @@
 // What each registry says about a package, read out of its JSON into one shape. Pure: the caller fetches.
 
 import { normalizePypi, type Ecosystem } from './parse.ts'
-import { compareVersions, isPrerelease, newestStable } from './versions.ts'
+import { compareVersions, isPrerelease, newestStable, rangeTest } from './versions.ts'
 
 export type VersionFacts = {
   /** When this version was published, ms since the epoch. */
@@ -27,7 +27,14 @@ export type Facts = {
   module?: string
 }
 
-export type Vuln = { id: string; summary?: string; fixed?: string }
+export type Vuln = {
+  id: string
+  summary?: string
+  /** The first version above the asked-for one that doesn't have it. */
+  fixed?: string
+  /** The package itself is the attack, not a bug in it. */
+  malware?: boolean
+}
 
 const obj = (v: unknown): Record<string, unknown> | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
@@ -254,7 +261,15 @@ export function packagistFacts(json: unknown, name: string): Facts {
 // ---- vulnerabilities ----
 
 /** OSV's answer for one version: each advisory once (aliases folded), with the first fixed version above it. */
-export function osvVulns(json: unknown, eco: Ecosystem, name: string, version: string): Vuln[] {
+const isMalwareId = (id: string) => /^MAL-/.test(id)
+const hasMalwareCwe = (ids: unknown) => Array.isArray(ids) && ids.includes('CWE-506') // embedded malicious code
+
+/** The lowest stable version in `published` above `version` that passes `ok`. */
+function firstAbove(published: readonly string[], version: string, ok: (v: string) => boolean): string | undefined {
+  return published.filter(p => !isPrerelease(p) && compareVersions(p, version) > 0 && ok(p)).sort(compareVersions)[0]
+}
+
+export function osvVulns(json: unknown, eco: Ecosystem, name: string, version: string, published: readonly string[] = []): Vuln[] {
   const list = obj(json)?.vulns
   if (!Array.isArray(list)) return []
   const same = (n: unknown) =>
@@ -270,6 +285,7 @@ export function osvVulns(json: unknown, eco: Ecosystem, name: string, version: s
     seen.add(id)
     aliases.forEach(a => seen.add(a))
     const fixes: string[] = []
+    const last: string[] = []
     for (const a of Array.isArray(v.affected) ? v.affected : []) {
       const ao = obj(a)
       if (!ao || !same(obj(ao.package)?.name)) continue
@@ -277,15 +293,60 @@ export function osvVulns(json: unknown, eco: Ecosystem, name: string, version: s
         for (const ev of Array.isArray(obj(r)?.events) ? (obj(r)?.events as unknown[]) : []) {
           const f = str(obj(ev)?.fixed)
           if (f) fixes.push(f)
+          const l = str(obj(ev)?.last_affected)
+          if (l) last.push(l)
         }
       }
     }
     const above = fixes.filter(f => compareVersions(f, version) > 0).sort(compareVersions)
-    const fixed = above[0]
+    const fixed = above[0] ?? (last.length > 0 ? firstAbove(published, version, p => last.every(l => compareVersions(p, l) > 0)) : undefined)
+    const malware = [id, ...aliases].some(isMalwareId) || hasMalwareCwe(obj(v.database_specific)?.cwe_ids)
     const summary = str(v.summary)
-    out.push({ id, ...(summary ? { summary } : {}), ...(fixed ? { fixed } : {}) })
+    out.push({ id, ...(summary ? { summary } : {}), ...(fixed ? { fixed } : {}), ...(malware ? { malware } : {}) })
   }
   return out
+}
+
+// ---- the registries' own lists, for when OSV can't be reached ----
+
+export function pypiVersionUrl(name: string, version: string): string {
+  return `https://pypi.org/pypi/${encodeURIComponent(normalizePypi(name))}/${encodeURIComponent(version)}/json`
+}
+export const NPM_ADVISORIES_URL = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'
+
+/** PyPI's own list for one version. `latest` is the newest version and `latestJson` what PyPI says about it. */
+export function pypiVulns(json: unknown, name: string, version: string, latest?: string, latestJson?: unknown): Vuln[] | 'error' {
+  const rows = obj(json)?.vulnerabilities
+  if (!Array.isArray(rows)) return 'error'
+  type Row = NonNullable<ReturnType<typeof obj>>
+  const live = (list: unknown[]) => list.map(obj).filter((v): v is Row => v !== undefined && !v.withdrawn)
+  const idsOf = (v: Row): unknown[] => [v.id, ...(Array.isArray(v.aliases) ? v.aliases : [])]
+  const later = obj(latestJson)?.vulnerabilities
+  const open = Array.isArray(later) ? new Set(live(later).flatMap(idsOf)) : undefined
+  const vulns = live(rows).map(v => {
+    const fixes: unknown[] = Array.isArray(v.fixed_in) ? v.fixed_in : []
+    // No fix named, but the newest version no longer has it: that one is safe.
+    const cleared = fixes.length === 0 && latest !== undefined && open !== undefined && compareVersions(latest, version) > 0 && !idsOf(v).some(id => open.has(id))
+    const events = (cleared ? [latest] : fixes).map(fixed => ({ fixed }))
+    return { id: v.id, aliases: v.aliases, affected: [{ package: { name }, ranges: [{ events }] }] }
+  })
+  return osvVulns({ vulns }, 'pypi', name, version)
+}
+
+/** npm's own list for one version, from its bulk advisory answer. */
+export function npmVulns(json: unknown, name: string, version: string, published: readonly string[]): Vuln[] | 'error' {
+  const doc = obj(json)
+  if (!doc) return 'error'
+  const rows = doc[name]
+  return (Array.isArray(rows) ? rows : []).flatMap(row => {
+    const a = obj(row)
+    if (!a) return []
+    const range = str(a.vulnerable_versions)
+    const affected = range ? rangeTest(range, 'npm') : undefined
+    const fixed = affected ? firstAbove(published, version, p => !affected(p)) : undefined
+    const id = /GHSA-[\w-]+/.exec(str(a.url) ?? '')?.[0] ?? `npm advisory ${String(a.id)}`
+    return [{ id, ...(fixed ? { fixed } : {}), ...(hasMalwareCwe(a.cwe) ? { malware: true } : {}) }]
+  })
 }
 
 /** The newest version published before `cutoff`, for suggesting an older, settled release. */
