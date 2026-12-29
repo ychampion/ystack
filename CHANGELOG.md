@@ -58,13 +58,14 @@
 
 ### New commands and skills
 
+- **New skill `land`: agents put finished changes into main themselves, without a pull request.** Each change is built in its own worktree and reviewed once by a fresh session on the model that wrote it; `land reviewer neon` (or `codex:<model>`, `claude:<model>`, any command) changes who reviews on that computer. Then it waits its turn, is merged with the newest main, and only the exact commit that passed the checks goes in. A failing check gets one more try, then the agent parks or drops the change, or passes over a failure that isn't its own. The agent decides what a change can skip, with the reason in the commit; paths you list always get everything. It can't weaken a test, change its own rules or carry a key. Off until your main branch has a `.land.json`, and it costs nothing until used beyond its line in the skill list.
 - `code-threads` 0.1.1: a commit made after `cd` into another folder is recorded. Before, the commits of agents working in worktrees had no thread, so `/why` didn't know them.
 - `ystack-setup` 0.2.1: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
 - `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
 - New skills `threat-model` and `chores`.
 - New skills `design-principles`, `project-goals` and `empirical-research`, so agents can decide more without you. The first writes how you decide to `docs/PRINCIPLES.md`, the second how success is measured to `docs/GOALS.md`, and the third checks a new ask against both and tries it before it answers.
 - [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it. A second pass, off by default (`look`), hunts for bugs in the change itself: on 18 real commits it found fewer of the known bugs than Opus, but about 40 real ones Opus missed, so use it next to your own review, not instead of it. When the other model can't be reached, the report says so first and the commits wait.
-- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 63 skills.
+- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 63 skills (64 with `land`).
 
 ### Fewer needless stops
 

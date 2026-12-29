@@ -105,7 +105,7 @@ test('a network path is never looked at before the call is allowed', { options: 
   expect(looked).toEqual([])
   expect(gits).toEqual([])
   await $.tool.call({ tool: 'Write', file_path: '/r/a.ts', content: 'x' } as never)
-  expect(looked.map(p => p.replace(/^C:/, '').replace(/\\/g, '/'))).toEqual(['/r/a.ts'])
+  expect(looked.map(p => p.replace(/^[A-Z]:/, '').replace(/\\/g, '/'))).toEqual(['/r/a.ts'])
 })
 
 test('git is asked only after the command was allowed and ran', { options: { disclose: true } }, async ($, on) => {
