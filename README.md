@@ -21,7 +21,7 @@ Then turn it on:
 | Every call sends tools and skills you rarely use | `prompt-diet` lists them by name and loads them when they're needed. On one setup a call went from 59.2k tokens to 48.7k |
 | A long chat is sent again on every turn | `context-meter` swaps it for a short handoff note when a phase of work is done |
 | Easy subagent work runs at high effort | `model-router` gives each task the model and effort it needs |
-| Long build and test logs | `output-diet` keeps the errors, shortens the rest and saves the full log |
+| Long build and test logs | `output-diet` keeps the errors, shortens the rest and tells Claude where to find the full log |
 | An agent repeats the same failing step | `loop-breaker` stops it and leaves you the decision |
 
 On one heavy user's logs, 248,000 calls over two months, the median call went from 375k tokens of context to 189k as these went in. [The numbers and how they were measured](#what-the-logs-show).
