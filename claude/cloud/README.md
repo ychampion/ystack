@@ -28,7 +28,7 @@ Claude then opens the skill it wants. To open one yourself, type `/ystack-cloud:
 1. Open [claude.ai/customize/plugins](https://claude.ai/customize/plugins).
 2. Choose **Add**, then **Add marketplace**, and enter `ychampion/ystack`.
 3. Open `ystack-cloud` and add it.
-4. Start a new cloud session. Sessions that are already open don't pick it up.
+4. Start a new cloud session. One that is already open picks it up only after it restarts.
 
 A plugin on your claude.ai account also loads in Claude Code on your own computer, and works the same way there. The guards do nothing on your computer, since the mods do that job. Skills that ystack's setup already put in `~/.claude/skills` are left to Claude Code's own list, so nothing shows up twice.
 

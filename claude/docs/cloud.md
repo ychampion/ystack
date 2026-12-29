@@ -15,7 +15,21 @@ In a Claude cloud container (Claude Code 2.1.358, December 28, 2026), each in a 
 
 For every mod, Claude Code gave the same reason: "this process started in a tool server's container, so no hooks module loads in it". That is Claude Code's own rule for that kind of container, and no change to a mod gets past it.
 
-Claude Code on the web may differ. [Its docs](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) say a mod's hooks run in a cloud session when the plugin reaches it, and that what it draws doesn't appear in every one. We have not tested that. We also have not tested `ystack-cloud` switched on through a claude.ai account.
+Claude Code on the web may differ. [Its docs](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) say a mod's hooks run in a cloud session when the plugin reaches it, and that what it draws doesn't appear in every one. We have not tested that.
+
+### Switched on through a claude.ai account
+
+On December 29, 2026 we added `ystack-cloud` 0.2.0 at claude.ai/customize/plugins and used it in an ordinary cloud session, with a real model and no local setup:
+
+| Tried | Result |
+| --- | --- |
+| A message with real work in it | The index showed up once |
+| Opening a file in the library | Opened |
+| Pushing a commit with a made-up AWS key, to a local throwaway repo | Refused, naming the file and line |
+| Force-pushing to `main` there | Refused |
+| Installing an npm package that doesn't exist | Refused |
+| An ordinary push | Went through |
+| The same test failing three times | Claude was pointed at `debug-loop` |
 
 ## Mods
 
