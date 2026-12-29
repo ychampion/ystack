@@ -1,6 +1,6 @@
 {
   "name": "package-bouncer",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Checks every package install Claude runs (npm, bun, pnpm, yarn, pip, uv, cargo, go, gem, composer) and stops made-up names, brand-new packages, look-alike names and versions with known security holes.",
   "author": {
     "name": "ychampion"

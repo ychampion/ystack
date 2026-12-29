@@ -7,11 +7,16 @@
 //         registry's own list when OSV can't be reached), or the name can't be read (a variable or glob);
 //   ask:  the package or the version was published less than 14 days ago, or the name looks like a
 //         misspelling of a popular package and the package is neither widely used nor long established;
+//         In Claude's cloud sessions an ask waits for a person who may be away, so a version that is too new is
+//         refused there instead, naming the older one to install, when that one passes every check;
 //   allow: everything else, with a note when a vulnerability has no fix yet or a list can't be reached
 //         (fail open, like the original).
 // Packages from URLs, git, local paths or other registries are not checked. Requirement files are not read.
 
-import { ALLOW, commandsIn, shellCall, isMain, log, runHook } from './lib.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { ALLOW, HOST, commandsIn, shellCall, isMain, log, runHook } from './lib.mjs'
 import { NPM, PYPI } from './popular.mjs'
 
 const GUARD = 'package-bouncer'
@@ -187,7 +192,6 @@ function subAndRest(args) {
 function parseNpm(args) {
   const [sub, rest] = subAndRest(args)
   if (NPM_INSTALL_SUBS.has(sub)) return npmInstall(rest)
-  if (sub === 'exec' || sub === 'x') return npxLike(rest)
   if (sub === 'create' || sub === 'init' || sub === 'innit') return npmCreate(rest)
   return []
 }
@@ -195,7 +199,6 @@ function parseNpm(args) {
 function parseBun(args) {
   const [sub, rest] = subAndRest(args)
   if (sub === 'add' || sub === 'a' || sub === 'install' || sub === 'i') return npmInstall(rest)
-  if (sub === 'x') return npxLike(rest)
   if (sub === 'create' || sub === 'c') return npmCreate(rest)
   return []
 }
@@ -396,13 +399,25 @@ function parsePython(args, acc) {
 }
 
 /** Every registry package a command line would install, duplicates folded. */
+/** `npx eslint` in a project that has eslint runs that copy and downloads nothing, so there is nothing to check. */
+function isInstalled(spec, c) {
+  if (spec.source !== 'registry' || spec.raw !== spec.name || c.cwdUnknown) return false
+  const bin = path.join('node_modules', '.bin', spec.name)
+  for (let dir = path.resolve(c.cwd); ; dir = path.dirname(dir)) {
+    if ([bin, `${bin}.cmd`, path.join('node_modules', spec.name, 'package.json')].some(f => fs.existsSync(path.join(dir, f)))) return true
+    if (dir === path.dirname(dir)) return false
+  }
+}
+
 export function parseInstalls(command, cwd = process.cwd()) {
   const acc = []
   for (const c of commandsIn(command, cwd)) {
     const base = c.prog
     const args = c.words.slice(1)
-    if (base === 'npm') acc.push(...parseNpm(args))
-    else if (base === 'npx' || base === 'bunx' || base === 'pnpx') acc.push(...npxLike(args))
+    const runs = base === 'npx' || base === 'bunx' || (base === 'npm' && /^(exec|x)$/.test(subAndRest(args)[0])) || (base === 'bun' && subAndRest(args)[0] === 'x')
+    if (runs) acc.push(...npxLike(base === 'npm' || base === 'bun' ? subAndRest(args)[1] : args).filter(s => !isInstalled(s, c)))
+    else if (base === 'npm') acc.push(...parseNpm(args))
+    else if (base === 'pnpx') acc.push(...npxLike(args))
     else if (base === 'bun') acc.push(...parseBun(args))
     else if (base === 'pnpm') acc.push(...parsePnpm(args))
     else if (base === 'yarn') acc.push(...parseYarn(args))
@@ -428,7 +443,7 @@ function parseVersion(v) {
   const m = /^(\d+(?:\.\d+)*)(.*)$/.exec(s)
   if (!m) return undefined
   const tail = m[2].replace(/^[-.]/, '').toLowerCase()
-  const post = /^(post|rev|r)\d*$/.test(tail) || /^\d+$/.test(tail)
+  const post = /^(post|rev|r)\d*$/.test(tail) // `5.0.0-9` is an npm pre-release
   return { nums: m[1].split('.').map(Number), pre: post ? '' : tail, post }
 }
 
@@ -789,7 +804,14 @@ export async function fetchJson(fetchFn, url, body) {
   }
 }
 
-/** Looks a package up: `{kind:'found', facts, vulns}`, `{kind:'missing'}` or `{kind:'error', why}`. */
+/** Known problems of one version: OSV's, or the registry's own list when OSV can't be reached. */
+async function vulnsOf(spec, version, facts, doc, fetchFn) {
+  const name = spec.ecosystem === 'pypi' ? normalizePypi(spec.name) : spec.name
+  const osv = await fetchJson(fetchFn, OSV_URL, JSON.stringify({ package: { name, ecosystem: spec.ecosystem === 'npm' ? 'npm' : 'PyPI' }, version }))
+  return osv.kind === 'ok' ? osvVulns(osv.json, spec.ecosystem, spec.name, version, Object.keys(facts.versions)) : registryVulns(spec, version, facts, doc, fetchFn)
+}
+
+/** Looks a package up: `{kind:'found', facts, vulns, check}`, `{kind:'missing'}` or `{kind:'error', why}`. */
 export async function lookup(spec, fetchFn = globalThis.fetch) {
   const [doc, extra] =
     spec.ecosystem === 'npm'
@@ -799,16 +821,9 @@ export async function lookup(spec, fetchFn = globalThis.fetch) {
   const stats = extra.kind === 'ok' ? extra.json : undefined
   const facts = spec.ecosystem === 'npm' ? npmFacts(doc.json, stats) : pypiFacts(doc.json, stats)
   const pick = pickVersion(spec.version, Object.keys(facts.versions), facts.latest, spec.ecosystem, facts.tags)
-  let vulns
-  if (pick.version && !facts.isSecurityHolding) {
-    const name = spec.ecosystem === 'pypi' ? normalizePypi(spec.name) : spec.name
-    const osv = await fetchJson(fetchFn, OSV_URL, JSON.stringify({ package: { name, ecosystem: spec.ecosystem === 'npm' ? 'npm' : 'PyPI' }, version: pick.version }))
-    vulns =
-      osv.kind === 'ok'
-        ? osvVulns(osv.json, spec.ecosystem, spec.name, pick.version, Object.keys(facts.versions))
-        : await registryVulns(spec, pick.version, facts, doc.json, fetchFn)
-  }
-  return { kind: 'found', facts, ...(vulns !== undefined ? { vulns } : {}) }
+  const check = version => vulnsOf(spec, version, facts, doc.json, fetchFn)
+  const vulns = pick.version && !facts.isSecurityHolding ? await check(pick.version) : undefined
+  return { kind: 'found', facts, check, ...(vulns !== undefined ? { vulns } : {}) }
 }
 
 // ---- the rules ----
@@ -851,7 +866,7 @@ export function sortVulns(vulns, versions) {
 /** One package's verdict: `denies` stop the install, `asks` put it to the user, `tells` reach the agent where the host allows it, `notes` go to stderr. */
 export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   const where = REGISTRY_LABEL[spec.ecosystem]
-  const out = { spec, denies: [], asks: [], tells: [], notes: [] }
+  const out = { spec, denies: [], asks: [], tells: [], notes: [] } // plus `tooNew`, the version, when its age is the only thing to ask about
   if (spec.source === 'unparsed') {
     out.denies.push(`I can't read this package name ('${spec.raw}'): the shell would fill it in. Write the package name out literally so it can be checked.`)
     return out
@@ -903,6 +918,7 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
         `${label(spec, version)} came out ${ago(vf.time, now)} (under ${cfg.minAgeDays} days, so a bad release may not have been caught yet).` +
           (older ? ` The newest version older than that is ${older}: ${spec.name}@${older}.` : ''),
       )
+      out.tooNew = version
     }
   }
   if (facts.isPopular !== true) {
@@ -915,27 +931,80 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   if (facts.weeklyDownloads !== undefined && facts.weeklyDownloads < cfg.minWeeklyDownloads) {
     out.notes.push(`${spec.name} is little used (${facts.weeklyDownloads} downloads last week)`)
   }
+  if (out.asks.length !== 1 || out.denies.length > 0) delete out.tooNew
   if (vf?.yanked) out.notes.push(`${label(spec, version)} was withdrawn (yanked) by its author`)
   return out
 }
 
-/** The hook: PreToolUse input -> decision. `fetchFn` and `now` are for tests. */
-export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now() } = {}) {
+/** The argument that installs `version` instead: `react@19.1.0`, `uvicorn[standard]==0.30.1`, `vite@6.1.0` for `npm create vite`. */
+export function pinned(spec, version) {
+  if (spec.ecosystem === 'pypi') return `${/^[A-Za-z0-9._-]+(\s*\[[^\]]*\])?/.exec(spec.raw)?.[0].trim() ?? spec.name}==${version}`
+  if (/@npm:/.test(spec.raw)) return `${spec.raw.split('@npm:')[0]}@npm:${spec.name}@${version}`
+  return `${spec.raw.replace(/(.)@[^@/]*$/, '$1')}@${version}`
+}
+
+/**
+ * The version to install instead of one that is only too new: the newest that is old enough, fits the range asked for
+ * and passes the security check, as `{version}`; `{unsafe}` when that one has a known hole, whatever the command named.
+ * Undefined when the command names an exact version, or no older one will do.
+ */
+export async function olderVersion(verdict, found, now = Date.now(), cfg = CONFIG) {
+  const { spec, tooNew } = verdict
+  if (!tooNew || !found?.check) return undefined
+  const { facts } = found
+  const kind = pickVersion(spec.version, Object.keys(facts.versions), facts.latest, spec.ecosystem, facts.tags).kind
+  const fits = kind === 'range' ? rangeTest(spec.version, spec.ecosystem) : () => true
+  const older = Object.keys(facts.versions)
+    .filter(v => {
+      const f = facts.versions[v]
+      return f.time !== undefined && now - f.time >= cfg.minAgeDays * DAY && !f.yanked && !isPrerelease(v) && compareVersions(v, tooNew) < 0 && fits(v)
+    })
+    .sort(compareVersions)
+    .pop()
+  if (older === undefined) return undefined
+  const vulns = await found.check(older)
+  if (!Array.isArray(vulns)) return undefined
+  const { malware, fixable } = sortVulns(vulns, facts.versions)
+  if (malware.length + fixable.length > 0) return { unsafe: older }
+  return kind === 'latest' || kind === 'range' ? { version: older } : undefined
+}
+
+/** The hook: PreToolUse input -> decision. `fetchFn`, `now` and `host` are for tests. */
+export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now(), host = HOST } = {}) {
   const call = shellCall(input)
   if (!call) return ALLOW
   const { command, cwd } = call
   if (!/\b(npm|npx|bunx?|pnpm|pnpx|yarn|pip\d*(\.\d+)?|pipx|python\d*(\.\d+)?|py|uvx?)\b/i.test(command)) return ALLOW
   const specs = parseInstalls(command, cwd).slice(0, 20)
   if (specs.length === 0) return ALLOW
-  const verdicts = await Promise.all(specs.map(async s => judge(s, s.source === 'registry' ? await lookup(s, fetchFn) : undefined, now)))
+  const verdicts = await Promise.all(
+    specs.map(async s => {
+      const found = s.source === 'registry' ? await lookup(s, fetchFn) : undefined
+      const v = judge(s, found, now)
+      const older = await olderVersion(v, found, now)
+      if (older?.unsafe) return { ...v, asks: v.asks.map(a => a.replace(/ The newest version older than that is .*$/, ` The one before it, ${older.unsafe}, has a known security problem, so don't go back to it.`)) }
+      return older && host === 'claude' ? { ...v, asks: [], swap: `${label(s, v.tooNew)} came out ${ago(found.facts.versions[v.tooNew].time, now)}, too recently to be trusted. Install ${pinned(s, older.version)} instead.` } : v
+    }),
+  )
   const tells = verdicts.flatMap(v => v.tells)
   for (const n of [...tells, ...verdicts.flatMap(v => v.notes)]) log(GUARD, n)
   const denies = verdicts.flatMap(v => v.denies)
   const asks = verdicts.flatMap(v => v.asks)
+  const swaps = verdicts.flatMap(v => (v.swap ? [v.swap] : []))
+  if (denies.length === 0 && swaps.length > 0) {
+    return {
+      decision: 'deny',
+      reason: [
+        `package-bouncer held this install back: a version under ${CONFIG.minAgeDays} days old may be a bad release nobody has caught yet.`,
+        ...[...swaps, ...asks].map(d => `- ${d}`),
+        'Run the install again with the older version. If the user asked for the newest one, or the work needs it, ask them first.',
+      ].join('\n'),
+    }
+  }
   if (denies.length > 0) {
     return {
       decision: 'deny',
-      reason: ['package-bouncer stopped this install:', ...[...denies, ...asks].map(d => `- ${d}`), 'Tell the user this in plain words. If they still want it, they can run the install themselves.'].join('\n'),
+      reason: ['package-bouncer stopped this install:', ...[...denies, ...swaps, ...asks].map(d => `- ${d}`), 'Tell the user this in plain words. If they still want it, they can run the install themselves.'].join('\n'),
     }
   }
   if (asks.length > 0) {
