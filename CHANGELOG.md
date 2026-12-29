@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-30)
 
 **Everything new below that changes how Claude works is off until you turn it on, except `test-guard`, which is now on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
 
@@ -40,7 +40,6 @@
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
-
 ### New for Codex and OpenCode
 
 - **`ystack-guards` for Codex.** push-guard, package-bouncer and verify run as Codex hooks: `codex plugin marketplace add ychampion/ystack && codex plugin add ystack-guards@ystack`. Checked in Codex CLI 0.180 against a scripted model: a force-push to `main`, a push carrying a key and an install of a made-up package were stopped, and an unchecked edit was sent back once.
@@ -68,7 +67,7 @@
 - New skills `threat-model` and `chores`.
 - New skills `design-principles`, `project-goals` and `empirical-research`, so agents can decide more without you. The first writes how you decide to `docs/PRINCIPLES.md`, the second how success is measured to `docs/GOALS.md`, and the third checks a new ask against both and tries it before it answers.
 - [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it. A second pass, off by default (`look`), hunts for bugs in the change itself: on 18 real commits it found fewer of the known bugs than Opus, but about 40 real ones Opus missed, so use it next to your own review, not instead of it. When the other model can't be reached, the report says so first and the commits wait.
-- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 63 skills (64 with `land`).
+- Bundle 0.4.0: 43 mods, the `self-learning` plugin and 64 skills.
 
 ### Fewer needless stops
 
@@ -90,7 +89,7 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 
 - Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
 
-## 0.3.1 (2026-12-24)
+## 0.3.1 (2026-12-24, released with 0.4.0)
 
 - `model-router` 0.2.0 fixes subagents being refused in auto mode ("This Agent call was NOT run ... that check does not cover this call"). The mod wrote its model and effort into the Agent call after auto mode had reviewed it, so the call no longer matched what was reviewed. It now leaves the call as it was sent, sets the model when the agent starts and the effort on the agent's own requests. In a real auto-mode Code Mode session, the same prompt had both of its agents refused with 0.1.1 and both started with 0.2.0; a build sent to `opus-high` still ran at medium, and a security review sent to `opus-medium` at high.
 - `model-router` holds subagents to 4 at once (`maxAgents`). Claude starts them on its own up to that; asking for a number ("use 8 agents") or `/model-router agents 8` raises it for the session. Agents that have finished don't count, since long-lived agents, not many short ones, are what cost.

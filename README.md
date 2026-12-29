@@ -42,7 +42,7 @@ The same install makes Claude finish properly: `verify` sends it back when it sa
 
 There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
 
-> **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod [update themselves](#update). Issues and requests are welcome.
+> **Early version (0.4).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod [update themselves](#update). Issues and requests are welcome.
 
 ## Install for Claude Code: start with the core
 
