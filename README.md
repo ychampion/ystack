@@ -74,7 +74,7 @@ This installs all 43 mods plus the `self-learning` plugin, and on the first star
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 
-Anything new that changes how Claude works ships switched off. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
+Anything new that changes how Claude works ships switched off, except [`test-guard`](claude/mods/test-guard/README.md), which is on. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
 
 Then run `/ystack-stats` to see what ystack would have saved on your last two weeks of logs, and `/ystack-setup` to walk through the recommended settings. Nothing changes until you Apply.
 
@@ -82,7 +82,7 @@ In the Claude desktop app's Code tab, `/plugin` does not run: click + next to th
 
 ### In Claude's cloud sessions
 
-At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 43 skills and the push and package guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
+At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 43 skills and the push, package and test guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
 
 ## Or pick the mods you want
 
@@ -93,7 +93,7 @@ At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, 
 | Group | Mods |
 | --- | --- |
 | Start here | `ystack-stats` (your savings, from your own logs) · `ystack-setup` (recommended settings, one click each; `/ystack` turns extras on) · `model-checkup` (suggests `/doctor prompt-audit` on a model you haven't used before) |
-| Guards | `push-guard` (keys in pushes, repos made public, force-pushes) · `verify` (no "done" without a real check) · `package-bouncer` (hallucinated or brand-new packages) · `undo` (puts back files a command deleted or overwrote; off until you turn it on) · `test-guard` (tests weakened to make them pass; off until you turn it on) · `receipts` (numbers without a source, changes left out of the report; off until you turn it on) · `vault` (API keys Claude uses but never sees) · `iron-rules` (your house rules on shell calls; off until you turn them on) · `slop-guard` (AI-made design tells) · `codex-ladder` (Codex effort ladder) |
+| Guards | `push-guard` (keys in pushes, repos made public, force-pushes) · `verify` (no "done" without a real check) · `package-bouncer` (hallucinated or brand-new packages) · `undo` (puts back files a command deleted or overwrote; off until you turn it on) · `test-guard` (tests deleted, skipped or loosened without your say-so) · `receipts` (numbers without a source, changes left out of the report; off until you turn it on) · `vault` (API keys Claude uses but never sees) · `iron-rules` (your house rules on shell calls; off until you turn them on) · `slop-guard` (AI-made design tells) · `codex-ladder` (Codex effort ladder) |
 | Delegation | `model-router` (right model and effort per subagent) · `decision-inbox` (agents keep going while your decisions wait) · `brief-linter` (complete subagent briefs) · `assumptions-ledger` (checks what subagents assumed) · `spec-sharpener` (pointed questions before big builds) · `review-panel` (parallel specialist review) |
 | Long sessions | `context-meter` (handoffs and compaction at the right time) · `session-board` (every session on one board) · `session-recovery` (reopen sessions after a crash or restart) · `night-shift` (unattended task queue) · `loop-breaker` (stops going in circles) · `lanes` (several sessions, one repo) · `pin` (rules that survive compaction) · `keep-going` (no needless "want me to continue?") · `fresh-look` (Claude's own caution doesn't become your rules) · `resource-signals` (Claude sees the clock, the deadline, the context fill and how long nothing has shipped) |
 | Cost | `prompt-diet` (what every turn sends) · `output-diet` (shorter build and test output) · `transcript-compress` (frees disk space by compressing old transcripts, losslessly) |
