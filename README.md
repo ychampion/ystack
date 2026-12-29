@@ -1,10 +1,34 @@
 # ystack
 
-ystack is a collection of mods, skills, and setup tools for Claude Code, Codex, OpenCode, Antigravity and Devin. It is for developers who run coding agents for long sessions and want checks on their work and usage.
+**Make your Claude Code limit last longer. See how much on your own logs first.**
 
-On one heavy user's logs, it cut usage about 78% per hour of work and 39% per API call. [How that was measured](#what-the-logs-show).
+```text
+/plugin install ystack-stats --marketplace ychampion/ystack
+/reload-plugins
+/ystack-stats
+```
 
-How that user runs agents, and which mods and skills carry each habit: [the playbook](claude/docs/playbook.md). It covers delegation, prompting, memory, writing your own skills and eval loops, each with its numbers, and scores ystack's own mods and skills with and without them.
+It reads the last 14 days of Claude Code logs on your machine and shows what the same work would have used with ystack. Nothing leaves your machine and your setup stays as it is.
+
+Then turn it on:
+
+```text
+/plugin install ystack-core --marketplace ychampion/ystack
+```
+
+| What uses up your limit | What ystack does |
+| --- | --- |
+| Every call sends tools and skills you rarely use | `prompt-diet` lists them by name and loads them when they're needed. On one setup a call went from 59.2k tokens to 48.7k |
+| A long chat is sent again on every turn | `context-meter` swaps it for a short handoff note when a phase of work is done |
+| Easy subagent work runs at high effort | `model-router` gives each task the model and effort it needs |
+| Long build and test logs | `output-diet` keeps the errors, shortens the rest and saves the full log |
+| An agent repeats the same failing step | `loop-breaker` stops it and leaves you the decision |
+
+On one heavy user's logs, 248,000 calls over two months, the median call went from 375k tokens of context to 189k as these went in. [The numbers and how they were measured](#what-the-logs-show).
+
+The same install makes Claude finish properly: `verify` sends it back when it says "done" without running a check, `push-guard` stops a push that carries an API key, and `package-bouncer` stops an install of a package that doesn't exist.
+
+There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
 
 > **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
 

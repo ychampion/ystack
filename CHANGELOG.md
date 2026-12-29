@@ -15,6 +15,7 @@
 - `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on. In `ystack-cloud`, a check that fails counts as a check.
 - **`prompt-diet` 0.3.0: long lists came back in every session.** Once the mod's store reached 4 MB, every write failed and the skill, agent and tool lists went out at full length, in new sessions and after each compaction, with no message. On one machine the first call after a compaction went from 74.5k tokens to 43.0k with the fix, and a new session from 73.4k to 42.6k. The store now cleans itself, and a failed write no longer stops the shortening. If you use `prompt-diet`, this is the reason to update.
 - `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
+- `claude/tools/usage-report.py` prices cached reads per model too, so it agrees with `/ystack-stats` on the newest models.
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
 
@@ -58,6 +59,14 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 - Also in 0.3.3, left out of its notes at first: fewer words count as a limit that keeps your `/go-ahead` from subagents. "first", "just", "after", "ask", "check with" and "review" alone no longer do ("commit and push after the tests pass" is not a limit); "don't", "wait", "hold", "only", "keep it local", "let me" and the like still do.
 - Your main session gets the same paragraph, and is told that a yes lasts until its step is done, small fixes on the way included, and to ask for several steps in one question. The old line said to ask before every outward-facing step, even one you had already asked for.
 - `iron-rules` 0.3.0 no longer changes commands. It added the commit identity after auto mode had reviewed the command, so auto mode refused the call or asked you. The identity now goes into git's environment; the other rules are said up front, and a command that breaks one is sent back with the corrected version. In the same interactive test, 4 permission prompts became 0. Also fixed: `git merge-base` and other read-only commands were treated as commits.
+
+### Changed
+
+- The `haiku-max` agent now runs at medium effort. On hard tasks with exact grading, Haiku 5.5 at medium passed more than at max and cost about a twelfth as much; at max it thought itself past 100K tokens, where its price is five times higher. A small sample: ten runs each. The name stays, so your rules and briefs keep working.
+
+### Documentation
+
+- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
 
 ## 0.3.1 (2026-12-24)
 

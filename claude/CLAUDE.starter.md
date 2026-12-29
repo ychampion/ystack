@@ -115,7 +115,7 @@ assumptions on your behalf. So ambiguity is fixed by a better brief, never by mo
 | --- | --- | --- |
 | Builds: features, products from a spec, multi-file changes, refactors, tests, docs, research, fix rounds from a review, bugs whose cause is known, ordinary reviews | `opus-medium` | strong model, medium |
 | Edge-case work: bugs whose cause is unknown, security, concurrency, storage, parsers, numeric or ML correctness, performance, reviews of that kind of code, a retry after a medium run under-delivered | `opus-high` | strong model, high |
-| Lookups: locating files and symbols, log and CI triage, extraction, reshaping data, yes/no polling | `haiku-max` | fast model, max |
+| Lookups: locating files and symbols, log and CI triage, extraction, reshaping data, yes/no polling | `haiku-max` | fast model, medium |
 
 - An effort level isn't the same amount of thinking on every model. When you move to a new one, re-run a
   few real tasks at these levels before trusting the table.
