@@ -1,0 +1,19 @@
+[
+  {"wait": "❯", "for": 30, "sleep": 2.5},
+  {"mark": "One line installs the 14 core mods"},
+  {"type": "/plugin install ystack-core --marketplace ychampion/ystack", "sleep": 0.8},
+  {"key": "enter"},
+  {"wait": "Successfully installed", "for": 60, "sleep": 14},
+  {"mark": "/ystack-setup: each setting, what it changes and why"},
+  {"type": "/ystack-setup", "sleep": 0.6},
+  {"key": "enter"},
+  {"wait": "Setup pane opened", "for": 20, "sleep": 4},
+  {"mark": "Tick the ones you want"},
+  {"click": "[ [ ] Auto-compact", "sleep": 2.5},
+  {"scroll to": "[ Apply ]", "at": "Changes:", "sleep": 1.5},
+  {"mark": "Apply. Every file is backed up first"},
+  {"click": "[ Apply ]", "sleep": 1},
+  {"scroll to": "400k.", "at": "Why:", "sleep": 2},
+  {"mark": "Done. Undo puts it back"},
+  {"shot": "end"}
+]
