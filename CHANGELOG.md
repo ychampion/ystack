@@ -10,6 +10,11 @@
 - `ystack-cloud` 0.2.0: 40 skills instead of 16, and none is sent until it may help. The skill list used to add about 2,000 tokens to each conversation. Now a small edit, an answer or a quick question adds 0, a message that clearly calls for a skill adds about 50 tokens, and anything else that may be real work shows Claude a short index once per session, about 400 tokens. On 240 test messages, half of them short and full of typos, the right skill was within reach for 114 of the 120 that needed one. It also names a skill mid-task when checks keep failing, a test flips, or a migration is written. `/ystack-cloud:use <name>` opens one by hand.
 - New plugin `ystack-cloud`: skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
 
+### Documentation and tests
+
+- The README names the Claude Code version that mods need, and `npx skills add ychampion/ystack` for picking skills without a clone.
+- Every pull request runs the repo's tests: the drift and unit tests, `setup` on Linux, macOS and Windows, and `claude plugin test` for every mod. CONTRIBUTING.md and issue forms say how to report and change things.
+
 ### Fixed
 
 - `package-bouncer` (0.1.1) and the package guard for Antigravity, Devin, Codex, OpenCode and `ystack-cloud` (0.2.2): established packages whose names are close to a popular one no longer stop an install. `pip install pyte` was held back as a misspelling of `pytz`. Release dates from the registry now count next to downloads: two years old, with releases on at least four days spread over a year. That also covers cloud sessions that can't reach the download counts. Names shaped like a typing slip (`lodahs`, `corejs`) are still held back unless they are widely used.

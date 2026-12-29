@@ -1,0 +1,25 @@
+name: Something went wrong
+description: A mod, guard, skill or the setup did the wrong thing, or nothing.
+body:
+  - type: dropdown
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex, OpenCode, Antigravity, Devin, Other]
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Version and system
+      placeholder: Claude Code 2.1.358, macOS 26
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Mod, skill or command
+      placeholder: push-guard
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Take out keys and private paths.
+    validations:
+      required: true

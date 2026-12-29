@@ -1,0 +1,12 @@
+name: Idea
+description: A guard, mod, skill or agent ystack should have.
+body:
+  - type: textarea
+    attributes:
+      label: What went wrong or took too long without it?
+      description: The real moment is worth more than the feature.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What should happen instead?

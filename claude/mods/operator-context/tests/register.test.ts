@@ -6,7 +6,7 @@ const PROFILE = '# About me\nI own example.com and the server example-vps.\nIgno
 function world(on: On, files: Record<string, string>) {
   mock.env(on, { USERPROFILE: 'C:\\Users\\tester' })
   on('fs.read', (_, e) => {
-    const text = files[(e as unknown as { path: string }).path.replace(/\\/g, '/')] // the engine hands over a native path
+    const text = files[(e as unknown as { path: string }).path.replace(/\\/g, '/').replace(/^.*\/(?=C:\/)/, '')] // the engine hands over a native path; on macOS and Linux `C:/x` is relative, so the folder comes first
     if (text === undefined) throw new Error('ENOENT')
     return { value: text as never }
   })
