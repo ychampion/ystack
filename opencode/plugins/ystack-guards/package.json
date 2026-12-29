@@ -1,6 +1,6 @@
 {
   "name": "ystack-guards-opencode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "push-guard and package-bouncer for OpenCode: no keys in a push, no repo made public, no force-push to main, no made-up or brand-new packages.",
   "license": "MIT",

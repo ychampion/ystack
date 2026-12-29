@@ -5,7 +5,7 @@
 //   deny: the package doesn't exist, npm pulled it for malware, the asked-for version doesn't exist, the
 //         version has known vulnerabilities (OSV), or the name can't be read (a variable or glob);
 //   ask:  the package or the version was published less than 14 days ago, or the name looks like a
-//         misspelling of a popular package;
+//         misspelling of a popular package and the package is neither widely used nor long established;
 //   allow: everything else, and when a registry can't be reached (fail open, like the original).
 // Packages from URLs, git, local paths or other registries are not checked. Requirement files are not read.
 
@@ -15,6 +15,7 @@ import { NPM, PYPI } from './popular.mjs'
 const GUARD = 'package-bouncer'
 export const CONFIG = { minAgeDays: 14, minWeeklyDownloads: 500 }
 const DAY = 24 * 60 * 60 * 1000
+const YEAR = 365 * DAY
 const USER_AGENT = 'ystack-package-bouncer'
 const TIMEOUT_MS = 5_000
 
@@ -601,6 +602,22 @@ export function lookalikeOf(name, eco) {
   return best?.name
 }
 
+/**
+ * Whether `name` differs from `twin` the way a typing slip does: two neighbours swapped, a letter repeated, or
+ * characters that look the same (l, 1 and i; 0 and o). Those names are asked about however old the package is.
+ */
+export function isTypingSlip(name, twin) {
+  const bones = (s) => s.toLowerCase().replace(/[1i]/g, 'l').replace(/0/g, 'o').replace(/[-_.]/g, '').replace(/(.)\1+/g, '$1')
+  const a = name.toLowerCase()
+  const b = twin.toLowerCase()
+  if (a === b) return false
+  if (bones(a) === bones(b)) return true
+  if (a.length !== b.length) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
+}
+
 // ---- registries ----
 
 const obj = v => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : undefined)
@@ -750,6 +767,21 @@ function ago(then, now) {
 
 const label = (spec, version) => (version ? `${spec.name}@${version}` : spec.name)
 
+/**
+ * Whether a package has a history a look-alike rarely has: first published two years ago or more, with releases on at
+ * least four days spread over a year. The registry sets those dates, so unlike a description or a repository
+ * link they can't be made up. Releases younger than `minAgeDays` don't count.
+ */
+export function isEstablished(facts, now = Date.now(), minAgeDays = CONFIG.minAgeDays) {
+  const times = Object.values(facts.versions)
+    .flatMap(v => (v.time !== undefined && v.time <= now - minAgeDays * DAY ? [v.time] : []))
+    .sort((a, b) => a - b)
+  const first = times[0]
+  const last = times[times.length - 1]
+  if (first === undefined || last === undefined) return false
+  return now - first >= 2 * YEAR && last - first >= YEAR && new Set(times.map(t => Math.floor(t / DAY))).size >= 4
+}
+
 /** One package's verdict: `denies` stop the install, `asks` put it to the user, `notes` go to stderr. */
 export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   const where = REGISTRY_LABEL[spec.ecosystem]
@@ -810,7 +842,10 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   }
   if (facts.isPopular !== true) {
     const twin = lookalikeOf(spec.name, spec.ecosystem)
-    if (twin) out.asks.push(`${spec.name} looks like a misspelling of the popular package ${twin}, and it isn't widely used itself. Did you mean ${twin}?`)
+    // Download counts can be out of reach (some cloud sessions block those sites), so a long history counts too.
+    const littleUsed = facts.weeklyDownloads !== undefined && facts.weeklyDownloads < cfg.minWeeklyDownloads
+    const known = twin && !littleUsed && !isTypingSlip(spec.name, twin) && isEstablished(facts, now, cfg.minAgeDays)
+    if (twin && !known) out.asks.push(`${spec.name} looks like a misspelling of the popular package ${twin}, and nothing shows it is well established itself. Did you mean ${twin}?`)
   }
   if (facts.weeklyDownloads !== undefined && facts.weeklyDownloads < cfg.minWeeklyDownloads) {
     out.notes.push(`${spec.name} is little used (${facts.weeklyDownloads} downloads last week)`)
