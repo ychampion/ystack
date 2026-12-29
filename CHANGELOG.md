@@ -8,6 +8,10 @@
 
 - **`test-guard` 0.2.0 holds a weaker test back until you agree, and it is on without a setting.** When Claude is about to delete, skip or empty a test, or remove or loosen an assertion, you get one question: keep the tests, or allow this change. With nobody there (`claude -p`, bypass or auto mode, subagents) Claude leaves the test alone, finishes the rest and tells you at the end; say "yes, skip it" or type `/test-guard allow`. Until now it was an extra, off by default, that acted only on a request to fix something and let the change through when Claude sent it again. New expected values, renames, splits, moves, tests that go with their code, and tests you asked to remove pass. `.only` is stopped at the commit and at the end of the turn. No tokens until it fires. On 3,783 changed test files from 8 projects it hadn't seen, it would have asked about 103, and about 1 file in 100 for no good reason; it caught 2,701 of 2,759 planted weakenings. Of 150 everyday requests such as "remove the login button and run the tests", it took 1 for a yes. To turn it off: `tamper` in `/config`, or disable the mod. The `test-guard-tamper` extra is gone from `/ystack`, since there is nothing left to turn on.
 
+### Off until you turn it on
+
+- **`keep-going` 0.2.0: factory mode.** For people who want Claude to run technical work by itself. It no longer stops for a choice between libraries, the next phase of agreed work, a bug found on the way or a local commit, and it no longer opens a question dialog for them: it takes the option it recommends and lists it under "Decisions I made". Direction, money, and anything outward or destructive still come to you. On 38 example stops we wrote ourselves, its judge agreed with us on all 38 in one run, against 24 for `keep-going` without it. Turn it on with `/ystack on factory`.
+
 ### Claude's cloud sessions
 
 - `ystack-cloud` 0.3.0 has `test-guard` too, as an ordinary hook built from the mod's own files. It takes your yes in the chat, and acts only in cloud sessions.

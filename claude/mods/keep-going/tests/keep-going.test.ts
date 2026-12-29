@@ -1,7 +1,7 @@
 import { expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { buildClassifierInput, finalParagraph, looksLikeOffer, parseVerdict } from '../hooks/nudge.ts'
+import { buildClassifierInput, finalParagraph, isThePersons, looksLikeAsk, looksLikeOffer, parseVerdict, questionText, recentAsks } from '../hooks/nudge.ts'
 
 const OFFERS = [
   'Done with the parser.\n\nWant me to continue with the CLI wiring?',
@@ -57,11 +57,12 @@ test('only a clear CONTINUE continues', async () => {
   expect(parseVerdict('I would say continue')).toBe('OK')
 })
 
-type Seen = { asked: string[]; toasts: string[] }
+type Seen = { asked: string[]; toasts: string[]; told: string[][] }
 
 function engine(on: On, verdict = 'CONTINUE'): Seen {
-  const seen: Seen = { asked: [], toasts: [] }
+  const seen: Seen = { asked: [], toasts: [], told: [] }
   mock.clock(on, { now: Date.parse('2026-11-07T12:00:00Z') })
+  on('session.model', () => ({ value: 'the-session-model' }) as never)
   on('model.complete', (_, e) => {
     seen.asked.push(String((e as unknown as { prompt: string }).prompt))
     return { value: { isAnswered: true, text: verdict, usage: { input_tokens: 1, output_tokens: 1 } } as never }
@@ -70,7 +71,10 @@ function engine(on: On, verdict = 'CONTINUE'): Seen {
     seen.toasts.push((e as unknown as { text: string }).text)
     return { value: undefined }
   })
-  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  on('prompt.submit', (_, e) => {
+    seen.told.push((e.context ?? []).map(String))
+    return { text: e.text } as never
+  })
   on('classic.Stop', () => ({}))
   on('classic.SubagentStop', () => ({}))
   return seen
@@ -173,4 +177,87 @@ test('subagents are judged against their own task', async ($, on) => {
   } as Parameters<typeof $.classic.SubagentStop>[0])
   expect(r.block).toContain('keep-going')
   expect(seen.asked[0]).toContain('(not available)')
+})
+
+// ---- factory mode ----
+
+const FACTORY = { options: { factory: true, maxNudges: 3 } }
+const DB = 'Should I use Postgres or SQLite? It changes the schema.\n\nI have built everything that does not depend on this.'
+
+test('factory mode looks at every question near the end, not at plain reports', async () => {
+  for (const m of [...OFFERS, DB, 'Step 1 works.\n\nWant me to commit it and build step 2?', 'Both work; your call.']) expect([m, looksLikeAsk(m)]).toEqual([m, true])
+  for (const m of ['All 42 tests pass. See src/parse.ts.', 'Fixed. `bun test` shows 12 passing, 0 failing.', '']) expect([m, looksLikeAsk(m)]).toEqual([m, false])
+})
+
+test('outward, destructive and paid steps never reach the judge', FACTORY, async ($, on) => {
+  const seen = engine(on)
+  await cmd($, 'on')
+  await ask($, 'Clean up our org')
+  for (const m of [
+    'There are 14 old repos. Should I make the three demo ones public?', 'Fixed. Want me to push it?', 'Ready. Shall I merge and deploy?', 'Should I delete the old backups?',
+    'The run costs about $90. OK to start it?', 'Draft is ready. Want me to send it?', 'Should I drop the staging table?', 'Publish it to npm?',
+  ]) {
+    expect([m, isThePersons(m)]).toEqual([m, true])
+    expect((await stop($, m)).block).toBeUndefined()
+  }
+  expect(seen.asked.length).toBe(0)
+  expect(isThePersons('Want me to commit step 1 to the work branch and build step 2 on top of it?')).toBe(false)
+})
+
+test('the last requests travel together, a dialog becomes text', async () => {
+  expect(recentAsks(['only one'])).toBe('only one')
+  expect(recentAsks(['make it 10x faster', 'yes go on'])).toBe('[earlier] make it 10x faster\n\n[latest] yes go on')
+  expect(questionText([{ question: 'Which queue?', options: [{ label: 'Redis', description: 'fast' }] }])).toBe('Which queue?\n- Redis: fast')
+  expect(questionText(undefined)).toBe('')
+})
+
+const askDialog = ($: Engine) =>
+  $.tool.call({ tool: 'AskUserQuestion', questions: [{ question: 'Which queue library?', options: [{ label: 'BullMQ', description: 'on Redis' }] }] } as unknown as Parameters<typeof $.tool.call>[0])
+
+test('factory mode: a technical choice goes back, also twice in a row, up to maxNudges', FACTORY, async ($, on) => {
+  const seen = engine(on)
+  await cmd($, 'on')
+  await ask($, 'Make the runtime faster')
+  await ask($, 'yes, go on')
+  expect((await stop($, DB)).block).toContain('factory mode')
+  expect(seen.asked[0]).toContain('[earlier] Make the runtime faster')
+  expect((await stop($, DB, true)).block).toContain('factory mode')
+  expect((await stop($, DB, true)).block).toBeDefined()
+  expect((await stop($, DB, true)).block).toBeUndefined()
+})
+
+test('factory mode: an OK verdict (direction, money, outward) reaches the person', FACTORY, async ($, on) => {
+  engine(on, 'OK')
+  on('tool.call', () => ({ result: 'answered' }) as never)
+  await cmd($, 'on')
+  await ask($, 'Build the site')
+  expect((await stop($, 'Ready. Should I deploy it?')).block).toBeUndefined()
+  expect((await askDialog($)).deny).toBeUndefined()
+})
+
+test('factory mode answers a technical question dialog; without it the dialog opens unjudged', FACTORY, async ($, on) => {
+  const seen = engine(on)
+  on('tool.call', () => ({ result: 'answered' }) as never)
+  await cmd($, 'on')
+  await ask($, 'Build the job runner')
+  expect((await askDialog($)).deny).toContain('technical')
+  expect(seen.asked[0]).toContain('Which queue library?')
+})
+
+test('without factory mode a dialog and a real choice pass', async ($, on) => {
+  const seen = engine(on)
+  on('tool.call', () => ({ result: 'answered' }) as never)
+  await cmd($, 'on')
+  await ask($, 'Build the job runner')
+  expect((await askDialog($)).deny).toBeUndefined()
+  expect((await stop($, DB)).block).toBeUndefined()
+  expect(seen.asked.length).toBe(0)
+})
+
+test('the rule is said once per session', FACTORY, async ($, on) => {
+  const seen = engine(on)
+  await cmd($, 'on')
+  await ask($, 'One')
+  await ask($, 'Two')
+  expect(seen.told.map(t => t.filter(c => c.includes('factory mode')).length)).toEqual([1, 0])
 })

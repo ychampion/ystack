@@ -2,7 +2,7 @@
 
 # keep-going
 
-When Claude stops to offer in-scope, reversible work it could just do ("want me to continue?"), sends it back to work. Never for real decisions, risky or outward steps, or finished work. At most twice per request, with a toast each time.
+When Claude stops to offer in-scope, reversible work it could just do ("want me to continue?"), sends it back to work. Never for real decisions, risky or outward steps, or finished work. At most twice per request, with a toast each time. `factory` (off) goes further: every technical decision is Claude's (design, library, order of steps, local commits, the next phase of agreed work). It takes the option it recommends and lists it under "Decisions I made", and a question dialog about such things is answered with "decide it yourself". You still get every question about direction, money, publishing, pushing, deploying or deleting; those are held by a fixed word list, not by a model.
 
 ```text
 /plugin install keep-going --marketplace ychampion/ystack
@@ -21,6 +21,7 @@ In `/config`, under `keep-going`.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `enabled` | on | When Claude ends a turn by offering to do in-scope, reversible work it could just do, block the stop and tell it to finish. |
+| `factory` | off | Claude makes every technical decision itself, local commits included, and lists them at the end. It comes to you only for a change of direction, money, outward or destructive steps, and facts only you have. Off: it is only sent back for plain offers to continue. |
 | `maxNudges` | `2` | How many times keep-going may send Claude back to work for one request of yours. |
 
 ## Turn it off

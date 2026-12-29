@@ -20,6 +20,8 @@ outward-facing (that still needs confirmation). Context compacts automatically, 
 for budget. If a background command or subagent is still running, the task isn't done: wait for it.
 
 - `keep-going` sends Claude back to work when it stops to offer in-scope, reversible work it could just do.
+  Its `factory` setting (off; `/ystack on factory`) hands Claude every technical decision and keeps direction, money and
+  outward or destructive steps with you.
 - `decision-inbox` gives agents a non-blocking `ask`: record a call that is the user's, take the
   recommended default, keep working. `/inbox` lists them.
 
