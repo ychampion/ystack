@@ -10,8 +10,10 @@ import {
   goEscape,
   newestBefore,
   npmFacts,
+  npmVulns,
   npmUrl,
   osvVulns,
+  pypiVulns,
   packagistFacts,
   pypiFacts,
   rubygemsFacts,
@@ -115,11 +117,31 @@ test('a version with known vulnerabilities is denied with advisory ids and the f
   expect(j.denies[0]).toContain('Install lodash@4.17.21 or later')
   // No fix out yet.
   const nofix = judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'GHSA-x' }] }, CFG, NOW)
-  expect(nofix.denies[0]).toContain('no fix yet')
+  expect(nofix.level).toBe('warn')
+  expect(nofix.notes[0]).toContain('no fixed version out yet: GHSA-x')
+  // The fix is announced but not published.
+  expect(judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'GHSA-x', fixed: '4.18.0' }] }, CFG, NOW).level).toBe('warn')
+  // Malware is stopped, fix or not.
+  const bad = judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'MAL-1', malware: true }] }, CFG, NOW)
+  expect(bad.denies[0]).toContain('is known malware: MAL-1')
   // The advisory database down is a note, not a block.
   const down = judge(spec('lodash', '4.17.21'), { kind: 'found', facts, vulns: 'error' }, CFG, NOW)
   expect(down.level).toBe('warn')
   expect(down.notes[0]).toContain('known security problems')
+})
+
+test("PyPI's and npm's own lists", () => {
+  const row = (id: string, fixed_in: string[], withdrawn: string | null = null) => ({ id, aliases: [], fixed_in, withdrawn })
+  const latest = { vulnerabilities: [row('OPEN', [])] }
+  expect(pypiVulns({ vulnerabilities: [row('A', ['1.5']), row('GONE', []), row('OPEN', []), row('W', [], '2026-01-01')] }, 'x', '1.0', '2.0', latest)).toEqual([
+    { id: 'A', fixed: '1.5' },
+    { id: 'GONE', fixed: '2.0' }, // no fix named, but the newest version doesn't have it
+    { id: 'OPEN' },
+  ])
+  expect(pypiVulns({}, 'x', '1.0')).toBe('error')
+  const npm = { x: [{ id: 7, url: 'https://github.com/advisories/GHSA-a', vulnerable_versions: '>=1.0.0 <=1.2.0', cwe: ['CWE-506'] }] }
+  expect(npmVulns(npm, 'x', '1.1.0', ['1.1.0', '1.2.0', '1.3.0-beta.1', '1.3.0'])).toEqual([{ id: 'GHSA-a', fixed: '1.3.0', malware: true }])
+  expect(npmVulns({}, 'x', '1.1.0', [])).toEqual([])
 })
 
 test('a made-up version is denied; an unreadable range checks latest with a note', async () => {

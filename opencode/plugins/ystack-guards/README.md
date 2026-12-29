@@ -9,7 +9,7 @@ opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-
 | Guard | What it does |
 |---|---|
 | push-guard | Stops a `git push` whose outgoing commits add something that looks like a key (AWS, GitHub, Anthropic, OpenAI, Slack, Stripe, Google, private key blocks, `.env` files), making a GitHub repo public, and a force-push to `main` or `master`. The message names the file, line and kind of key, never the key. |
-| package-bouncer | Looks each package up on its registry before `npm`/`npx`/`bun`/`bunx`/`pnpm`/`yarn` and `pip`/`uv`/`uvx`/`pipx` install it. Stops packages and versions that don't exist, packages npm pulled for malware, and versions with known vulnerabilities (OSV). A package under 14 days old, or one whose name looks like a misspelling of a popular one, is held until you say yes; you then run that install yourself. |
+| package-bouncer | Looks each package up on its registry before `npm`/`npx`/`bun`/`bunx`/`pnpm`/`yarn` and `pip`/`uv`/`uvx`/`pipx` install it. Stops packages and versions that don't exist, packages npm pulled for malware, known malware, and versions with a vulnerability that a newer version fixes (OSV, or the registry itself when OSV is out of reach). A package under 14 days old, or one whose name looks like a misspelling of a popular one, is held until you say yes; you then run that install yourself. |
 
 A stopped command shows as failed, with the reason, and the agent reads the same text. A guard that crashes,
 runs out of time or can't reach a registry lets the command through. The guards catch honest mistakes and are

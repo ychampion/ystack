@@ -3,7 +3,7 @@
 import type { Ecosystem, Spec } from './parse.ts'
 import { isListedPopular, isTypingSlip, lookalikeOf } from './popular.ts'
 import { REGISTRY_LABEL, newestBefore, type Facts, type Vuln } from './registry.ts'
-import { compareVersions, pickVersion } from './versions.ts'
+import { compareVersions, isPrerelease, pickVersion } from './versions.ts'
 
 export type Config = { minAgeDays: number; minWeeklyDownloads: number; failClosed: boolean }
 
@@ -58,6 +58,20 @@ export function isEstablished(facts: Facts, now: number, minAgeDays: number): bo
   const last = times[times.length - 1]
   if (first === undefined || last === undefined) return false
   return now - first >= 2 * YEAR && last - first >= YEAR && new Set(times.map(t => Math.floor(t / DAY))).size >= 4
+}
+
+/** Splits advisories: malware, those a published version fixes, and those nothing out yet fixes. */
+export function sortVulns(vulns: Vuln[], versions: Facts['versions']): { malware: Vuln[]; fixable: Vuln[]; open: Vuln[] } {
+  const stable = Object.keys(versions).filter(v => !versions[v]?.yanked && !isPrerelease(v))
+  // No stable version known (a Go module with only commits): take the advisory's word for the fix.
+  const isOut = (f: string) => stable.length === 0 || stable.some(v => compareVersions(v, f) >= 0)
+  const malware = vulns.filter(v => v.malware)
+  const rest = vulns.filter(v => !v.malware)
+  return {
+    malware,
+    fixable: rest.filter(v => v.fixed !== undefined && isOut(v.fixed)),
+    open: rest.filter(v => v.fixed === undefined || !isOut(v.fixed)).map(({ id }) => ({ id })),
+  }
 }
 
 export function judge(spec: Spec, lookup: Lookup | undefined, cfg: Config, now: number): Judgement {
@@ -118,14 +132,15 @@ export function judge(spec: Spec, lookup: Lookup | undefined, cfg: Config, now: 
 
   // Known vulnerabilities in the version that would be installed.
   if (Array.isArray(lookup.vulns) && lookup.vulns.length > 0 && version) {
-    const shown = lookup.vulns.slice(0, 3)
-    const fix = highestFix(lookup.vulns)
-    const ids = shown.map(v => (v.fixed ? `${v.id} (fixed in ${v.fixed})` : `${v.id} (no fix yet)`)).join(', ')
-    const more = lookup.vulns.length > shown.length ? ` and ${lookup.vulns.length - shown.length} more` : ''
-    denies.push(
-      `${label(spec, version)} has known security problems: ${ids}${more}.` +
-        (fix ? ` Install ${spec.name}@${fix} or later instead.` : ' No fixed version is out yet; pick another package.'),
-    )
+    const { malware, fixable, open } = sortVulns(lookup.vulns, facts.versions)
+    const ids = (list: Vuln[]) =>
+      list.slice(0, 3).map(v => (v.fixed ? `${v.id} (fixed in ${v.fixed})` : v.id)).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '')
+    if (malware.length > 0) denies.push(`${label(spec, version)} is known malware: ${ids(malware)}. Don't install it.`)
+    else if (fixable.length > 0) {
+      denies.push(`${label(spec, version)} has known security problems: ${ids(fixable)}. Install ${spec.name}@${highestFix(fixable)} or later instead.`)
+    } else {
+      notes.push(`${label(spec, version)} has ${open.length === 1 ? 'a known security problem' : 'known security problems'} with no fixed version out yet: ${ids(open)}. Tell the owner.`)
+    }
   } else if (lookup.vulns === 'error') {
     if (cfg.failClosed)
       denies.push(
