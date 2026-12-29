@@ -5,6 +5,7 @@ ystack for Claude's cloud sessions: Claude Code on the web, and chats and tasks 
 - **43 skills that cost nothing until one may help.** Claude picks up 33 by itself: `agent-writing`, `arena`, `blast-radius`, `chores`, `codebase-design`, `debug-loop`, `dep-upgrade`, `design-principles`, `domain-modeling`, `empirical-research`, `eval-judge`, `eval-loop`, `flaky-test`, `grill`, `guardrails`, `idea-scout`, `migrate-to-rust`, `migration-plan`, `perf-loop`, `postmortem`, `pr`, `pr-proof`, `project-goals`, `prototype`, `recall`, `release-notes`, `repo-map`, `research`, `secure-diff`, `tdd`, `threat-model`, `unhobble`, `wizard`. The other 10 open only when you ask: `diagnosing-bugs`, `grilling`, `improve-codebase-architecture`, `retro`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `wayfinder`, `writing-for-agents`.
 - **`push-guard`**: stops a push that carries an API key, a repo made public, and a force-push to `main` or `master`.
 - **`package-bouncer`**: stops packages that don't exist or have known security holes, and asks you about brand-new and look-alike ones (npm and PyPI).
+- **`test-guard`**: holds back a change that deletes, skips or loosens a test. Claude leaves the test alone and asks you at the end; say "yes, skip it" and it goes through. A test you asked to remove goes without a question.
 - **`verify`**, off until you turn it on: when Claude edits code and runs no check, it is sent back once to run one. Set the environment variable `YSTACK_CLOUD_VERIFY=1` in your cloud environment.
 
 The guards are plain Node scripts run by ordinary hooks, because Claude Code's mods don't load in every cloud session.
@@ -34,7 +35,7 @@ A plugin on your claude.ai account also loads in Claude Code on your own compute
 
 ## Good to know
 
-- There is no `/push-guard allow` here. To let one command through, run it yourself or turn the plugin off for that session.
+- There is no `/push-guard allow` here, and `test-guard` takes your yes in the chat. To let one command through, run it yourself or turn the plugin off for that session.
 - The guards catch honest mistakes and let a command through if they crash or a registry doesn't answer. They are not a security boundary.
 - What else of ystack works in the cloud, and what stays on your laptop: [docs/cloud.md](../docs/cloud.md).
 
