@@ -198,7 +198,7 @@ export function trimOutput(raw: string, maxLines: number): Trimmed | undefined {
   const items: Item[] = []
   for (const l of lines) {
     const last = items[items.length - 1]
-    const isImportant = IMPORTANT.test(l)
+    const isImportant = IMPORTANT.test(l) || CUT.test(l)
     if (last && !isImportant && !last.isImportant && l.trim() !== '' && shapeOf(l) === shapeOf(last.text)) {
       last.similar += 1
       continue
@@ -239,6 +239,17 @@ export const looksLikeData = (text: string) => /^\s*[[{]/.test(text) && /[\]}]\s
 
 export const note = (fromLines: number, path: string) =>
   `[output-diet: shortened from ${fromLines} lines; full output saved to ${path}. Read it if you need more]`
+
+/**
+ * Claude Code hands on at most about 10,000 characters of a failed command: its first and last 5,000, with this line
+ * between them. Of a very long output it has read only the first 30,000 by then, so the end can be missing too.
+ */
+const CUT = /^\.\.\. \[\d+ characters truncated\] \.\.\.$/m
+export const isCut = (text: string) => CUT.test(text)
+
+/** Said in place of `note` when the full output never got here, so there was nothing to save. */
+export const cutNote =
+  '[output-diet: this is not the whole output. Claude Code cut it because the command failed, so errors can be missing, from the end as well, and no full copy was saved. To see them all, run the command again with its output sent to a file (> file 2>&1) and search that file]'
 
 /** A file-name-safe session folder name. */
 export const safeName = (s: string) => s.replace(/[^\w.-]/g, '-').slice(0, 80) || 'session'
