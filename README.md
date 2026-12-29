@@ -16,6 +16,18 @@ Then turn it on:
 /plugin install ystack-core --marketplace ychampion/ystack
 ```
 
+### The same work, with and without
+
+Your list of skills goes out with every call. `prompt-diet` sends the names, and Claude looks up the rest when it needs a skill. With 62 skills the list went from 20,687 characters to 1,309, and the first call of a session got 29% smaller.
+
+<img src="claude/docs/clips/skills.gif" width="100%" alt="Side by side, the skill list Claude Code sends: 20,687 characters without ystack and 1,309 with it. The first call is 29% smaller.">
+
+One run of 302 tests. `output-diet` gives Claude 8,506 characters of it instead of 16,719, and saves the full log to a file it can open.
+
+<img src="claude/docs/clips/tests.gif" width="100%" alt="Side by side, the output of one npm test as Claude reads it: 16,719 characters without ystack and 8,506 with it, with the full log saved.">
+
+[How the clips were recorded and the numbers counted](ops/readme-clips/README.md).
+
 | What uses up your limit | What ystack does |
 | --- | --- |
 | Every call sends tools and skills you rarely use | `prompt-diet` lists them by name and loads them when they're needed. On one setup a call went from 59.2k tokens to 48.7k |
@@ -47,6 +59,8 @@ Or from a shell:
 ```bash
 claude plugin install ystack-core --marketplace ychampion/ystack
 ```
+
+<img src="claude/docs/clips/install.gif" width="100%" alt="A Claude Code terminal: one line installs ystack-core, then /ystack-setup opens a list of settings. One is ticked and applied, and an Undo button appears.">
 
 `ystack-core` is the 14 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router`, `output-diet` and `prompt-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error or when a task matches one); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up, and on one setup with a long skill list they sent about 18% less with every call (`prompt-diet` lists rarely used skills by name only and loads unused tools on demand). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
 
