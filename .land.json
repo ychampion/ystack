@@ -1,0 +1,25 @@
+{
+  "ci": "test.yml",
+  "always": [
+    "/setup",
+    ".github/**",
+    ".claude-plugin/**",
+    "antigravity/**",
+    "codex/**",
+    "devin/**",
+    "opencode/**",
+    "claude/cloud/scripts/**",
+    "claude/cloud/hooks/**",
+    "claude/tools/**",
+    "claude/mods/fresh-look/**",
+    "claude/mods/keep-going/**",
+    "claude/mods/package-bouncer/**",
+    "claude/mods/push-guard/**",
+    "claude/mods/test-guard/**",
+    "claude/mods/undo/**",
+    "claude/mods/vault/**",
+    "claude/mods/verify/**",
+    "claude/mods/ystack-setup/**",
+    "skills/land/**"
+  ]
+}
