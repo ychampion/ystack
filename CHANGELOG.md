@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Off until you turn it on
+
+- **`context-meter` 0.6.0: `pace`.** When the weekly plan limit runs well ahead of the week (at least 30% used and 15 points ahead), you get a notification and Claude gets one note: keep the task whole, but start fewer agents and add no rounds you didn't ask for. It speaks again every 15 points and never stops work. Until now the only sign was a short message at 90%, which nobody sees during an unattended run. In a replay of a real week that ended at 99% on day 5, it would have spoken 26 hours in. Turn it on with `/ystack on plan-pace`.
+
+### Fixed
+
+- `ystack-setup` 0.2.6: the `opus-medium` and `opus-high` agent files limited each wait to 4 minutes, but calls in one message run one after another, so agents that sent two or three such waits together still outlived their 5-minute cache and paid to write their whole context again. In a week of logs, 70 of 71 waits that did so were of this kind. The files now say one wait per message.
+
 ## 0.4.0 (2026-12-30)
 
 **Everything new below that changes how Claude works is off until you turn it on, except `test-guard`, which is now on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).

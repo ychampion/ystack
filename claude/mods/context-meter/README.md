@@ -24,6 +24,7 @@ In `/config`, under `context-meter`.
 | `compactAt` | `400000` | Your auto-compact window, shown in /ctx. |
 | `handoffDir` | `~/.claude/plans` | Where /handoff writes <project>-handoff.md. ~ is your home folder. |
 | `autoHandoff` | on | Act by itself between turns: hand off after a push or merge past the handoff mark, and when a turn started by an agent report, another session or a schedule ends past the mark while you haven't typed for 15 minutes; when an idle session on 200k+ nears the end of its 1-hour prompt cache, do what 'When idle' says. Off: only /handoff. |
+| `pace` | off | Say so when the weekly plan limit runs well ahead of the week (at least 30% used and 15 points ahead), and again every 15 points: a notification for you and one note for Claude, which then starts fewer agents and no extra rounds. It never stops work. |
 | `idleAction` | `auto` | What runs when an idle session on 200k+ nears the end of its 1-hour prompt cache (10 minutes before it lapses). auto: compact when work is half done (files edited since the last commit or push, or the last turn was cut short), hand off otherwise; also compact when handoffs have stopped for the session. compact: always Claude Code's own compaction (keeps the last messages word for word, leaves ~100k). handoff: always a handoff (leaves ~35k). |
 
 ## Turn it off

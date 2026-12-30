@@ -102,7 +102,7 @@ user's logs, two orchestrator sessions made 83% of a week's usage: their agents 
   the skills each slice needs (with the SKILL.md path), or writes `Skills: none`, and picks again for every slice.
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, report
   to the user instead of inventing new work.
-- Inside an agent, wait on slow jobs in slices under 4 minutes (the agent files say so).
+- Inside an agent, wait on slow jobs in slices under 4 minutes, one wait per message (the agent files say so).
 
 - `model-router` holds the limit of 4. Asking for a number ("use 8 agents") or `/model-router agents 8` raises it
   for the session.

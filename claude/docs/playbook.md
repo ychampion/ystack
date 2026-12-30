@@ -20,7 +20,7 @@ One fact sits under almost everything below: **every API call re-reads the whole
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, stop and report.
 - Pick effort by the kind of work, not its size. Medium builds whole features from a clear spec. High is for edge-case work: unknown bugs, security, concurrency, storage, parsers, numeric code, and reviews of that code. A fast model does lookups and returns pointers and quotes, never conclusions.
 - Use background subagents, not agent teams. Each teammate's idle ping re-reads the lead's whole context.
-- Inside an agent, wait on slow jobs in slices under 4 minutes.
+- Inside an agent, wait on slow jobs in slices under 4 minutes, one wait per message.
 - Parallel agents in one repo work in separate worktrees, and are told when they touch the same file.
 
 **The numbers.**

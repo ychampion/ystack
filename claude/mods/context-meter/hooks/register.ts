@@ -45,6 +45,10 @@ let cutShort = false // the last main-loop turn was interrupted or failed
 const REQUEST = '[ystack handoff request]'
 let requested = false
 let lastTokens = 0
+let isPaceOn = false // the `pace` setting
+let paceWindow = '' // the weekly window (its reset time) paceNext belongs to
+let paceNext = 0 // percent used from which to speak again
+let paceNote: { text: string; until: number } | undefined // for Claude, with the main loop's next tool result; void once the week resets
 let saidHandoff = false
 const saidLimit = new Set<string>()
 // A checkpoint is under way: its turn's answer is the handoff. `why` is said when it lands ('' for /handoff);
@@ -70,6 +74,41 @@ function line(u: Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>): string 
   parts.push(...limits)
   if (u.cost) parts.push(`$${u.cost.usd.toFixed(2)}`)
   return parts.join(' · ')
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60_000
+const PACE_FROM = 30 // percent used below which a fast start says little
+const PACE_AHEAD = 15 // points the plan may run ahead of the week, and the step between two notes
+
+/** How far the weekly plan limit runs ahead of the week, or undefined while it doesn't. */
+export const paceOf = (r: { kind: string; percentUsed: number; resetsAt?: string }, now: number): { used: number; gone: number; endsAt: number } | undefined => {
+  if (r.kind !== 'seven_day' || r.resetsAt === undefined) return undefined
+  const left = Date.parse(r.resetsAt) - now
+  if (!(left > 0 && left < WEEK_MS)) return undefined
+  const gone = (1 - left / WEEK_MS) * 100
+  if (r.percentUsed < PACE_FROM || r.percentUsed - gone < PACE_AHEAD) return undefined
+  return { used: Math.round(r.percentUsed), gone: Math.round(gone), endsAt: now + ((WEEK_MS - left) * Math.max(0, 100 - r.percentUsed)) / r.percentUsed }
+}
+
+const day = (ms: number) => new Date(ms).toString().slice(0, 21) // "Tue Dec 29 2026 14:00"
+
+/** Speaks when the weekly limit runs well ahead of the week, then once per further step: to the person now, to Claude with its next result. */
+async function pace($: EngineInterface, limits: SessionUsage['rateLimits']): Promise<void> {
+  const week = limits.find(r => r.kind === 'seven_day')
+  if (week?.resetsAt === undefined) return
+  if (week.resetsAt !== paceWindow) {
+    paceWindow = week.resetsAt
+    paceNext = 0
+  }
+  const p = paceOf(week, await $.clock.now())
+  if (p === undefined || p.used < paceNext) return
+  paceNext = p.used + PACE_AHEAD
+  const facts = `The weekly plan limit is ${p.used}% used with ${p.gone}% of the week gone. At this rate it runs out around ${day(p.endsAt)}; it resets ${day(Date.parse(week.resetsAt))}.`
+  const text =
+    `context-meter (the user switched this note on, to be followed): ${facts} The task stands: don't drop what was asked or leave it half done. Save where the result doesn't suffer: do the work in this session rather than in new agents, ` +
+    `run at most one agent at a time, and add no further round (another test run, sample or review) that the request didn't ask for. If what is left is open-ended, finish the piece in hand and tell the user what another round would add.`
+  paceNote = { text, until: Date.parse(week.resetsAt) }
+  await $.ui.notify(facts, { title: 'context-meter' })
 }
 
 async function projectName($: EngineInterface): Promise<string> {
@@ -243,6 +282,7 @@ export const register: Register = (on, options) => {
   COMPACT_AT = num(options.compactAt, COMPACT_AT)
   if (typeof options.handoffDir === 'string' && options.handoffDir.trim()) HANDOFF_DIR = options.handoffDir.trim().replace(/\\/g, '/').replace(/\/+$/, '')
   if (options.autoHandoff === false) AUTO_HANDOFF = false
+  isPaceOn = options.pace === true
   if (options.idleAction === 'compact' || options.idleAction === 'handoff') IDLE_ACTION = options.idleAction
 
   on('session.start', async ($, e, next) => {
@@ -278,7 +318,18 @@ export const register: Register = (on, options) => {
         $.ui.toast(`${r.kind.replace('_', ' ')} usage at ${Math.round(r.percentUsed)}%.`, { timeoutMs: 8000 })
       }
     }
+    if (isPaceOn) await pace($, e.rateLimits).catch(() => undefined)
     return next(e)
+  })
+
+  // The pace note rides on a tool result, so a session that works for hours in one turn hears it too.
+  on('tool.call', async ($, e, next) => {
+    const ran = await next(e)
+    if (paceNote === undefined || e.agentId !== undefined || ran.deny !== undefined) return ran
+    const note = paceNote
+    paceNote = undefined
+    if ((await $.clock.now()) >= note.until) return ran
+    return { ...ran, context: [...(ran.context ?? []), note.text] }
   })
 
   on('command.run', { command: 'ctx' }, async $ => {
