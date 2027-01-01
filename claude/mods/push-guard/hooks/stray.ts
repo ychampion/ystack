@@ -1,4 +1,4 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 
 import { git, locate, whereOf, type Where } from './git.ts'
 import { invocations, type Shell } from './parse.ts'
@@ -47,16 +47,19 @@ export function isAutoMerge(command: string, shell: Shell): boolean {
 const named = new Set<string>()
 export const resetStray = () => named.clear()
 
-export function registerStray(on: Parameters<Register>[0]) {
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
-    if (!/\b(git|gh)\b/i.test(e.command)) return next(e)
-    const shell: Shell = e.tool === 'PowerShell' ? 'powershell' : 'bash'
-    const isAuto = isAutoMerge(e.command, shell)
-    const acts = actions(e.command, shell)
+/**
+ * Looks at the repo before a command; what it returns gives the notes once the command has run. Neither throws:
+ * push-guard's own hook calls them, and a fault here must not touch the checks on keys and pushes.
+ */
+export async function strayNotes($: EngineInterface, command: string, shell: Shell): Promise<(() => Promise<string[]>) | undefined> {
+  try {
+    if (!/\b(git|gh)\b/i.test(command)) return undefined
+    const isAuto = isAutoMerge(command, shell)
+    const acts = actions(command, shell)
     const commit = acts.find((a): a is CommitAction => a.kind === 'commit' && !a.base.cwdUnknown)
     const push = acts.find((a): a is PushAction => a.kind === 'push' && !a.base.cwdUnknown)
-    const pr = invocations(e.command, shell).find(v => v.prog === 'gh' && v.args[0] === 'pr' && v.args[1] === 'create' && !v.cwdUnknown)
-    if (!isAuto && !commit && !push && !pr) return next(e)
+    const pr = invocations(command, shell).find(v => v.prog === 'gh' && v.args[0] === 'pr' && v.args[1] === 'create' && !v.cwdUnknown)
+    if (!isAuto && !commit && !push && !pr) return undefined
 
     let files: string[] = []
     let isSent = false
@@ -90,20 +93,26 @@ export function registerStray(on: Parameters<Register>[0]) {
         isSent = true
       }
     }
-    const ran = await next(e)
-    if (ran.deny !== undefined || ran.isError) return ran
-    if (after) files.push(...(await after()))
-    let found = [...new Set(strays(files))].filter(f => !named.has(f))
-    if (found.length > 0) found = strays(found, await had())
-    for (const f of found) named.add(f)
-    const notes: string[] = []
-    if (found.length > 0) {
-      const list = found.length > 8 ? `${found.slice(0, 8).join(', ')} and ${found.length - 8} more` : found.join(', ')
-      notes.push(
-        `push-guard: these new files look like leftovers rather than part of the work: ${list}. If they are, take them out (\`git rm --cached <file>\`, then ${isSent ? 'a new commit' : 'amend the commit, which has not been pushed'}) and tell the user. If they belong, carry on.`,
-      )
+    return async () => {
+      const notes: string[] = []
+      if (isAuto) notes.push('push-guard: this turned auto-merge on, so the pull request merges by itself once its checks pass, with nobody looking again. Tell the user that in your reply; gh pr merge --disable-auto turns it off.')
+      try {
+        if (after) files.push(...(await after()))
+        let found = [...new Set(strays(files))].filter(f => !named.has(f))
+        if (found.length > 0) found = strays(found, await had())
+        for (const f of found) named.add(f)
+        if (found.length > 0) {
+          const list = found.length > 8 ? `${found.slice(0, 8).join(', ')} and ${found.length - 8} more` : found.join(', ')
+          notes.unshift(
+            `push-guard: these new files look like leftovers rather than part of the work: ${list}. If they are, take them out (\`git rm --cached <file>\`, then ${isSent ? 'a new commit' : 'amend the commit, which has not been pushed'}) and tell the user. If they belong, carry on.`,
+          )
+        }
+      } catch {
+        // Only the note on leftovers is lost.
+      }
+      return notes
     }
-    if (isAuto) notes.push('push-guard: this turned auto-merge on, so the pull request merges by itself once its checks pass, with nobody looking again. Tell the user that in your reply; gh pr merge --disable-auto turns it off.')
-    return notes.length === 0 ? ran : { ...ran, context: [...(ran.context ?? []), ...notes] }
-  }).catch(($, e, next) => next(e))
+  } catch {
+    return undefined
+  }
 }
