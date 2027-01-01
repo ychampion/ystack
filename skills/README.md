@@ -4,6 +4,8 @@ Skills are folders with a `SKILL.md` that an agent loads when a task matches its
 
 Install them all with `./setup` from the root of this repo; it finds every folder here, so new skills need no installer change. See the root [README](../README.md#install).
 
+In Claude Code, nine of them are listed with their description in every session: `eval-loop`, `land`, `launch-security`, `make-media`, `openbase`, `taste`, `unhobble`, `visualize` and `writing-for-agents`. The rest are listed by name only. Claude still starts them by itself when the work fits, and `/name` works for all. `./setup --list all` gives every skill its description back, `./setup --list nine` makes the list short again, and a skill you set yourself in `/skills` is left as you set it. Other agents have no such setting, so they list everything.
+
 ## Design
 
 | Skill | What it does | Needs |
@@ -47,7 +49,7 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | `interrogate` | Reviewers from different model families (for example Claude and Codex) review the same change independently; every finding is then confirmed or rejected by running code, not by vote. |
 | `arena` | 2-4 deliberately different attempts at the same task in separate worktrees, judged by one acceptance check you write first; the best becomes the base and the others' strongest parts are grafted in. |
 | `recall` | "Where did I leave off?": rebuilds the state of a piece of work from git, handoff notes and past Claude Code or Codex sessions, checks each claim against the live repo, and returns a short brief. |
-| `debug-loop` | A bug you can reproduce, in one tight loop: a failing test, halving (git bisect, input, toggles), a written hypothesis log, the fix, a guard test, cleanup. |
+| `debug-loop` | A bug you can reproduce, in one tight loop: a failing test, halving (git bisect, input, toggles), a written hypothesis log, the fix, a guard test, cleanup. Nobody can reproduce it yet? It has nine ways to get there. |
 | `flaky-test` | Turns "sometimes fails" into a measured rate, isolates the cause (order, time, randomness, async, network, machine), fixes it and proves 0 failures in N runs. |
 | `perf-loop` | Faster by measurement: a target, a repeatable benchmark, a profile, one change at a time, and only changes that beat the noise are kept. |
 | `dep-upgrade` | Dependencies upgraded one at a time: changelog first, bump, build and test, keep or roll back, one commit each. |
@@ -67,7 +69,7 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 
 | Skill | What it does |
 | --- | --- |
-| `grill` | A quick stress-test of a plan: pointed questions one at a time, each with a recommended answer, ending in a short spec and tickets that say what blocks what. For the long open interview, see `grilling` below. |
+| `grill` | A quick stress-test of a plan: pointed questions one at a time, each with a recommended answer, ending in a short spec and tickets that say what blocks what. Say "grill me" for the long interview that settles every branch and writes no spec. |
 | `design-principles` | Writes `docs/PRINCIPLES.md`: the few rules the project makes its decisions by, taken from choices already made, confirmed one at a time, and tested by having a fresh agent decide from the page alone. |
 | `project-goals` | Writes `docs/GOALS.md`: one measure for the project and each of its parts, with the command that prints it, today's number, a target and what must not get worse. Run again, it re-measures and says what moved. |
 | `empirical-research` | "Should we do this?" for a new ask: checks it against the two pages above and past decisions, sets the yes and no lines, runs the smallest test that could prove it wrong, and answers do, don't or not yet with a note. |
@@ -106,10 +108,8 @@ Copied as they are, each with its licence and a `NOTICE.md` listing any change. 
 
 | Skill | What it does |
 | --- | --- |
-| `diagnosing-bugs` | The long diagnosis for hard bugs and performance regressions with no reliable repro yet: a loop that goes red on the bug, ranked hypotheses, instrumentation, a regression test. |
 | `tdd` | Test-first, red to green in vertical slices, with tests only at agreed seams and a list of test anti-patterns. |
 | `prototype` | A throwaway prototype that answers one design question: a state-machine walkthrough for logic, or switchable UI variants. |
-| `grilling` | A long interview over a plan's decision tree, each question with a recommended answer, until every branch is settled. |
 | `to-spec` | Turns the conversation into a spec (problem, solution, user stories, test seams) in your issue tracker or a local file. Asks first. |
 | `to-tickets` | Breaks a plan or spec into thin end-to-end tickets with blocking edges, in your tracker or local markdown. Asks first. |
 | `wayfinder` | Plans work too big for one session as a map of decision tickets, resolved one per session. Asks first. |

@@ -270,6 +270,21 @@ export function compactInstructions(text: string, known: ReadonlySet<string>, ke
   return next.length < text.length ? next : text
 }
 
+/** The description in a SKILL.md's frontmatter, on one line; empty when there is none. */
+export function skillDescription(text: string): string {
+  const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1]?.replace(/\r/g, '') ?? ''
+  const lines = head.split('\n')
+  const at = lines.findIndex(l => /^description:/.test(l))
+  if (at < 0) return ''
+  const first = (lines[at] ?? '').slice('description:'.length).trim()
+  const body = /^[>|][+-]?$/.test(first) ? [] : [first]
+  for (const l of lines.slice(at + 1)) {
+    if (/^\S/.test(l)) break
+    body.push(l.trim())
+  }
+  return body.join(' ').replace(/\s+/g, ' ').trim().replace(/^(["'])(.*)\1$/, '$2')
+}
+
 /** Ranks skills for a query: name matches first, then description matches. */
 export function findSkills(entries: readonly SkillEntry[], query: string, limit = 10): SkillEntry[] {
   const words = query.toLowerCase().split(/[^a-z0-9:_-]+/).filter(w => w.length > 1)

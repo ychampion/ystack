@@ -6,6 +6,7 @@ import {
   AGENT_NOTE,
   CORE_TOOLS,
   FIND_SKILL,
+  skillDescription,
   type Plan,
   type Row,
   type SkillEntry,
@@ -65,6 +66,16 @@ async function remember($: EngineInterface, entries: readonly SkillEntry[]) {
   const sid = await $.session.id()
   // One save at a time, nothing waits for it, and a failed one only costs a resumed session its full texts.
   saving = saving.then(() => saveCatalog($, sid, [...catalog.values()])).catch(() => undefined)
+}
+// Claude Code lists a skill by name alone when settings say so (skillOverrides, which ystack's setup uses for most of
+// its skills): find_skill then reads what it does from the person's own skills folder.
+async function describeNamedOnly($: EngineInterface) {
+  const bare = [...catalog.values()].filter(s => s.kind === undefined && s.description === '' && /^[\w-]+$/.test(s.id))
+  if (bare.length === 0) return
+  const home = ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')
+  const dir = ((await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`).replace(/\\/g, '/')
+  const found = await Promise.all(bare.map(async s => ({ ...s, description: skillDescription((await $.fs.read(`${dir}/skills/${s.id}/SKILL.md`).catch(() => '')) ?? '') })))
+  await remember($, found.filter(s => s.description !== ''))
 }
 // MCP servers this session knows of, as tool names spell them: tells a server's heading from one inside its instructions.
 const knownServers = new Set<string>()
@@ -332,6 +343,7 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: /^mcp__prompt-diet__find_skill$/ }, async ($, e) => {
     const query = String((e as { query?: unknown }).query ?? '').trim()
     await loadCatalog($)
+    await describeNamedOnly($)
     const all = [...catalog.values()]
     if (all.length === 0) return { result: 'The skill listing has not been seen yet in this session. Call the Skill tool with the skill name.' }
     return { result: formatFound(findSkills(all, query), query) }

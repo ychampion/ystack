@@ -15,6 +15,7 @@ import {
   parseInstructions,
   parseListing,
   shouldAutoDefer,
+  skillDescription,
 } from '../hooks/diet.ts'
 
 const LISTING = [
@@ -171,6 +172,27 @@ test('compactSkills is on by default: it shortens the listing; find_skill return
   expect(r.text).not.toContain('Drive a real browser')
   const found = await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'browser' } as unknown as Parameters<typeof $.tool.call>[0])
   expect(String(found.result)).toContain('browse: Drive a real browser')
+})
+
+test('find_skill reads the description of a skill that settings list by name only', async ($, on) => {
+  engine(on)
+  on('command.register', () => ({ value: { command: 'diet' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__prompt-diet__find_skill' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  on('tool.call', () => ({ result: 'unanswered' }))
+  on('env.get' as never, ((_: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? '/home/me' : undefined })) as never)
+  on('fs.read' as never, ((_: unknown, e: { path: string }) => ({ value: e.path.replace(/\\/g, '/').endsWith('/home/me/.claude/skills/flaky-test/SKILL.md') ? '---\nname: flaky-test\ndescription: >-\n  Hunt down a test that fails\n  sometimes.\n---\n' : undefined })) as never)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.attachment({ type: 'skill_listing', text: `${LISTING}\n- flaky-test`, origin: { kind: 'engine' } } as Parameters<typeof $.prompt.attachment>[0])
+  const found = await $.tool.call({ tool: 'mcp__prompt-diet__find_skill', query: 'hunt sometimes' } as unknown as Parameters<typeof $.tool.call>[0])
+  expect(String(found.result)).toContain('flaky-test: Hunt down a test that fails sometimes.')
+})
+
+test('skillDescription reads plain, quoted and folded descriptions', () => {
+  expect(skillDescription('---\nname: a\ndescription: "One line."\n---\nbody')).toBe('One line.')
+  expect(skillDescription('---\r\nname: a\r\ndescription: >-\r\n  Two\r\n  lines.\r\nlicense: MIT\r\n---\r\n')).toBe('Two lines.')
+  expect(skillDescription('no frontmatter')).toBe('')
 })
 
 test('the listing is untouched with compactSkills off', { options: { compactSkills: false } }, async ($, on) => {
