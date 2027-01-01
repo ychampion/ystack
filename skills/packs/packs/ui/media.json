@@ -1,0 +1,37 @@
+{
+  "from": "ops/packs/ui",
+  "files": {
+    "tide.webp": {
+      "shows": "An island chart whose coast, sand and headline follow the tide (four moments)",
+      "sha256": "6ea6f319330f74f200a33b9d09cf1fa8f81943be9be25fad3c2e1b7e6151b310"
+    },
+    "tide.mp4": {
+      "shows": "An island chart whose coast, sand and headline follow the tide (clip)",
+      "sha256": "58c2ae6a5cc5e964e4a1bb0c8d30635d8d85ab81bf861e0afeeafe4c147181f4"
+    },
+    "wind.webp": {
+      "shows": "A number made of strokes that stand against the wind, swinging as the hour changes (four moments)",
+      "sha256": "18ceb63a489174ac25759f96c6a497fb10f8a4cf5c0e7ee28aaedcb999df113c"
+    },
+    "wind.mp4": {
+      "shows": "A number made of strokes that stand against the wind, swinging as the hour changes (clip)",
+      "sha256": "e702ae3a01c4037828e16522a678abcea65512e0525f60d16282c4b3605f9c3f"
+    },
+    "seeds.webp": {
+      "shows": "Seed packets dragged, swung, thrown away and caught (four moments)",
+      "sha256": "a5ad1beb21997a7b2dc649e3bf837536ef1bbd7608a0d95a630fa7b34ff47918"
+    },
+    "seeds.mp4": {
+      "shows": "Seed packets dragged, swung, thrown away and caught (clip)",
+      "sha256": "a0776a27fc7a90a04c2220a40cdf2bfba92690eabe796b696cfab6ec8ee7dd24"
+    },
+    "loads.webp": {
+      "shows": "A table row travelling into its detail panel and back (four moments)",
+      "sha256": "d011fecf3521e697a9d05e472a0af192c55664dc16616de388f914bf6cadab67"
+    },
+    "loads.mp4": {
+      "shows": "A table row travelling into its detail panel and back (clip)",
+      "sha256": "4b06da7cf32000284ebef5a1b762c8e41b83c99c9e97e4587fcef5d3414a62e6"
+    }
+  }
+}

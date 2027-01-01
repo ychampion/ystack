@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 import { TRIGGERS } from './cloud/triggers.mjs'
 
-export const VERSION = '0.3.6'
+export const VERSION = '0.3.7'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const GUARDS = path.join('antigravity', 'plugins', 'ystack-guards', 'scripts')
 const TEST_GUARD = path.join('claude', 'mods', 'test-guard', 'hooks')
@@ -22,7 +22,7 @@ const TEST_GUARD = path.join('claude', 'mods', 'test-guard', 'hooks')
 // Claude is pointed at the ones in cloud/triggers.mjs; TYPED ones open only with /ystack-cloud:use <name>, because
 // they are meant to be started by a person or do nearly the same as one Claude is pointed at.
 export const TYPED = [
-  'diagnosing-bugs', 'grilling', 'improve-codebase-architecture', 'retro', 'teach', 'to-questionnaire', 'to-spec',
+  'diagnosing-bugs', 'grilling', 'improve-codebase-architecture', 'packs', 'retro', 'teach', 'to-questionnaire', 'to-spec',
   'to-tickets', 'wayfinder', 'writing-for-agents',
 ]
 export const SKILLS = [...Object.keys(TRIGGERS), ...TYPED].sort()
