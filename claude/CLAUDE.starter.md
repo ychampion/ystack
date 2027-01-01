@@ -49,7 +49,7 @@ commit or PR on a non-trivial change, get an independent review.
 
 - `verify` blocks "done" without a real check, in the main loop and in every subagent.
 - `review-panel` picks specialist reviewers from the diff and runs them in parallel.
-- `loop-breaker` notices when an agent goes in circles and stops it before it burns the budget.
+- `loop-breaker` notices when an agent goes in circles and sets that step aside, so the rest gets done.
 
 ## Communicate
 

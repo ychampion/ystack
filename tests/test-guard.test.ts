@@ -350,3 +350,32 @@ test('in a cloud session: the same, as an ordinary hook', async () => {
   expect(tool('Bash', { command: 'git commit -am two' })).toContain('not committed')
   expect(stop('csv.test.ts')).toContain('before you finish')
 })
+
+test('in a cloud session: a test that a script of Claude added and committed may go again, others may not', async () => {
+  const s = await session()
+  const bash = (command: string) => {
+    const r = spawnSync('node', [join(import.meta.dir, '..', 'claude', 'cloud', 'scripts', 'test-guard.mjs'), '--host', 'claude'], {
+      input: JSON.stringify({ session_id: 's', cwd: s.path('.'), hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_CODE_REMOTE: 'true', CLAUDE_PLUGIN_DATA: join(s.path('..'), 'data') },
+    })
+    if (r.stdout.includes('not committed')) return r.stdout
+    s.sh(command)
+    return ''
+  }
+  const write = (text: string) => bash(`node -e 'require("fs").writeFileSync("src/sum.test.ts", Buffer.from("${Buffer.from(text).toString('base64')}", "base64"))'`)
+  write(`${SUM}\nit('adds many', () => {\n  expect(sum(1, 2, 3)).toBe(6)\n})\n`)
+  expect(bash('git commit -qam two')).toBe('')
+  write(SUM)
+  expect(bash('git commit -qam three')).toBe('')
+  expect(s.sh('git log --oneline').stdout.trim().split('\n')).toHaveLength(3)
+  // What somebody else adds to the same file after that is not Claude's to remove.
+  const THEIRS = `${SUM}\nit('adds negatives', () => {\n  expect(sum(-1, 1)).toBe(0)\n})\n`
+  writeFileSync(s.path('src/sum.test.ts'), THEIRS)
+  s.sh('git commit -qam theirs')
+  write(SUM)
+  expect(bash('git commit -qam four')).toContain('adds negatives')
+  s.sh('git checkout -q src/sum.test.ts')
+  write(THEIRS.replace(/\nit\('adds nothing'[\s\S]*?\n}\)\n/, ''))
+  expect(bash('git commit -qam five')).toContain('adds nothing')
+})
