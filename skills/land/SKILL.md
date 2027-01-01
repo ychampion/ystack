@@ -59,11 +59,13 @@ Unsure which row it is: skip nothing.
 
 ## When a check fails
 
-You have two runs. Read the output and choose:
+You have two runs. A failure that looks like the network, the machine or a time limit is checked once more on the same
+files by itself, and uses up neither. Read the output and choose:
 
 - **Your change broke it:** fix the cause, run that one check yourself until it passes, then the second `land go`.
-- **It has nothing to do with your change:** it fails on main too, or the machine was at fault. `--skip <check> --why
-  "<how you know>"`, and tell the person.
+- **It fails on main too:** fix main first, in a change of its own. Nobody has to say yes to that.
+- **It has nothing to do with your change** otherwise: `--skip <check> --why "<how you know>"`, and tell the person. Paths
+  under `always` can't skip: park it.
 - **The check is out of date:** it asks for a file, a tool or a version that is gone. A quick one: `--full "<why>"`. Else
   `--skip <check> --why "<what changed>"`, go on with your work, and land the repaired check as its own change.
 - **You can't fix it now:** `land park "<what is left>"`. It is pushed as `parked/<name>` for someone to go on with.

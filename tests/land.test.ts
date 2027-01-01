@@ -326,6 +326,51 @@ describe('what a change may not do', () => {
   })
 })
 
+describe('a failure that is not the change', () => {
+  const guarded = (name: string) => {
+    const w = start(name)
+    put(w, { 'guard/rule.js': 'exports.isAllowed = () => true\n' }, 'Allow')
+    return w
+  }
+  const go = (w: string) => land(w, ['go', '--reviewer', reviewer([])])
+  /** Breaks main itself: its own test wants something the code doesn't do. */
+  const breakMain = () => {
+    put(repo, { 'sum.test.js': `${TESTS}test('rounds', () => assert.equal(sum(0.1, 0.2), 0.3))\n` }, 'A test ahead of its code')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+  }
+  test('on main too: nothing to skip and nobody to ask, also where nothing may be skipped', () => {
+    breakMain()
+    const w = guarded('guard')
+    const was = main()
+    expect(go(w).text).toContain('Not landed: unit failed')
+    expect(land(w, ['go', '--skip', 'unit', '--why', 'fails on main too']).text).toContain('fixed there first, in a change of its own')
+    expect(main()).toBe(was)
+    const fix = start('fix')
+    put(fix, { 'sum.js': 'exports.sum = (a, b) => Math.round((a + b) * 1e9) / 1e9\n' }, 'Round')
+    expect(go(fix).text).toContain('Landed')
+    expect(go(w).text).toContain('Landed')
+    expect(message()).toContain('Land-Checks: unit')
+  })
+  test('on main too, and one of its own next to it: not landed', () => {
+    breakMain()
+    const was = main()
+    const w = guarded('guard')
+    put(w, { 'sum.js': 'exports.sum = (a, b) => a - b\n' }, 'Minus')
+    expect(go(w).text).toContain('Not landed: unit failed')
+    expect(main()).toBe(was)
+  })
+  test('the network: the same files are checked once more, and no try is used', () => {
+    setup({ ...RULES, checks: { unit: 'node flaky.js' } })
+    put(repo, { 'flaky.js': "const fs = require('fs')\nconst n = fs.existsSync('runs.log')\nfs.appendFileSync('runs.log', 'run\\n')\nif (!n) { console.error('Error: connect ETIMEDOUT 1.2.3.4:443'); process.exit(1) }\n" }, 'Flaky')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    const w = guarded('net')
+    const r = go(w)
+    expect(r.text).toContain('no try is used up')
+    expect(r.text).toContain('Landed')
+    expect(runs(w)).toBe(2)
+  })
+})
+
 describe('two agents at once', () => {
   const both = async (dirs: string[], more = {}) =>
     Promise.all(dirs.map(async cwd => {
@@ -394,12 +439,14 @@ describe('two agents at once', () => {
 })
 
 describe('checks on GitHub', () => {
-  /** `gh api` for one workflow: the run appears on the second look and ends as told. */
-  function gh(conclusion: string) {
+  /** `gh api` for one workflow: the run appears on the second look and ends as told. `log` is what its failed job printed, `again` how a rerun of it ends, `onMain` how the same workflow ended on main. */
+  function gh(conclusion: string, { log = 'bash: not found', again = 'failure', onMain = 'success' } = {}) {
     const bin = join(dir, 'bin')
     mkdirSync(bin, { recursive: true })
     writeFileSync(join(bin, 'gh'), `#!${NODE}
-const fs = require('fs'), path = process.argv[3], seen = ${JSON.stringify(join(dir, 'gh.log'))}
+const fs = require('fs'), isPost = process.argv.includes('POST'), path = process.argv[3], seen = ${JSON.stringify(join(dir, 'gh.log'))}
+const reruns = fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8').split('rerun-failed-jobs').length - 1 : 0
+if (path.includes('branch=main')) { fs.appendFileSync(seen, path + '\\n'); console.log(JSON.stringify({ workflow_runs: [{ id: 1, status: 'completed', conclusion: '${onMain}', html_url: 'https://github.com/o/r/actions/runs/1' }] })); process.exit(0) }
 const refs = require('child_process').execFileSync('git', ['-C', ${JSON.stringify(origin)}, 'for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/land']).toString()
 fs.appendFileSync(seen, path + '\\n')
 const sha0 = /head_sha=(\\w+)/.exec(path)?.[1]
@@ -407,9 +454,9 @@ const n = fs.readFileSync(seen, 'utf8').split('head_sha=' + sha0).length - 1
 if (path.includes('/runs?')) {
   const sha = /head_sha=(\\w+)/.exec(path)[1]
   if (!refs.startsWith(sha)) { console.error('no such branch'); process.exit(1) }
-  console.log(JSON.stringify({ workflow_runs: n < 2 ? [] : [{ id: 7, status: n < 3 ? 'in_progress' : 'completed', conclusion: n < 3 ? null : '${conclusion}', html_url: 'https://github.com/o/r/actions/runs/7' }] }))
+  console.log(JSON.stringify({ workflow_runs: n < 2 ? [] : [{ id: 7, status: n < 3 ? 'in_progress' : 'completed', conclusion: n < 3 ? null : reruns ? '${again}' : '${conclusion}', run_attempt: 1 + reruns, html_url: 'https://github.com/o/r/actions/runs/7' }] }))
 } else if (path.includes('/jobs?')) console.log(JSON.stringify({ jobs: [{ id: 9, name: 'setup (windows-latest)', conclusion: 'failure' }] }))
-else console.log('2026-12-30T00:00:00Z bash: not found')
+else if (!isPost) console.log(${JSON.stringify(log)}.split('\\n').map(l => '2026-12-30T00:00:00Z ' + l).join('\\n'))
 `)
     chmodSync(join(bin, 'gh'), 0o755)
     return { ...withPath(bin), LAND_REPO: 'o/r', LAND_POLL_MS: '20' }
@@ -445,6 +492,41 @@ else console.log('2026-12-30T00:00:00Z bash: not found')
     // The second try is a new commit there, not another look at the failed run.
     Bun.sleepSync(1100)
     expect(land(w, ['go', '--skip', 'review', '--why', 'x'], gh('success')).text).toContain('Landed')
+  })
+
+  const go = (w: string, as: Record<string, string>) => land(w, ['go', '--skip', 'review', '--why', 'x'], as)
+  const reruns = () => readFileSync(join(dir, 'gh.log'), 'utf8').split('rerun-failed-jobs').length - 1
+  const SLOW = '(fail) downloads a tool [5007.36ms]\n  ^ this test timed out after 5000ms.\n\n 347 pass\n 1 fail'
+  test.skipIf(process.platform === 'win32')('a failure that may be the network runs once more there, and uses up no try', () => {
+    const w = change()
+    const r = go(w, gh('failure', { log: SLOW, again: 'success' }))
+    expect(r.text).toContain('no try is used up')
+    expect(r.text).toContain('Landed')
+    expect(reruns()).toBe(1)
+  })
+  test.skipIf(process.platform === 'win32')('one that stays after that counts, and reruns have an end too', () => {
+    const w = change()
+    const was = main()
+    expect(go(w, gh('failure', { log: SLOW })).text).toContain('One try left')
+    expect(reruns()).toBe(1)
+    expect(go(w, gh('failure', { log: SLOW })).text).toContain('That was the last try')
+    expect(go(w, gh('success')).text).toContain('Both tries are used up')
+    expect(main()).toBe(was)
+  })
+  test.skipIf(process.platform === 'win32')('a real failure gets no rerun', () => {
+    const w = change()
+    expect(go(w, gh('failure', { log: '(fail) cart > adds up [3ms]\nerror: expect(received).toBe(expected)' })).text).toContain('One try left')
+    expect(reruns()).toBe(0)
+  })
+  test.skipIf(process.platform === 'win32')('when main fails as well, no try is used, and still nothing goes in', () => {
+    const w = change()
+    const was = main()
+    const red = () => go(w, gh('failure', { log: '(fail) cart > adds up [3ms]', onMain: 'failure' })).text
+    for (let i = 0; i < 2; i++) expect(red()).toContain('fix main first in a change of its own')
+    expect(red()).toContain('One try left') // that has an end too
+    expect(readFileSync(join(dir, 'gh.log'), 'utf8')).toContain(`head_sha=${was}&branch=main`)
+    expect(main()).toBe(was)
+    expect(go(w, gh('success')).text).toContain('Landed')
   })
 })
 
