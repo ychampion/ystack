@@ -41,16 +41,24 @@ const sentences = text => text.split(/\r?\n|(?<=[.!?;])\s+/).map(s => s.replace(
 /** What the same command failing looks like: its first words, and the error without numbers and paths. */
 export function failureOf(step) {
   if (step.k !== 'do' || !step.isError || !step.out || /^The user doesn't want|^<tool_use_error>File has/.test(step.out)) return undefined
-  const line = step.out.split('\n').map(l => l.trim()).find(l => /error|fail|not found|denied|cannot|refused|missing|no such|invalid|unknown/i.test(l)) ?? step.out.split('\n')[0]
+  // "Exit code 1" says that it failed, not how.
+  const lines = step.out.split('\n').map(l => l.trim()).filter(l => l !== '' && !/^(?:error: )?(?:command failed with )?exit(?:ed with)? (?:code|status):? \d+\.?$/i.test(l))
+  const line = /^Traceback /m.test(step.out) ? lines.findLast(l => /^[\w.]+(?:Error|Exception|Exit|Interrupt)\b/.test(l)) : lines.find(l => /error|fail|not found|denied|cannot|refused|missing|no such|invalid|unknown/i.test(l)) ?? lines[0]
+  if (line === undefined) return undefined
   const what = line.replace(/(?:[A-Za-z]:)?[\\/][\w.\\/@-]+/g, '<path>').replace(/\b0x[\da-f]+\b|\b\d[\d.:]*\b/gi, '#').slice(0, 120)
-  return `${programOf(step.line)} | ${what}`
+  // Too little to call two of them the same failure.
+  return errorWords(what).size === 0 ? undefined : `${programOf(step.line)} | ${what}`
 }
+/** What an error is about, without the words that every error has. */
+const errorWords = text => new Set([...wordsOf(text.replaceAll('<path>', ' '))].filter(w => !COMMON.has(w)))
+const COMMON = wordsOf('error errors fail fails failed failure failing fatal exit code status line command file files path warning exception traceback process returned bash')
 /** The program a call runs: `cd x && FOO=1 psql ...` is psql. For other tools, the tool. */
 const programOf = line => {
   const m = /^(?:Bash|PowerShell): ([\s\S]*)/.exec(line)
   if (!m) return line.split(':')[0]
-  const part = m[1].split(/\s*(?:&&|;|\n)\s*/).find(p => !/^(?:cd|export|set|source|sleep)\b/.test(p)) ?? m[1]
-  return part.split(/\s+/).find(w => !/^\w+=/.test(w)) ?? ''
+  const part = m[1].split(/\s*(?:&&|;|\n)\s*/).find(p => p !== '' && !/^(?:#|(?:cd|export|set|source|sleep|echo|mkdir|for)\b)/.test(p)) ?? m[1]
+  const words = part.replace(/^(?:\s*(?:\w+=\S*|sudo|time|nohup|command|exec|env|if|while|then|do|!|timeout(?:\s+-\S+)*\s+[\d.]+\w?)\s+)+/, '').split(/\s+/)
+  return (words.find(w => w !== '') ?? '').replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/\.exe$/i, '')
 }
 
 const base = (s, i, kind) => ({ kind, session: s.id || s.path, t: s.turns[i].t, cwd: s.cwd, project: s.cwd.split('/').pop() })
@@ -148,9 +156,10 @@ function procedures(sessions) {
 
 /** Groups moments that share words, so that one habit is counted once. Only a first pass: a model names the causes. */
 export function cluster(moments) {
-  const words = moments.map(m => wordsOf(m.sig ?? m.key.slice(0, 500)))
+  const words = moments.map(m => (m.sig ? errorWords(m.sig.slice(m.sig.indexOf(' | '))) : wordsOf(m.key.slice(0, 500))))
+  const program = m => m.sig?.slice(0, m.sig.indexOf(' | '))
   // Plain follow-ups ("good, commit it") share words without sharing a problem.
-  const isSameSort = (a, b) => (a.kind !== 'followed' || a.score > 0) && (b.kind !== 'followed' || b.score > 0) && (a.sig === undefined) === (b.sig === undefined) && a.procedure === b.procedure && (a.kind === 'opened') === (b.kind === 'opened')
+  const isSameSort = (a, b) => (a.kind !== 'followed' || a.score > 0) && (b.kind !== 'followed' || b.score > 0) && program(a) === program(b) && a.procedure === b.procedure && (a.kind === 'opened') === (b.kind === 'opened')
   const parent = moments.map((_, i) => i)
   const top = i => (parent[i] === i ? i : (parent[i] = top(parent[i])))
   const index = new Map()

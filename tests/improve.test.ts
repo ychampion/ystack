@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { redact as original } from '../claude/mods/memory-recall/hooks/history.ts'
 import { running, stops } from '../skills/ystack-improve/scripts/guard.mjs'
-import { instructions, ownWords, pick, readSession, transcripts } from '../skills/ystack-improve/scripts/lib/logs.mjs'
-import { cluster, findMoments, isAlike, sessionsIn, split, wordsOf } from '../skills/ystack-improve/scripts/lib/moments.mjs'
+import { byHand, instructions, ownWords, pick, readSession, transcripts } from '../skills/ystack-improve/scripts/lib/logs.mjs'
+import { cluster, failureOf, findMoments, isAlike, sessionsIn, split, wordsOf } from '../skills/ystack-improve/scripts/lib/moments.mjs'
 import { asInRecall, redact } from '../skills/ystack-improve/scripts/lib/redact.mjs'
 import { actions, chance, examFor, grade, heldBack, jsonIn, resultIn, verdictOf } from '../skills/ystack-improve/scripts/lib/trial.mjs'
 import { makeLogs } from './improve/make-logs.mjs'
@@ -205,7 +205,7 @@ describe('a whole run', () => {
 
   test('scan reads without a model, says the cost, and keeps no key', () => {
     const { out } = run(['scan', '--days', '9999'])
-    expect(out).toContain('Read 6 sessions')
+    expect(out).toContain('6 sessions of yours in the last 9999 days')
     expect(out).toContain('No tokens used so far')
     expect(out).toMatch(/testing a fix by replaying your sessions +about \d+k/)
     expect(readFileSync(join(runDir(), 'run.json'), 'utf8')).not.toContain(KEY)
@@ -395,6 +395,113 @@ describe('the test itself', () => {
     const dir = join(logs, realpathSync(tree).replace(/[^A-Za-z0-9]/g, '-'))
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 's.jsonl'), `${JSON.stringify({ type: 'user', uuid: '1', sessionId: 's', cwd: realpathSync(tree), timestamp: new Date().toISOString(), message: { role: 'user', content: 'do it' } })}\n`)
-    for (const from of [tree, root]) expect(spawnSync('node', [SCRIPT, 'scan', '--project', from, '--logs', logs], { env: env(), encoding: 'utf8' }).stdout).toContain('Read 1 session ')
+    for (const from of [tree, root]) expect(spawnSync('node', [SCRIPT, 'scan', '--project', from, '--logs', logs], { env: env(), encoding: 'utf8' }).stdout).toContain(' 1 session of yours')
+  })
+})
+
+describe('what counts as yours', () => {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  const fails = (bash: string, out: string) => ({ bash, out, error: true })
+  const typed = { date: ago(3), turns: [{ you: 'add a date filter to the orders list please', steps: [{ edit: 'a.ts', new: 'x' }] }, { you: 'no, filter on the server, never in the client', steps: [{ edit: 'b.ts', new: 'x' }] }] }
+  const nightly = (n: number) => ({ date: ago(4), entrypoint: 'sdk-cli', turns: [{ you: `Review pull request ${n} of the shop. Always answer in one JSON object with the findings. Never run the deploy script.`, steps: [fails('npm run lint', 'Exit code 1\nsrc/a.ts: Parsing problem: unexpected token')] }] })
+  const chat = { date: ago(2), entrypoint: 'sdk-ts', turns: [{ you: 'make the header sticky on the phone', steps: [{ edit: 'h.css', new: 'x' }] }, { you: 'no, not on the desktop, only on the phone', steps: [{ edit: 'h.css', new: 'y' }] }] }
+  const loop = (n: number) => ({ date: ago(5), entrypoint: 'sdk-py', turns: [{ you: `Work on item ${n} of the queue until the tests pass`, steps: [{ bash: 'ls', out: 'a' }] }, { you: 'Continue until the tests pass.', steps: [{ bash: 'ls', out: 'a' }] }] })
+  const old = { date: ago(40), turns: [{ you: 'rename the orders table to purchases', steps: [{ bash: 'ls', out: 'a' }] }, { you: 'no, undo that, keep the old name of the table', steps: [{ bash: 'ls', out: 'a' }] }] }
+  const logs = makeLogs({ project: { name: 'mixed' }, sessions: [typed, ...[1, 2, 3, 4].map(nightly), chat, ...[1, 2, 3].map(loop), old] }, join(box, 'mixed'))
+  const improve = (...args: string[]) => spawnSync('node', [SCRIPT, ...args, '--project', logs.root, '--logs', logs.logs], { env: env(), encoding: 'utf8' }).stdout
+
+  test('sessions a program started are left out and named, and chats in an app are told apart', () => {
+    const out = improve('scan')
+    expect(out).toContain(' 1 session of yours in the last 30 days')
+    expect(out).toContain('Left out: 8 sessions that a program started')
+    expect(out).toContain('1 of them went on with new prompts')
+    expect(out).toMatch(/ 1  you corrected, stopped or refused/)
+    expect(out).not.toContain('you typed an instruction')
+    expect(out).not.toContain("a command of Claude's failed")
+  })
+  test('the chats, or all of them, count when asked for', () => {
+    const out = improve('scan', '--apps')
+    expect(out).toContain(' 2 sessions of yours')
+    expect(out).toMatch(/ 2  you corrected, stopped or refused/)
+    expect(improve('scan', '--scripted')).toContain(' 9 sessions of yours')
+  })
+  test('the days count from when a thing was said, not from when its file changed', () => {
+    improve('scan')
+    expect(improve('study')).not.toContain('old name of the table')
+    improve('scan', '--days', '60')
+    expect(improve('study')).toContain('old name of the table')
+  })
+  test('a person in an app that says so is a person', async () => {
+    const path = join(box, 'app.jsonl')
+    const row = (origin?: object) => JSON.stringify({ type: 'user', uuid: '1', sessionId: 's', cwd: '/w', entrypoint: 'sdk-ts', timestamp: day(1), origin, message: { role: 'user', content: 'do it' } })
+    writeFileSync(path, row())
+    expect((await readSession({ path }))!.isProgram).toBe(true)
+    writeFileSync(path, row({ kind: 'human' }))
+    expect((await readSession({ path }))!.isProgram).toBe(false)
+  })
+  test('the subagents of a session go where it goes', () => {
+    const session = (id: string, isProgram: boolean, isAgent = false) => ({ id, isProgram, isAgent, turns: [{ you: 'a' }] })
+    expect(byHand([session('a', false), session('a', false, true), session('b', true), session('b', true, true)], undefined).sessions.map((s: { id: string }) => s.id)).toEqual(['a', 'a'])
+  })
+
+  const step = (line: string, out: string) => ({ k: 'do', tool: 'Bash', line: `Bash: ${line}`, out, isError: true })
+  test('an exit code alone is no failure to learn from', () => {
+    expect(failureOf(step('grep -q x a', 'Exit code 1'))).toBeUndefined()
+    expect(failureOf(step('git push', 'Exit code 128\nfatal: The current branch has no upstream branch.'))).toBe('git | fatal: The current branch has no upstream branch.')
+    expect(failureOf(step('cd /w && FOO=1 timeout 60 ./bin/psql -c x', 'Exit code 2\nconnection refused'))).toStartWith('psql |')
+    expect(failureOf(step('python a.py', 'Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 3, in load_error\nKeyError: \'total\''))).toBe("python | KeyError: 'total'")
+    expect(failureOf(step('python a.py', 'Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 3, in main\n  …'))).toBeUndefined()
+  })
+  test('a long error keeps its last line', async () => {
+    const path = join(box, 'long.jsonl')
+    const row = (type: string, content: unknown, n: number) => JSON.stringify({ type, uuid: `u${n}`, sessionId: 's', cwd: '/w', timestamp: day(1), message: { id: `m${n}`, role: type, content } })
+    const frames = Array.from({ length: 30 }, (_, n) => `  File "a.py", line ${n}, in step\n    go()`).join('\n')
+    writeFileSync(path, [row('user', 'run it', 1), row('assistant', [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'python a.py' } }], 2), row('user', [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: `Exit code 1\nTraceback (most recent call last):\n${frames}\nKeyError: '${KEY}'` }], 3)].join('\n'))
+    const [turn] = (await readSession({ path }))!.turns
+    expect(failureOf(turn.steps[0])).toStartWith('python | KeyError')
+    expect(turn.steps[0].out).not.toContain(KEY.slice(4, 20))
+    expect(turn.steps[0].out.length).toBeLessThan(720)
+  })
+  test('moments said once do not stand under a group', () => {
+    const more = { date: ago(1), turns: [{ you: 'draw a new logo for the shop page', steps: [{ edit: 'l.svg', new: 'x' }] }, { you: 'wrong, I wanted the round badge with a bicycle', steps: [{ bash: 'ls', out: 'a' }] }] }
+    const made = makeLogs({ project: { name: 'once' }, sessions: [wrongInstall('zod', 'no, use pnpm here, npm breaks the lockfile', 1), wrongInstall('ajv', 'no, use pnpm, npm breaks the lockfile', 3), more, { ...more, turns: more.turns.map((t, i) => (i ? { ...t, you: 'wrong, keep prices sorted by weight' } : { ...t, you: 'list the parcel prices in the table' })) }] }, join(box, 'once'))
+    const at = (...args: string[]) => spawnSync('node', [SCRIPT, ...args, '--project', made.root, '--logs', made.logs], { env: env(), encoding: 'utf8' })
+    at('scan', '--days', '9999')
+    expect(at('study').stdout).toMatch(/## Alike in 2 sessions[\s\S]*pnpm[\s\S]*## Said once, each on its own\nm\d+ corrected/)
+    const file = join(readFileSync(join(box, 'store', readdirSync(join(box, 'store')).find(n => n.endsWith('once'))!, 'current'), 'utf8').trim(), 'run.json')
+    const old = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify({ ...old, since: undefined, days: 30 }))
+    writeFileSync(join(file, '..', 'causes.json'), '[]')
+    expect(at('check').stderr).toContain('made by an older version')
+  })
+  test('what a script sent does not come back as an older session', () => {
+    const recall = join(logs.home, 'recall', logs.root.replace(/[^A-Za-z0-9]/g, '-'))
+    mkdirSync(recall, { recursive: true })
+    const ids = readdirSync(join(logs.logs, readdirSync(logs.logs)[0]!)).map(f => f.replace('.jsonl', ''))
+    writeFileSync(join(recall, '2026-12.1.jsonl'), ids.map(s => JSON.stringify({ k: 'ask', s, t: day(1), x: 'no, filter on the server, never in the client' })).join('\n'))
+    const at = (...args: string[]) => spawnSync('node', [SCRIPT, ...args, '--project', logs.root, '--logs', logs.logs], { env: env({ CLAUDE_CONFIG_DIR: logs.home }), encoding: 'utf8' }).stdout
+    at('scan', '--days', '60')
+    expect(JSON.parse(readFileSync(join(readFileSync(join(box, 'store', readdirSync(join(box, 'store')).find(n => n.endsWith('mixed'))!, 'current'), 'utf8').trim(), 'run.json'), 'utf8')).moments.every((m: { also: number }) => m.also === 0)).toBe(true)
+  })
+  test('failures group by program and by what went wrong', () => {
+    const failed = (line: string, out: string, n: number) => ({ kind: 'failed', session: `s${n}`, key: line, score: 2, t: day(n), sig: failureOf(step(line, out)) })
+    const all = [
+      failed('git push', 'Exit code 1\nerror: failed to push some refs to origin', 1),
+      failed('git push -u', 'Exit code 1\nerror: failed to push some refs to upstream', 2),
+      failed('ssh box ls', 'Exit code 255\nerror: failed to push some refs to origin', 3),
+      failed('git checkout x', "Exit code 1\nerror: pathspec 'x' did not match any file known to git", 4),
+    ]
+    expect(cluster(all).map((g: { session: string }[]) => g.map(m => m.session).sort())).toEqual([['s1', 's2'], ['s3'], ['s4']])
+  })
+  test('what the person objected to comes before any number of failures', () => {
+    const many = Array.from({ length: 60 }, (_, n) => `tool${n} run`)
+    const noisy = [5, 6].map(n => ({ date: ago(n), turns: [{ you: 'run every tool there is, one by one', steps: many.map((c, i) => fails(c, `Exit code 1\n${'abcdefghij'[i % 10]}${'klmnopqrst'[Math.floor(i / 10)]}widget is missing its gasket`)) }] }))
+    const loud = makeLogs({ project: { name: 'loud' }, sessions: [...noisy, typed, { ...typed, date: ago(1) }] }, join(box, 'loud'))
+    const at = (...args: string[]) => spawnSync('node', [SCRIPT, ...args, '--project', loud.root, '--logs', loud.logs], { env: env(), encoding: 'utf8' }).stdout
+    expect(at('scan')).toContain("120  a command of Claude's failed the way it failed in another session (its errors, nothing you said)")
+    const study = at('study')
+    expect(study.indexOf('filter on the server')).toBeGreaterThan(0)
+    expect(study.indexOf('filter on the server')).toBeLessThan(study.indexOf('its gasket'))
+    expect(study).toContain('more of this kind are not shown')
   })
 })
