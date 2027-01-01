@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // A PreToolUse hook for the guards you accepted from /ystack-improve. It reads .claude/ystack-guards.json next to it and
 // refuses a call that matches one, saying what to do instead. It costs no tokens until it refuses something.
-import { readFileSync, realpathSync } from 'node:fs'
+// A guard must never be why no work gets done. It is off where the file it rests on is gone, and the same call made again
+// goes through, for when the world has changed and the guard hasn't. Only a guard marked strict keeps refusing.
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -110,12 +114,41 @@ export function stops(guard, tool, input) {
   return text !== '' && new RegExp(guard.match, 'i').test(text) && !(guard.unless && new RegExp(guard.unless, 'i').test(text))
 }
 
+/** Whether the file a fix rests on is still there, and still says what it did. Without one, nothing here can tell. */
+export function holds(needs, root) {
+  if (!needs?.file) return true
+  const file = join(root, needs.file)
+  if (!existsSync(file)) return false
+  try {
+    return !needs.has || new RegExp(needs.has, 'im').test(readFileSync(file, 'utf8'))
+  } catch {
+    return true // a folder, or not readable: it is there
+  }
+}
+
+/** What Claude is told when a guard steps in. */
+export const refusal = g =>
+  `${g.say}${g.while ? ` (This holds while ${g.while}.)` : ''} ${g.strict ? 'If that has changed, tell the person: only they can lift this one. Go on with the rest of the work meanwhile.' : 'If that has changed or this is meant, tell the person in a line and make the same call again: it will go through.'}`
+
+/** True the second time a session makes the same call, and for that guard from then on. Claude words the description anew each time, so only the command or the path counts. */
+function isInsisted(g, session, call) {
+  const dir = join(tmpdir(), `ystack-guards-${process.getuid?.() ?? ''}`)
+  const mark = text => join(dir, createHash('sha256').update(JSON.stringify([session, g.id, text])).digest('hex').slice(0, 32))
+  if (existsSync(mark('off'))) return true
+  const isAgain = existsSync(mark(call))
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  writeFileSync(mark(isAgain ? 'off' : call), '')
+  return isAgain
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const { tool_name, tool_input } = JSON.parse(readFileSync(0, 'utf8'))
-    const { guards } = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'ystack-guards.json'), 'utf8'))
-    const hit = guards.find(g => stops(g, tool_name, tool_input))
-    if (hit) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: hit.say } }))
+    const { tool_name, tool_input, session_id } = JSON.parse(readFileSync(0, 'utf8'))
+    const claude = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const root = process.env.CLAUDE_PROJECT_DIR || dirname(claude)
+    const { guards } = JSON.parse(readFileSync(join(claude, 'ystack-guards.json'), 'utf8'))
+    const hit = guards.find(g => stops(g, tool_name, tool_input) && holds(g.needs, root) && (g.strict || !isInsisted(g, session_id, g.on === 'command' ? String(tool_input.command).trim() : tool_input.file_path ?? tool_input.notebook_path)))
+    if (hit) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refusal(hit) } }))
   } catch {
     // A guard that can't be read stops nothing.
   }
