@@ -5,6 +5,13 @@
   "author": {
     "name": "ychampion"
   },
+  "license": "MIT",
+  "repository": "https://github.com/ychampion/ystack",
+  "homepage": "https://github.com/ychampion/ystack/tree/main/claude/mods/verify",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/ychampion/ystack/blob/main/claude/mods/verify/README.md",
+  "supportUrl": "https://github.com/ychampion/ystack/issues",
+  "privacyPolicyUrl": "https://github.com/ychampion/ystack/blob/main/PRIVACY.md",
   "types": "./types/index.d.ts",
   "userConfig": {
     "liveTests": {

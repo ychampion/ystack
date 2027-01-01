@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 On a large, open-ended build request, Claude asks 3-4 questions before it starts.
 
+## Examples
+
+- "Build me an app for tracking gym sessions." Claude asks 3 or 4 questions that change what it builds, then starts.
+- "Fix the typo in the header." Small requests go straight to work.
+- `/sharpen off` and `/sharpen on`: stop or bring back the questions.
+
 ## Settings
 
 In `/config`, under `spec-sharpener`.
@@ -26,5 +32,7 @@ In `/config`, under `spec-sharpener`.
 ## Turn it off
 
 `/sharpen off`. To disable the whole mod: `claude plugin disable spec-sharpener@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

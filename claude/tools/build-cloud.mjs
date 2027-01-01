@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds claude/cloud, the `ystack-cloud` plugin, from the sources in this repo. Nothing in that folder is
-// edited by hand except its README.md: the skills are copies of skills/, the guards are copies of
+// edited by hand except its README.md and icon.png (ops/plugin-icons.py): the skills are copies of skills/, the guards are copies of
 // antigravity/plugins/ystack-guards/scripts, test-guard's decisions are copies of its mod's own files, and the hooks
 // made for the cloud (the one that finds a skill, and test-guard's) are in claude/tools/cloud/.
 //
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 import { TRIGGERS } from './cloud/triggers.mjs'
 
-export const VERSION = '0.3.2'
+export const VERSION = '0.3.3'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const GUARDS = path.join('antigravity', 'plugins', 'ystack-guards', 'scripts')
 const TEST_GUARD = path.join('claude', 'mods', 'test-guard', 'hooks')
@@ -28,6 +28,42 @@ export const TYPED = [
 export const SKILLS = [...Object.keys(TRIGGERS), ...TYPED].sort()
 export const SCRIPTS = ['lib', 'popular', 'push-guard', 'package-bouncer', 'verify']
 export const MADE_HERE = ['triggers', 'skills', 'test-guard']
+
+// A cloud session starts on a fresh machine, so there are no earlier sessions to read, and a plugin in Anthropic's
+// directory may not read chat history. These skills go in without the lines that say to.
+export const LEAVE_OUT = {
+  'recall/SKILL.md': [
+    [/^description: >-\n[\s\S]*?\n---\n/m, `description: >-
+  Rebuild where work on something stands from the repo and its notes, check it against the live code, and
+  return a short current-state brief. Use for "where did I leave off", "recall my work on X", "catch me
+  up", "what was I doing in this repo", "status of X", or at the start of a session that continues earlier
+  work.
+---
+`],
+    [/half in git,\nhalf in old conversations, some in a handoff note/, 'some in git,\nsome in pull requests, some in a handoff note'],
+    [/3\. \*\*Past agent sessions\.\*\*[\s\S]*?(?=## Check before you trust)/, '\n'],
+    [/A transcript records what an agent said/, 'A note records what somebody said'],
+    [/, or mark the claim as from the transcript and unverified/, ', or mark the claim as unverified'],
+    [/Unverified \(from past sessions only\)/, 'Unverified (from notes only)'],
+    [/<the transcripts, notes and commands this came from>/, '<the notes and commands this came from>'],
+    [/- Live repo beats notes, and notes beat transcripts, when they disagree\./, '- The live repo beats notes when they disagree.'],
+  ],
+  'retro/SKILL.md': [
+    [/Read the primary sources for the session the user specifies\. This may mean [^.]*\. If the user doesn't specify a session, default to the current one\./, 'Look back over the current session: what was asked, what was tried, and where time went.'],
+  ],
+}
+
+/** A skill's file as the plugin ships it. Throws when a passage to leave out is no longer there. */
+export function shipped(file, body) {
+  const cuts = LEAVE_OUT[file]
+  if (!cuts) return body
+  let text = body.toString('utf8').replace(/\r\n/g, '\n')
+  for (const [find, put] of cuts) {
+    if (!find.test(text)) throw new Error(`skills/${file} changed: ${find} no longer matches, so update LEAVE_OUT in claude/tools/build-cloud.mjs`)
+    text = text.replace(find, () => put)
+  }
+  return Buffer.from(text)
+}
 
 const hook = script => ({ type: 'command', command: `node "\${CLAUDE_PLUGIN_ROOT}/scripts/${script}.mjs" --host claude`, timeout: 30 })
 const skillsHook = { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/skills.mjs"', timeout: 10 }
@@ -50,6 +86,11 @@ export function plan(repo = REPO) {
     author: { name: 'ychampion' },
     license: 'MIT',
     repository: 'https://github.com/ychampion/ystack',
+    homepage: 'https://github.com/ychampion/ystack/tree/main/claude/cloud',
+    icon: './.claude-plugin/icon.png',
+    documentationUrl: 'https://github.com/ychampion/ystack/blob/main/claude/cloud/README.md',
+    supportUrl: 'https://github.com/ychampion/ystack/issues',
+    privacyPolicyUrl: 'https://github.com/ychampion/ystack/blob/main/PRIVACY.md',
   })))
   out.set('hooks/hooks.json', Buffer.from(json({
     hooks: {
@@ -79,7 +120,10 @@ export function plan(repo = REPO) {
   out.set('skills/use/SKILL.md', Buffer.from(USE))
   for (const s of SKILLS) {
     const dir = path.join(repo, 'skills', s)
-    for (const f of filesUnder(dir)) out.set(`library/${s}/${f.split(path.sep).join('/')}`, fs.readFileSync(path.join(dir, f)))
+    for (const f of filesUnder(dir)) {
+      const name = f.split(path.sep).join('/')
+      out.set(`library/${s}/${name}`, shipped(`${s}/${name}`, fs.readFileSync(path.join(dir, f))))
+    }
   }
   return out
 }
@@ -111,7 +155,7 @@ export function differences(repo = REPO) {
     else if (!same(fs.readFileSync(p), body)) diffs.push(`changed ${f}`)
   }
   for (const f of fs.existsSync(dst) ? filesUnder(dst).map(x => x.split(path.sep).join('/')) : []) {
-    if (f !== 'README.md' && !f.startsWith('.claude-plugin/types/') && !want.has(f)) diffs.push(`left over ${f}`)
+    if (f !== 'README.md' && f !== '.claude-plugin/icon.png' && !f.startsWith('.claude-plugin/types/') && !want.has(f)) diffs.push(`left over ${f}`)
   }
   return diffs
 }

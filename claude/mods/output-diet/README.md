@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 Build, install and test output over 150 lines is shortened before Claude reads it; errors are kept and the full output is saved to a file. When Claude Code has already cut a failed command's output, Claude is told so and how to get the rest.
 
+## Examples
+
+- "Run the whole test suite." Claude reads a short version with every failure in it, and where to find the full log.
+- "Install the dependencies and build." Progress bars and repeated lines are gone; warnings and errors stay.
+- `/output-diet`: what was shortened in this session and how much that left out.
+
 ## Settings
 
 In `/config`, under `output-diet`.
@@ -26,5 +32,7 @@ In `/config`, under `output-diet`.
 ## Turn it off
 
 `enabled` off. To disable the whole mod: `claude plugin disable output-diet@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

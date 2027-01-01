@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 Adds missing requirements to every subagent brief: a real check, long output to a file, an "Assumptions I made" section, a loop cap.
 
+## Examples
+
+- "Have a subagent review the auth code." The brief it gets also asks for a real check, its assumptions, and a limit on retries.
+- "Split this migration over three agents." Each of the three briefs is completed the same way.
+- A brief that already asks for these things is left as it is.
+
 ## Settings
 
 In `/config`, under `brief-linter`.
@@ -26,5 +32,7 @@ In `/config`, under `brief-linter`.
 ## Turn it off
 
 To disable the whole mod: `claude plugin disable brief-linter@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

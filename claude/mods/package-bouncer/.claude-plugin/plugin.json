@@ -5,6 +5,14 @@
   "author": {
     "name": "ychampion"
   },
+  "license": "MIT",
+  "repository": "https://github.com/ychampion/ystack",
+  "homepage": "https://github.com/ychampion/ystack/tree/main/claude/mods/package-bouncer",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/ychampion/ystack/blob/main/claude/mods/package-bouncer/README.md",
+  "supportUrl": "https://github.com/ychampion/ystack/issues",
+  "privacyPolicyUrl": "https://github.com/ychampion/ystack/blob/main/PRIVACY.md",
+  "network": {"hosts": ["registry.npmjs.org", "api.npmjs.org", "pypi.org", "pypistats.org", "crates.io", "proxy.golang.org", "rubygems.org", "repo.packagist.org", "api.osv.dev"]},
   "userConfig": {
     "minAgeDays": {
       "type": "number",

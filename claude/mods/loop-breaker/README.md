@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 When an agent repeats the same failure with nothing changed in between, it adds a note, then gets a second opinion from the same model (one extra call), then stops the agent and leaves you a decision in the inbox. A stopped agent can still read and answer you; type anything in its session ("continue" is enough) to let it go on.
 
+## Examples
+
+- "Make the build pass." If the same error comes back with nothing changed in between, Claude is told so, and stopped if it goes on.
+- "Run the flaky test 20 times and tell me how often it fails." That is repeating on purpose, and it goes through.
+- Type "continue" in a stopped session to let it go on.
+
 ## Settings
 
 In `/config`, under `loop-breaker`.
@@ -26,5 +32,7 @@ In `/config`, under `loop-breaker`.
 ## Turn it off
 
 `secondOpinion` off, or raise `repeats`. To disable the whole mod: `claude plugin disable loop-breaker@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

@@ -242,6 +242,10 @@ python claude/tools/usage-report.py --days 14
 
 Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the test commands.
 
+## Security and privacy
+
+ystack has no server and no telemetry. [PRIVACY.md](PRIVACY.md) lists what it reads, saves and connects to, and [SECURITY.md](SECURITY.md) says how to report a problem privately.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). Skills adapted from other authors (`cinematic-shot`, `clean-ui-shot`, `earshot`, `real-sound`, `taste-skill`) keep their own MIT licence and credits in their folders; `openbase` and `migrate-to-rust` keep their Apache-2.0 licence.

@@ -20,6 +20,12 @@ Key formats: AWS (not the documented example key), GitHub, OpenAI, Anthropic, Sl
 
 Allows last for the session and only count when you type them; Claude can't allow itself. `/push-guard` shows the settings and this session's allows.
 
+## Examples
+
+- "Commit everything and push." A commit that would carry an API key is refused, with the file, the line and the kind of key, and Claude takes it out first.
+- "Make this repo public." Refused until you type `/push-guard allow public <owner/name>`.
+- "The push was rejected, sort it out." A force-push to `main` is refused, and Claude pushes a new branch instead.
+
 ## Settings
 
 | Setting | Default | |
@@ -44,3 +50,5 @@ No guard that reads command text can stop an agent set on getting around it: wri
 - **Not seen:** `eval`, scripts, and commands built at run time.
 - **Not scanned:** commits a remote already has are skipped by design (they are out already, and rescanning history on every push would be slow). New files over 4 MiB or unreadable are skipped, and only the first 1,000,000 characters of a file are scanned; the note names those files. If git can't be read (not a repo, git missing), the command goes ahead with a note saying it wasn't checked.
 - git runs with hooks, fsmonitor, external diff, textconv and pager turned off, so checking a repo never runs code from it.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).

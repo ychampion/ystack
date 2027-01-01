@@ -4,5 +4,7 @@
   "description": "/learn <topic>: researches a technology from its official docs, checks facts across sources, and writes a reusable skill (install, examples, pitfalls). /update-skill refreshes one; /list-skills shows them.",
   "author": {
     "name": "ychampion"
-  }
+  },
+  "license": "MIT",
+  "repository": "https://github.com/ychampion/ystack"
 }

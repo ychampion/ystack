@@ -1,10 +1,15 @@
 {
   "name": "ystack-cloud",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "ystack for Claude's cloud sessions, where mods may not load: 43 engineering skills that cost nothing until one fits your message, and guards that stop pushes carrying keys, repos made public, force-pushes to main, made-up or brand-new packages, and tests deleted, skipped or weakened without your say-so. The guards act only in cloud sessions.",
   "author": {
     "name": "ychampion"
   },
   "license": "MIT",
-  "repository": "https://github.com/ychampion/ystack"
+  "repository": "https://github.com/ychampion/ystack",
+  "homepage": "https://github.com/ychampion/ystack/tree/main/claude/cloud",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/ychampion/ystack/blob/main/claude/cloud/README.md",
+  "supportUrl": "https://github.com/ychampion/ystack/issues",
+  "privacyPolicyUrl": "https://github.com/ychampion/ystack/blob/main/PRIVACY.md"
 }

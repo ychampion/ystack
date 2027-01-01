@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 Holds Claude, and every subagent, when it says "done" after editing without running a check, and sends it back to run one.
 
+## Examples
+
+- "Rename `getUser` to `fetchUser` everywhere." If Claude says it is done without running anything, it goes back and runs the tests or the build.
+- "Have a subagent fix the date parser." The subagent is held to the same rule before it reports back.
+- `/live-tests on`: the tests related to each edit run in the background, and a failure is reported as it happens.
+
 ## Settings
 
 In `/config`, under `verify`.
@@ -26,5 +32,7 @@ In `/config`, under `verify`.
 ## Turn it off
 
 To disable the whole mod: `claude plugin disable verify@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

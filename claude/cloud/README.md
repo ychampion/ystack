@@ -24,6 +24,12 @@ It also speaks up while Claude works, once per skill: when checks fail three tim
 
 Claude then opens the skill it wants. To open one yourself, type `/ystack-cloud:use <name>`, or `/ystack-cloud:use` for the list. The numbers behind this are in [docs/cloud.md](../docs/cloud.md#skills).
 
+## Examples
+
+- "the checkout test fails about one run in five, find out why": Claude gets the path of `flaky-test` and works through it.
+- "add a column for the customer's time zone to the orders table": when the migration is written, `migration-plan` comes up once.
+- "commit this and push": if the commit carries an API key, the push is stopped, with the file, the line and the kind of key.
+
 ## Turn it on
 
 1. Open [claude.ai/customize/plugins](https://claude.ai/customize/plugins).
@@ -31,12 +37,15 @@ Claude then opens the skill it wants. To open one yourself, type `/ystack-cloud:
 3. Open `ystack-cloud` and add it.
 4. Start a new cloud session. One that is already open picks it up only after it restarts.
 
+In a terminal: `/plugin install ystack-cloud --marketplace ychampion/ystack`.
+
 A plugin on your claude.ai account also loads in Claude Code on your own computer, and works the same way there. The guards do nothing on your computer, since the mods do that job. Skills that ystack's setup already put in `~/.claude/skills` are left to Claude Code's own list, so nothing shows up twice.
 
 ## Good to know
 
 - There is no `/push-guard allow` here, and `test-guard` takes your yes in the chat. To let one command through, run it yourself or turn the plugin off for that session.
 - The guards catch honest mistakes and let a command through if they crash or a registry doesn't answer. They are not a security boundary.
+- Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 - What else of ystack works in the cloud, and what stays on your laptop: [docs/cloud.md](../docs/cloud.md).
 
 Everything in this folder but this file is generated: edit the sources, then run `node claude/tools/build-cloud.mjs`.

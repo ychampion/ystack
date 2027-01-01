@@ -10,6 +10,12 @@
 
 - New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
+### Security and privacy
+
+- [SECURITY.md](SECURITY.md), [PRIVACY.md](PRIVACY.md) and a [code of conduct](CODE_OF_CONDUCT.md): how to report a problem privately, and what ystack reads, saves and connects to.
+- Every plugin names its licence. Ten mods and `ystack-cloud` have an icon, examples, and links to help and privacy, ready for Anthropic's plugin directory, and a test keeps them so.
+- `ystack-cloud` 0.3.3: its copies of `recall` and `retro` work from the repo and its notes, and read no past sessions.
+
 ### Fixed
 
 - `loop-breaker` 0.2.0 no longer stops an agent that repeats something on purpose. It had stopped a session that was chasing a failure seen in a few runs out of many: the test had failed and passed as it was being fixed, and reading the log of a batch of runs counted as one more flip. Now a repeat counts only when nothing changed since the last try (an edit, or a shell command that writes), a flaky test earns one note and never a stop, reading a log is not a test run, and separate snags no longer add up. Of 23 made-up sessions that repeat on purpose it used to stop 19 and now stops none; it still stops all 20 that go in circles, two of them two steps later than before. An agent that keeps changing things and keeps getting the same failure gets a note and a second opinion, and is no longer stopped.

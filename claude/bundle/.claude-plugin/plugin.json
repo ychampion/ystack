@@ -5,6 +5,8 @@
   "author": {
     "name": "ychampion"
   },
+  "license": "MIT",
+  "repository": "https://github.com/ychampion/ystack",
   "dependencies": [
     "iron-rules",
     "verify",

@@ -1,10 +1,10 @@
 # Contributing
 
-Issues and pull requests are welcome: a mod that got in your way, a guard that stopped something it shouldn't, a skill that didn't fire, an agent that ystack doesn't install into yet.
+Issues and pull requests are welcome, under the [code of conduct](CODE_OF_CONDUCT.md): a mod that got in your way, a guard that stopped something it shouldn't, a skill that didn't fire, an agent that ystack doesn't install into yet.
 
 ## Report a problem
 
-Open an [issue](https://github.com/ychampion/ystack/issues/new/choose) with the agent and its version (`claude --version`, `codex --version`), the mod or skill, and what you did, expected and got. For a mod, `claude --debug` writes a log that says why it did nothing. Take keys and private paths out before you paste.
+Open an [issue](https://github.com/ychampion/ystack/issues/new/choose) with the agent and its version (`claude --version`, `codex --version`), the mod or skill, and what you did, expected and got. For a mod, `claude --debug` writes a log that says why it did nothing. Take keys and private paths out before you paste. A security problem goes through [SECURITY.md](SECURITY.md) instead.
 
 ## Change something
 

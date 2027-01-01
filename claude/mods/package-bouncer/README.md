@@ -9,3 +9,11 @@ Scope: it catches honest mistakes, not deliberate evasion. Installs hidden behin
 ```
 /plugin install package-bouncer --marketplace ychampion/ystack
 ```
+
+## Examples
+
+- "Add a library that parses cron strings." A name that is not on npm is stopped before the install runs, and Claude looks for a real one.
+- "Install the newest version of that package." A version published three days ago is stopped; `/allow-package npm:NAME` lets it through.
+- "Install what is in requirements.txt." Versions with a known security hole are named, with the version that fixes each.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).

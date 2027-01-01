@@ -14,6 +14,12 @@
 
 The present files are saved first, so an undo can be undone. Only you can apply one; Claude can't.
 
+## Examples
+
+- Turn on `snapshots`, then ask "clean up the old generated files". The files are saved before `rm` runs.
+- `/undo-files`: the snapshots of this project, and what changed after each.
+- After a `git reset --hard` that took your uncommitted work with it, `/undo-files` puts that work back.
+
 ## What it does to your repository
 
 Nothing you can see. Branches, index, HEAD, stash, reflogs and objects stay as they are. Snapshots live in a store of their own, `.git/ystack-undo`, under `refs/ystack/undo/<session>/<n>`, so `git log --all` doesn't list them and no push sends them, `--mirror` included. They go after 7 days. To remove them all, delete that folder.
@@ -30,3 +36,5 @@ git filters, hooks and fsmonitor named in a repository's config are never run.
 - Submodules and repositories inside the repository are left alone.
 - A committed file you hadn't changed comes back as git checks it out. With `core.autocrlf` that can mean other line endings than it had on disk; changed and new files come back byte for byte.
 - A snapshot that would take over 1.5 seconds at the start of a turn (4 before a destructive command) is given up, and you are told once. Measured with nothing changed: about 0.35 s on 40,000 files on Linux, about 0.6 s on 3,800 files on Windows.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).

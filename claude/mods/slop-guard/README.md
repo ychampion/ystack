@@ -14,6 +14,12 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 Flags AI-design tells in UI edits; four unmistakable ones (gradient text, glows, banned fonts, fake content) hold the turn until they're fixed or explained.
 
+## Examples
+
+- "Build me a landing page for a coffee subscription." Claude writes the page, hears which lines look machine-made, and fixes them before it stops.
+- "Restyle the pricing section." An edit that adds gradient text or a glow is held until it is changed or explained.
+- `/slop-guard` after a design change: lists what it found in this session, with file and line.
+
 ## Settings
 
 In `/config`, under `slop-guard`.
@@ -28,5 +34,7 @@ In `/config`, under `slop-guard`.
 ## Turn it off
 
 `enabled` off, or `ruleLevels` per rule. To disable the whole mod: `claude plugin disable slop-guard@ystack`.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).
 
 Part of [ystack](https://github.com/ychampion/ystack), mods and skills for coding agents. [All the mods](../../README.md).

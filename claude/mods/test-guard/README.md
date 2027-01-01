@@ -9,6 +9,12 @@ Keeps tests honest while Claude works.
 - **tamper**, on: a change that makes a test check less waits until you agree. That's a test deleted, skipped, emptied or taken out of the run, an assertion removed, commented out or loosened, or a snapshot re-recorded as a fix. JavaScript, TypeScript, Python, Rust and Go, test by test; in other languages, deleted files and skip marks.
 - **mutants**, off until you turn it on: Claude wrote new tests in a turn. At its end they are run against small changes to the code from the same turn, and the changes no test noticed are sent back once. JavaScript, TypeScript and Python.
 
+## Examples
+
+- "Make the tests pass." If Claude wants to skip or loosen a test to get there, you are asked first.
+- "Skip the flaky checkout test." You asked for it, so it goes through without a question.
+- `/test-guard`: what is being held back in this session, to allow one by one.
+
 ## How `tamper` works
 
 When Claude is about to weaken a test, you see one question that names the test and the change: **Keep the tests** or **Allow this change**. A yes covers that change and nothing else. Type a sentence instead and Claude gets it as your answer.
@@ -54,3 +60,5 @@ Nothing, until you switch it on. Then it runs your project's own test command fo
 - In a copy in your temp folder. Your own files are read, never written, so stopping it halfway leaves them as they were; at worst a `test-guard-…` folder stays behind in the temp folder.
 - A file that deletes, starts programs, uses the network or writes SQL is never changed: a guard switched off there could let a test do real harm. The check reads that file's own text, so it can't see a helper in another file that deletes.
 - `node_modules` is linked into the copy, not copied, so a test that writes into it writes into the real one.
+
+Questions and problems: [issues](https://github.com/ychampion/ystack/issues). What it reads, saves and connects to: [privacy](https://github.com/ychampion/ystack/blob/main/PRIVACY.md).

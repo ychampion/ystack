@@ -66,6 +66,40 @@ export function mods(readme = read(join(ROOT, 'claude', 'README.md'))): Mod[] {
 
 export const installLine = (name: string) => `/plugin install ${name} --marketplace ychampion/ystack`
 
+/** What to try first, on the pages of the mods that are in a plugin directory. The pages written by hand have their own. */
+const EXAMPLES: Record<string, string[]> = {
+  'slop-guard': [
+    '"Build me a landing page for a coffee subscription." Claude writes the page, hears which lines look machine-made, and fixes them before it stops.',
+    '"Restyle the pricing section." An edit that adds gradient text or a glow is held until it is changed or explained.',
+    '`/slop-guard` after a design change: lists what it found in this session, with file and line.',
+  ],
+  verify: [
+    '"Rename `getUser` to `fetchUser` everywhere." If Claude says it is done without running anything, it goes back and runs the tests or the build.',
+    '"Have a subagent fix the date parser." The subagent is held to the same rule before it reports back.',
+    '`/live-tests on`: the tests related to each edit run in the background, and a failure is reported as it happens.',
+  ],
+  'output-diet': [
+    '"Run the whole test suite." Claude reads a short version with every failure in it, and where to find the full log.',
+    '"Install the dependencies and build." Progress bars and repeated lines are gone; warnings and errors stay.',
+    '`/output-diet`: what was shortened in this session and how much that left out.',
+  ],
+  'loop-breaker': [
+    '"Make the build pass." If the same error comes back with nothing changed in between, Claude is told so, and stopped if it goes on.',
+    '"Run the flaky test 20 times and tell me how often it fails." That is repeating on purpose, and it goes through.',
+    'Type "continue" in a stopped session to let it go on.',
+  ],
+  'spec-sharpener': [
+    '"Build me an app for tracking gym sessions." Claude asks 3 or 4 questions that change what it builds, then starts.',
+    '"Fix the typo in the header." Small requests go straight to work.',
+    '`/sharpen off` and `/sharpen on`: stop or bring back the questions.',
+  ],
+  'brief-linter': [
+    '"Have a subagent review the auth code." The brief it gets also asks for a real check, its assumptions, and a limit on retries.',
+    '"Split this migration over three agents." Each of the three briefs is completed the same way.',
+    'A brief that already asks for these things is left as it is.',
+  ],
+}
+
 const cell = (s: string) => s.replace(/\s*\n\s*/g, ' ').replace(/(?<!\\)\|/g, '\\|')
 
 function shown(value: unknown): string {
@@ -90,6 +124,8 @@ export function page(m: Mod): string {
     `Mods load in Claude Code ${MIN_CLAUDE_CODE} and later (\`claude --version\` shows yours, \`claude update\` gets the newest). From a shell the install is \`claude plugin install ${m.name} --marketplace ychampion/ystack\`. Restart Claude Code or run \`/reload-plugins\` to load it.`,
   ]
   if (m.notice) out.push('', '## What you will notice', '', m.notice)
+  const examples = EXAMPLES[m.name]
+  if (examples) out.push('', '## Examples', '', ...examples.map(e => `- ${e}`))
   const options = Object.entries(m.options)
   if (options.length > 0) {
     out.push('', '## Settings', '', `In \`/config\`, under \`${m.name}\`.`, '', '| Setting | Default | What it does |', '| --- | --- | --- |')
@@ -102,6 +138,7 @@ export function page(m: Mod): string {
     '',
     `${off}To disable the whole mod: \`claude plugin disable ${m.name}@ystack\`.`,
     '',
+    ...(examples ? [`Questions and problems: [issues](${REPO}/issues). What it reads, saves and connects to: [privacy](${REPO}/blob/main/PRIVACY.md).`, ''] : []),
     `Part of [ystack](${REPO}), mods and skills for coding agents. [All the mods](../../README.md).`,
     '',
   )
