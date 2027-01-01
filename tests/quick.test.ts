@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { SLOW, pick } from '../ops/quick.mjs'
 
 const dir = import.meta.dir
-const all = readdirSync(dir).filter(f => f.endsWith('.test.ts'))
+const all = readdirSync(dir).filter(f => f.endsWith('.test.ts')).sort()
 const slow = (...changed: string[]) => pick(changed, all, t => readFileSync(join(dir, t), 'utf8')).filter(t => SLOW.includes(t.replace('.test.ts', '')))
 
 test('the quick tests always run, and a slow one only for what it is about', () => {
