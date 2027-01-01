@@ -219,6 +219,16 @@ test('an internal error refuses the command instead of letting it run unchecked'
   expect(seen).toEqual(['ls -la'])
 })
 
+for (const command of ['git push origin main', 'git commit -m x', 'gh repo delete me/tool --yes'])
+  test(`with every option on, an internal error still refuses: ${command}`, { options: { strayFiles: true, devServer: true } }, async ($, on) => {
+    on('session.cwd', async () => {
+      throw new Error('boom')
+    })
+    const seen = shell(on)
+    const why = refusal(await $.tool.call({ tool: 'Bash', command }))
+    expect([why?.includes('push-guard hit an internal error'), seen]).toEqual([true, []])
+  })
+
 test('git runs with safe config: no fsmonitor, hooks, signatures, external diff, pager or odd prefixes', async ($, on) => {
   const calls = host(on, args => (has(args, 'diff', '--cached') ? { out: '' } : undefined))
   shell(on)
