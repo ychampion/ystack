@@ -191,6 +191,7 @@ commit metadata.
   "same files" ones are an estimate, so compare the rate with itself over time rather than with other repos.
 
 - **Drop a class from review checklists** once its guard has a planted-bad test and has held for a month.
+- **Retire a guard** that has caught nothing real in three months and has stopped good work. It can come back with the next bug.
 - **Move a path down a tier** when its last 20 reviews found no MUST and that tier's reverts plus
   fix-forwards are under your target. **Move it back up** on the first escaped bug there.
 - **Pick the targets yourself** and write them in the ledger. A reasonable start: reverts under 2% and
@@ -211,6 +212,10 @@ Tier for this PR: <0|1|2> because <path or trigger>   Merge: self (all gates) | 
 
 - Never close a finding without a ledger decision.
 - Never weaken a guard to get a PR through; change the code, or change the rule in its own reviewed PR.
+- A guard can be out of date: what it names is gone, or what it prevents can't happen any more. Then it doesn't stop the
+  work. Leave out the one step it refuses, finish and ship the rest, say which step waits and why, and repair or retire the
+  guard as its own change, with the bad example it still has to catch. Not for guards on secrets, deleting, money,
+  publishing, permissions or weaker tests: there the step waits for the person.
 - A guard without a planted-bad test is a draft, not a guard.
 - Review time goes where guards can't reach. If a reviewer keeps finding the same class, that class needs a
   guard, not a sharper reviewer.

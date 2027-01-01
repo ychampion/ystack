@@ -15,6 +15,16 @@
 
 - New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
+### Options for a faster loop
+
+Each does nothing until you ask for it, and shows its gain on your own project first.
+
+- **Routines for a product people use.** `chores` has templates for turning bug reports into tested fixes, breaking the app before users do, clearing out shipped experiments and keeping the docs true, next to the upkeep it had. A project lists its routines in `docs/routines.md`, and a routine pauses itself when three runs moved nothing or nobody has touched the project for 14 days. The guide says who should skip them: [claude/docs/routines.md](claude/docs/routines.md).
+- **A project's own verify skill.** `chores` says how to write the page that starts your app and tries to break it, and how to show with a planted mistake that it finds what the unit tests miss.
+- **Is a faster tool worth it here?** `perf-loop` has `scripts/compare.mjs`: it times your linter or test command against another on your code, plants a mistake that both have to catch, and says no when the gain is small. On ystack's own slowest test it measured 15.5 s against 8.9 s.
+- **A feature map that can't go stale.** `repo-map` has `scripts/feature-map.mjs`: one row per feature with its code and tests, and a check that fails when a path is gone or a new file has no row. It also names the tests for a change.
+- `guardrails` says what to do when a guard is out of date: leave out the one step it refuses, ship the rest, and repair or retire the guard as its own change. Guards on secrets, deleting, money, publishing, permissions and weaker tests still wait for you.
+- `ystack-cloud` 0.3.6 has the same skills.
 ### More agents
 
 - Hermes, OpenClaw and Gemini CLI: `./setup` installs the skills for each one it finds, and each has a `ystack-guards` plugin with push-guard and package-bouncer. What a guard would ask about becomes an approval in Hermes and OpenClaw.

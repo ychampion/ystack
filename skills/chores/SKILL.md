@@ -1,11 +1,11 @@
 ---
 name: chores
 description: >-
-  Turn a recurring maintenance job into a prompt an agent can run alone, with a goal, a number to move
-  and a condition to stop: flaky tests, dead code, bundle size, slow CI, dependency bumps. Use for
-  "clean this up every week", "set up a nightly job for flaky tests", "keep the bundle small", "what
-  could agents do overnight". Writes the prompt and offers a schedule; it never schedules by itself.
-  To do one such job now, use `flaky-test`, `perf-loop` or `dep-upgrade`.
+  Turn a recurring job into a routine an agent can run alone, with a number to move and a condition to
+  stop: bug reports into tested fixes, crashes, flaky tests, dead code, docs, slow CI, dependency bumps.
+  Use for "turn on a routine for X", "clean this up every week", "what could agents do overnight", or a
+  project's own verify skill. Offers a schedule; never schedules by itself. To do one such job now, use
+  `flaky-test`, `perf-loop` or `dep-upgrade`.
 ---
 
 # Chores
@@ -15,7 +15,18 @@ reports "skipped". A good chore prompt has a number, a finish line and a next mo
 
 ## 1. Pick the job and measure it
 
-Take the template below that fits, or write one in the same shape. Run its measuring command now, in
+**Is anyone waiting for it?** A routine pays on a project that people use or that a team ships every week. Look:
+
+```
+git log --since="14 days ago" --invert-grep --grep="^Routine: " --oneline | wc -l    # work by anyone but routines
+gh issue list --state all --search "created:>=<the date 14 days ago>" --json number -q length
+```
+
+Both near 0, and no users the person can name: say that a routine isn't worth its cost here, and do the job once instead.
+
+**Can the project check itself?** If it has an app that runs and no verify skill, write that first: `references/verify-skill.md`.
+
+Take the template that fits from `references/templates.md`, or write one in the same shape. Run its measuring command now, in
 this repository. That gives today's number, proves the command works, and may show the job isn't worth
 it: say so when the number is already fine.
 
@@ -24,6 +35,7 @@ it: say so when the number is already fine.
 Every placeholder is replaced by something real from this repository; every command has been run once.
 
 ```
+First: <the line on a quiet project, below>
 Goal: <one sentence>
 Metric: <command> -> <what it prints>. Today: <number>. Target: <number>.
 Scope: <folders, and what to leave alone>
@@ -34,7 +46,13 @@ Stuck: <the block below>
 Deliver: <branch and pull request, or a report>, with the metric before and after.
 ```
 
-The **Stuck** block goes into every prompt as it is:
+These two go into every prompt as they are. Every commit a routine makes ends with the line `Routine: <name>`, so that its
+own work doesn't count as life.
+
+```
+If nobody but routines has committed in 14 days and no new issue or report came in, do nothing else: set this routine to
+"paused" in docs/routines.md, tell the owner once, and stop. It starts again when they say so.
+```
 
 ```
 If you can't reproduce or finish it, "skipped" is not a result. Say what you ran and what you saw. Then
@@ -48,57 +66,16 @@ that would settle it, and who can do it.
 Run the prompt once by hand, or in a subagent, and fix what it got wrong. Then show the person the
 prompt, what one run did and took, and a schedule that fits how fast the number moves. They decide.
 Offer the way their setup has: `/schedule` or `/loop` in Claude Code, cron, or a CI job. Set it up
-after their yes.
+after their yes, and write it into `docs/routines.md`, the one place that says what runs here:
 
-## Templates
-
-### Flaky tests
 ```
-Goal: no test in <suite> fails without a code change.
-Metric: tests that both passed and failed on the same commit in the last <N> CI runs. Target: 0.
-Each run: the one that fails most often.
-How: the flaky-test skill. First make it fail here.
-Done when: it failed before the fix, and passes 20 times in a row after it in the same context that made
-it fail. No retry, skip or longer timeout counts as a fix.
+| Routine | State | Number and command | Target | When | Last run |
+| --- | --- | --- | --- | --- | --- |
+| feedback | on | open reports over 2 days old: `gh issue list ...` | 0 | weekdays 9:00 | Jan 4: 3 to 1 |
 ```
 
-### Dead code
-```
-Goal: remove code nothing uses.
-Metric: <knip | vulture | staticcheck | cargo machete> findings. Today: <n>. Target: <n>.
-Each run: one module, one pull request under 300 lines.
-How: for each finding look for uses the tool can't see: names in strings, config, templates, dynamic
-imports, public exports, other repositories. Delete what has none; add what has one to the tool's
-ignore list with the reason.
-Done when: the findings in this module are 0, and build and tests pass.
-```
+Each run reads its row first and stops if it isn't `on`, then writes its number. Three runs that moved nothing: set it to
+`paused` and say why. To turn one off, the owner changes the word.
 
-### Bundle size
-```
-Goal: <entry> ships less JavaScript.
-Metric: gzipped size of <entry> from <build command>. Today: <kB>. Target: <kB>.
-Each run: the largest item in the bundle report that can go.
-How: the perf-loop skill with size as the number. Usual wins: a heavy package for a small job, a second
-copy of one package, code only one route needs.
-Done when: the target is met, or the three largest items each have a line saying why they stay.
-```
-
-### CI time
-```
-Goal: nobody waits for CI.
-Metric: p90 minutes from push to result over the last 50 runs (gh run list --json createdAt,updatedAt,
-conclusion,name -L 50). Today: <min>. Target: <min>.
-Each run: the slowest step on the slowest path.
-How: the perf-loop skill on that step: caching, splitting, work done twice, tests that sleep.
-Done when: p90 over 20 runs after the change meets the target, with the same tests run as before.
-```
-
-### Dependencies
-```
-Goal: no dependency more than <one minor | 90 days> behind, no known vulnerability.
-Metric: <outdated command> count and <audit command> count. Today: <n>, <n>. Target: 0 and 0.
-Each run: security fixes first, then up to five packages.
-How: the dep-upgrade skill, one commit per package. Leave out releases younger than <7> days.
-Done when: both counts are at target, or each package left has a line with what blocks it and which
-version would unblock it.
-```
+Changing a tool (a linter, a test runner) is a one-time job, not a routine: show the gain on this project first with
+`perf-loop`'s `scripts/compare.mjs`, and change nothing when it is small.

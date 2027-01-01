@@ -4,7 +4,8 @@ description: >-
   Map an unfamiliar codebase onto one page: what it is, how to install, run and test it (each command
   actually run), the entry points, the main data flow traced through real files, where things live,
   and the traps. Use for "explain this repo", "onboard me", "how is this codebase organized", "where
-  do I start", "map this project", or before your first change in a repo you haven't worked in.
+  do I start", "map this project", or before your first change in a repo you haven't worked in. Also
+  for a "feature map" that fails a check when it goes stale.
 ---
 
 # Repo map
@@ -67,6 +68,26 @@ Live areas: <most-changed files lately>
 ```
 
 Keep it to one screen. Save it where the user asks, or in the session's scratch space.
+
+## A feature map that stays true
+
+Only when asked, or when agents keep missing parts of a feature they change. `docs/features.md` has one row per thing a user
+would name:
+
+```
+Covers: `src/**`
+Except: `src/generated/**`
+
+| Feature | Code | Tests |
+| --- | --- | --- |
+| Sign in | `src/auth/**`, `src/session.ts` | `tests/auth.test.ts` |
+| Export | `src/export/*.ts` | none: a person looks at the file |
+```
+
+`node <this folder>/scripts/feature-map.mjs check` fails when a path in it is gone, when a file under `Covers` belongs to no
+feature, or when a feature names no test. Offer to run it with the other checks. `... tests < changed-paths` prints the tests
+for a change, which also serves as a quick check for `land`. When it fails, correct the map in the same commit; it is never a
+reason to hold back the change.
 
 ## Rules
 
