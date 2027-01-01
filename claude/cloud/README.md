@@ -2,7 +2,7 @@
 
 ystack for Claude's cloud sessions: Claude Code on the web, and chats and tasks that Claude runs in the cloud. One plugin, nothing else to install.
 
-- **42 skills that cost nothing until one may help.** Claude picks up 34 by itself: `agent-writing`, `arena`, `blast-radius`, `chores`, `codebase-design`, `debug-loop`, `dep-upgrade`, `design-principles`, `domain-modeling`, `empirical-research`, `eval-judge`, `eval-loop`, `flaky-test`, `grill`, `guardrails`, `idea-scout`, `launch-security`, `migrate-to-rust`, `migration-plan`, `perf-loop`, `postmortem`, `pr`, `pr-proof`, `project-goals`, `prototype`, `recall`, `release-notes`, `repo-map`, `research`, `secure-diff`, `tdd`, `threat-model`, `unhobble`, `wizard`. The other 8 open only when you ask: `improve-codebase-architecture`, `retro`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `wayfinder`, `writing-for-agents`.
+- **43 skills that cost nothing until one may help.** Claude picks up 34 by itself: `agent-writing`, `arena`, `blast-radius`, `chores`, `codebase-design`, `debug-loop`, `dep-upgrade`, `design-principles`, `domain-modeling`, `empirical-research`, `eval-judge`, `eval-loop`, `flaky-test`, `grill`, `guardrails`, `idea-scout`, `launch-security`, `migrate-to-rust`, `migration-plan`, `perf-loop`, `postmortem`, `pr`, `pr-proof`, `project-goals`, `prototype`, `recall`, `release-notes`, `repo-map`, `research`, `secure-diff`, `tdd`, `threat-model`, `unhobble`, `wizard`. The other 9 open only when you ask: `improve-codebase-architecture`, `packs`, `retro`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `wayfinder`, `writing-for-agents`.
 - **`push-guard`**: stops a push that carries an API key, a repo made public, and a force-push to `main` or `master`.
 - **`package-bouncer`**: stops packages that don't exist, are known malware or have a security hole that a newer version fixes, tells Claude about holes with no fix yet, and asks you about brand-new and look-alike ones (npm and PyPI). When only the newest version is under 14 days old, it names the older one to install, so Claude carries on without you.
 - **`test-guard`**: holds back a change that deletes, skips or loosens a test. Claude leaves the test alone and asks you at the end; say "yes, skip it" and it goes through. A test you asked to remove goes without a question.
@@ -18,6 +18,7 @@ A hook reads each message you send, on the machine Claude runs on, with no model
 | --- | --- | --- |
 | An answer, a small edit, a command, a quick question | Nothing | 0 |
 | Clearly asks for something a skill does | The path of that skill | about 50 |
+| `#packs`, or "refer to packs" | The list of reference packs, or the one you named | about 300, or 180 |
 | Anything else that may be real work, short and sloppy included | A one-line-each index to choose from | about 400, once per session |
 
 It also speaks up while Claude works, once per skill: when checks fail three times in a row (`debug-loop`), when a test fails and then passes with nothing changed (`flaky-test`), and when a database migration is written (`migration-plan`).

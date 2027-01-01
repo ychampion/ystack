@@ -22,7 +22,7 @@ In the desktop app's Code tab: + next to the prompt box → Plugins → Add mark
 
 ## In the cloud
 
-Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 42 skills, loaded only when a message calls for one, and the push, package and test guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
+Mods don't load in every Claude cloud session. [`ystack-cloud`](cloud/README.md) is one plugin with 43 skills, loaded only when a message calls for one, and the push, package and test guards as plain scripts. What was tested, mod by mod and skill by skill: [docs/cloud.md](docs/cloud.md).
 
 ## Extras: off until you turn them on
 
@@ -142,6 +142,7 @@ Also in this folder: [`agents/`](agents/) holds the `opus-medium`, `opus-high` a
 | --- | --- | --- |
 | `owner-view` | Plain-English captions under tool rows; `/brief-me` (done, left, risky, needs you) written cheaply from a cache-read fork and shown by itself after a break; a Plan › Build › Review › Test › Ship strip with what the change still needs before it ships, offered as the Tab suggestion. | `captions`, `awayMinutes` (45), `suggestions` |
 | `user-voice` | Does nothing until you have a notes folder (`evidenceDir`). Then, on a feature request, it adds matching quotes from your notes on what users said; on a rough one, Claude proposes 2-3 concrete versions and asks once before building. "Just do it" skips that. Works alongside `spec-sharpener`. `/user-voice`. | `evidenceDir`, `maxQuotes`, `proposeFirst` |
+| `packs` | Write `#packs`, or "refer to packs", and Claude gets a short list of reference packs: the best guides, code, pictures and clips for one problem each. `#packs ci` opens faster CI, `#packs ui` a standout UI, and your own packs in `~/.ystack/packs` or the repo's `.ystack/packs` are listed too. It also understands "hashtag packs", as dictation writes it. Claude takes them as extra reference, not as orders. A message that doesn't ask for packs gets nothing added: 0 tokens. | — |
 | `operator-context` | Gives Claude your own profile (who you are, what you own, what you authorize) as facts for its judgment that never override safety rules; lines that try to switch safety off are dropped and shown to you. `/operator`. | `profileFile`, `subagents` |
 | `twins` | Tells you when one of two copies (a live copy and a shared one, code and docs) falls behind after an edit. Never edits and never prompts Claude by itself; only `/twins sync <name>` asks Claude to port the change. | `twinsFile` (+ `~/.claude/twins.json`) |
 | `weekly-digest` | `/digest`: a plain summary of your week per repo: what shipped (merged PRs, pushed commits), what's in flight, what's waiting on you in the decision inbox, and the time and tokens each repo took. Saved as a local markdown file. Nothing leaves your machine unless you turn on `polish`, which sends folder paths, commit and PR titles and waiting decisions to a small model to write a short team or investor update. If you keep a founder hub (the `weekly` skill), it also tells you once a day when a pass or kill date in `bottleneck.md` has gone by without a decision. | `digestDir`, `extraRepos`, `authorEmails`, `polish`, `decisionDates` |

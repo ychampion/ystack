@@ -1,0 +1,104 @@
+# A pull request workflow with one required check. Copy the shape, not the commands: they are for a Node repo.
+#
+# In the branch rules, require only "gate". It runs on every pull request, so skipping work never leaves a check
+# waiting, and adding or renaming a job never means editing the rules.
+name: checks
+
+on:
+  pull_request:
+  merge_group: # without this line a merge queue waits for a check that never starts
+  push:
+    branches: [main] # also fills the caches that pull requests read
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request stops the run it replaces. Main and the merge queue get a group per commit: never stopped.
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # What did this change touch? Git answers in seconds, with no third-party action.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request is checked out as its merge commit: the first parent is the target branch
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Only a pull request may skip. Anything unsure runs everything. A file moved into docs/ also left its old place.
+          code=true
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only --no-renames HEAD^1 HEAD) && [ -n "$files" ]; then
+            if ! printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md|LICENSE)$'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code checks: $code" >> "$GITHUB_STEP_SUMMARY" # say what was skipped, so green isn't misread
+
+  # The cheap things that fail most often, in one job: each of these alone would spend longer on set-up than on work.
+  quick:
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm # the download store, keyed on the lockfile
+      - run: npm ci --prefer-offline
+      - run: npm run lint
+      - run: npm run typecheck
+
+  # Starts next to `quick`, not after it: waiting for lint would add lint's time to every green run.
+  test:
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # see every failure in one go
+      matrix:
+        machine: [1, 2, 3] # add one only while set-up stays under about a fifth of each machine's time
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline
+      - name: this machine's share of the tests
+        env:
+          MACHINE: ${{ matrix.machine }}
+          MACHINES: ${{ strategy.job-total }}
+        run: |
+          git -c core.quotePath=false ls-files '*.test.ts' | xargs node ci/split.mjs "$MACHINE/$MACHINES" --times ci/test-times.json -- > mine.txt
+          xargs npx vitest run < mine.txt
+
+  gate:
+    needs: [plan, quick, test]
+    if: always() # a job skipped because another failed would count as passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # Skipped is fine only where `plan` worked and said so.
+          echo "$RESULTS" | jq -e '
+            .plan.result == "success" and
+            ([to_entries[].value.result] | all(. == "success" or . == "skipped")) and
+            (.plan.outputs.code != "true" or ([to_entries[].value.result] | all(. == "success")))'
