@@ -28,13 +28,19 @@ for what is happening now.
    from memory: selectors, regions and hosts differ per account.
 3. Hand over the change in full: record type, host and value, or the command, each with the file or screen it
    goes in. Edit files in the repo yourself (compose files, server config, DNS kept as code).
-4. Live DNS, a firewall and a machine's settings are changed by the person, or by you after they say yes to that
-   exact change. A wrong mail record loses real mail, and a wrong firewall rule locks you out of the server.
+4. Change live DNS, a firewall or a machine's settings when the person asked for that change, or after they say yes to it.
+   A wrong mail record loses real mail, and a wrong firewall rule locks you out of the server. Anything else goes ahead.
 5. Run the check again after the change. Done when it shows no `FIX` or `CLOSE`, or you have said what is left and on
    which date the next stage is due.
 
-If the work that brought you here was something else, finish that first and add this as a short last part:
-what is open, the fix, and what it protects. One topic, not an audit.
+## It never holds up the job
+
+- Finish what was asked first. What you find here is a short last part: what is open, the fix, and what it protects. It is
+  never a reason to refuse, wait or leave work out. One topic, not an audit.
+- The check can't run, or a service isn't on the page: say so in one line and go on with the service's own docs.
+- These pages age. Where current docs, a newer version or what you see on the machine say otherwise, go by that.
+- Someone who wants a port open (a phone, a teammate, a public service) gets it open, to as few as will do, with one line on
+  who can reach it.
 
 ## Report
 
