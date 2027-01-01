@@ -184,7 +184,11 @@ describe('connecting', () => {
     expect(connect(server('mongodb'), 'opencode').command).toBe('opencode mcp add mongodb -- npx -y mongodb-mcp-server@3.6.0 --readOnly')
     expect(connect(server('linear'), 'hermes').command).toBe('hermes mcp add linear --url "https://mcp.linear.app/mcp/readonly" --auth oauth')
     expect(connect(server('playwright'), 'openclaw').command).toBe('openclaw mcp add playwright --no-probe --command npx --arg=-y --arg=@playwright/mcp@0.0.88')
-    expect(connect(server('chrome-devtools'), 'gemini').command).toBe('gemini mcp add chrome-devtools npx -- -y chrome-devtools-mcp@1.17.0 --no-usage-statistics')
+    expect(connect(server('chrome-devtools'), 'grok').command).toBe('grok mcp add chrome-devtools -- npx -y chrome-devtools-mcp@1.17.0 --no-usage-statistics')
+    expect(connect(server('linear'), 'grok').command).toBe('grok mcp add --transport http linear "https://mcp.linear.app/mcp/readonly"\n# then inside Grok Build: /mcps, choose linear and press i')
+    const grok = (id: string) => (Bun.TOML.parse(connect(server(id), 'grok').command!) as { mcp_servers: Record<string, unknown> }).mcp_servers[id]
+    expect(grok('github')).toEqual({ url: 'https://api.githubcopilot.com/mcp/readonly', headers: { Authorization: 'Bearer ${GITHUB_PAT_TOKEN}' } })
+    expect(grok('mongodb')).toEqual({ command: 'npx', args: ['-y', 'mongodb-mcp-server@3.6.0', '--readOnly'], env: { MDB_MCP_CONNECTION_STRING: '${MDB_MCP_CONNECTION_STRING}' } })
     // A variable the server needs is named, never filled in, and only where the agent passes it on.
     expect(connect(server('mongodb'), 'codex').command).toContain('env_vars = ["MDB_MCP_CONNECTION_STRING"]')
     expect(connect(server('mongodb'), 'hermes').command).toBeUndefined()

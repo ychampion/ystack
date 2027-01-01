@@ -15,7 +15,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",Helvetica,Arial,sans-serif;overflow-x:clip}
 header,main,footer{max-width:1180px;margin:0 auto;padding-inline:clamp(18px,4vw,44px)}
 header{display:flex;justify-content:space-between;gap:16px;padding-block:20px;font-weight:600}
-header span{color:var(--soft);font-weight:400}
+header span{color:var(--soft);font-weight:400;white-space:nowrap}
 a{color:inherit;text-underline-offset:3px}
 a:hover,a:focus-visible{background:var(--mark);color:var(--on-mark);outline:0}
 h1,h2,h3,p,ul,dl,dd{margin:0}
@@ -42,7 +42,7 @@ mark{background:var(--mark);color:var(--on-mark);box-decoration-break:clone;-web
 #agents{display:flex;flex-wrap:wrap;gap:2px 4px;margin-left:-12px}
 .agents span{display:block;padding:10px 12px;color:var(--soft)}
 .agents input:checked+span{background:var(--ink);color:var(--bg)}
-article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:18px clamp(24px,5vw,72px);padding:34px 0 38px;border-top:1px solid var(--line)}
+article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:18px clamp(24px,5vw,72px);padding:34px 0 38px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 article h3{font-size:clamp(25px,2.6vw,32px);line-height:1.15;font-weight:600;letter-spacing:-.015em}
 .by{color:var(--soft)}
 .gives{margin-top:12px}
@@ -57,13 +57,14 @@ button:hover,button:focus-visible{background:var(--mark);color:var(--on-mark);ou
 .skip{margin-top:12px;color:var(--soft)}
 .first{background:var(--mark);color:var(--on-mark);padding:12px 16px;margin-bottom:12px}
 .links{margin-top:12px;color:var(--soft)}
-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(28px,6vw,80px);border-top:1px solid var(--line);margin-top:30px;padding-block:44px 64px}
+footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(28px,6vw,80px);margin-top:30px;padding-block:0 64px}
+footer::before{content:"";grid-column:1/-1;border-top:1px solid var(--line);margin-bottom:8px}
 footer h2{font-size:25px;line-height:1.2;font-weight:600;margin-bottom:12px}
 footer li{margin-bottom:10px}
 footer ul{padding-left:18px}
 footer p+p{margin-top:12px}
 code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-@media(max-width:760px){.said,article,footer{grid-template-columns:minmax(0,1fr)}.said div+div{border-left:0;border-top:1px solid var(--line)}dl{grid-template-columns:96px minmax(0,1fr)}.views span{padding-block:9px}header{padding-block:16px}}
+@media(max-width:760px){.said,article,footer{grid-template-columns:minmax(0,1fr)}.said div+div{border-left:0;border-top:1px solid var(--line)}dl{grid-template-columns:104px minmax(0,1fr);column-gap:12px}.views span{padding-block:9px}header{padding-block:16px;font-size:15px}}
 </style>
 </head>
 <body>
@@ -115,7 +116,7 @@ addEventListener('hashchange',()=>{view=fromHash();$('view-'+view.id).checked=tr
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=D.servers.find(s=>s.id===b.dataset.id).connects[agent].command;const done=x=>{b.textContent=x;setTimeout(()=>{b.textContent='Copy'},1600)};navigator.clipboard.writeText(t).then(()=>done('Copied'),()=>{getSelection().selectAllChildren(b.previousElementSibling);done('Selected')})})
 $('out').innerHTML=D.leftOut.map(x=>`<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join('')
 const checked=D.servers.map(s=>s.checked).sort()[0]
-$('date').textContent='Checked '+new Date(checked+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})
+$('date').textContent='Checked '+new Date(checked+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})
 draw()
 }
 </script>
