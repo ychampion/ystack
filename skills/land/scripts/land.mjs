@@ -202,7 +202,7 @@ async function gate(repo, rules, base, head, skip, isUndo) {
   const keys = [...new Set(secretsIn(added).map(s => s.kind))]
   if (keys.length > 0) throw new Stop(`Not landed: the change holds what looks like a key (${keys.join(', ')}). Take it out of every commit of the branch; if it was real and has been pushed before, tell the person to replace it.`)
   const strict = paths.filter(p => rules.always.some(g => matches(g, p)))
-  if (skip.size > 0 && strict.length > 0) throw new Stop(`Nothing can be skipped for ${strict.slice(0, 3).join(', ')}: ${RULES} says so. Run it again without --skip.`)
+  if (skip.size > 0 && strict.length > 0) throw new Stop(`Nothing can be skipped for ${strict.slice(0, 3).join(', ')}: ${RULES} says so. Run it again without --skip. What fails on ${repo.main} too is fixed there first, in a change of its own.`)
 }
 
 // ---- review ----
@@ -351,6 +351,8 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]])
     process.exit(code)
   })
 
+/** What a failure looks like when the machine, the network or a time limit may be behind it. It only earns the same check once more, never a pass. */
+const MACHINE = /\b(?:ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENETUNREACH|ENOTFOUND|ENOSPC)\b|could not resolve host|connection (?:reset by peer|timed out)|TLS handshake timeout|network is unreachable|no space left on device|\b(?:502 Bad Gateway|503 Service Unavailable|504 Gateway|429 Too Many Requests)|rate limit exceeded|runner (?:has )?(?:lost communication|received a shutdown signal)|timed out after \d+ ?m?s|exceeded timeout of \d+/i
 const tail = (text, n = 40) => text.trimEnd().split(/\r?\n/).slice(-n).map(l => l.slice(0, 400)).join('\n')
 
 async function check(repo, change, name, command, minutes, env) {
@@ -369,7 +371,7 @@ async function check(repo, change, name, command, minutes, env) {
   closeSync(log)
   const text = readFileSync(file, 'utf8')
   say(`${name}: ${isLate ? `stopped after ${plural(minutes, 'minute')}` : code === 0 ? 'passed' : 'failed'} (${Math.round((Date.now() - t0) / 1000)} s)`)
-  return code === 0 ? undefined : { name, text: `${tail(text)}\nAll of it: ${file}` }
+  return code === 0 ? undefined : { name, text: `${tail(text)}\nAll of it: ${file}`, isLate }
 }
 
 /** `gh api` for the repository on GitHub that origin is. */
@@ -381,7 +383,7 @@ async function github(repo) {
 }
 
 /** Runs the workflow on exactly this commit, on a branch of its own, and waits. */
-async function ci(repo, rules, sha, change, again) {
+async function ci(repo, rules, sha, change, again, mayRepeat = () => false) {
   const api = await github(repo)
   if (again) {
     const r = await api(`actions/runs/${again}/rerun-failed-jobs`, '-X', 'POST')
@@ -402,12 +404,24 @@ async function ci(repo, rules, sha, change, again) {
       if (found?.status === 'completed') {
         const took = `${Math.round(waited)} min`
         if (found.conclusion === 'success') return void say(`${rules.ci}: passed (${took})`)
-        change.save({ candidate: undefined }) // the next try is a new commit, or GitHub would show this run again
+        const isNew = () => change.save({ candidate: undefined }) // the next try is a new commit, or GitHub would show this run again
+        if (found.conclusion === 'cancelled') isNew()
         if (found.conclusion === 'cancelled') throw new Stop(`${rules.ci} was cancelled on GitHub: ${found.html_url}\nNothing was counted against the change. Run it again.`)
         say(`${rules.ci}: failed (${took})`)
         const jobs = JSON.parse((await api(`actions/runs/${found.id}/jobs?per_page=100`)).out || '{}').jobs?.filter(j => j.conclusion === 'failure') ?? []
         const log = jobs.length > 0 ? tail((await api(`actions/jobs/${jobs[0].id}/logs`)).out.replace(/^\S+Z /gm, '')) : ''
-        return { name: 'ci', id: found.id, text: `${jobs.map(j => j.name).join(', ')}\n${log}\nAll of it: ${found.html_url}` }
+        const bad = { name: 'ci', id: found.id, text: `${jobs.map(j => j.name).join(', ')}\n${log}\nAll of it: ${found.html_url}` }
+        if (!again && mayRepeat(bad)) {
+          again = found.id
+          if ((await api(`actions/runs/${again}/rerun-failed-jobs`, '-X', 'POST')).code === 0) continue
+          isNew()
+          throw new Stop(`The failed jobs can't be run again from here: ${found.html_url}\nNothing was counted against the change. Run this again.`)
+        }
+        isNew()
+        // What main itself fails is for main to fix; it is never a pass for this change.
+        const under = await api(`actions/workflows/${rules.ci}/runs?head_sha=${await repo.git('rev-parse', `${sha}^`)}&branch=${encodeURIComponent(repo.main)}`)
+        const onMain = under.code === 0 ? JSON.parse(under.out).workflow_runs?.[0] : undefined
+        return { ...bad, redMain: onMain?.conclusion === 'failure' ? onMain.html_url : undefined }
       }
       if (!found && waited > 4) throw new Stop(`${rules.ci} didn't start on GitHub. It has to run on push to land/**, and be on ${repo.main} that way. Nothing was counted against the change.`)
       if (waited > rules.minutes + 30) throw new Stop(`${rules.ci} is still not done after ${Math.round(waited)} minutes: ${found?.html_url ?? ''}. Run it again later.`)
@@ -515,8 +529,16 @@ async function go(repo, o) {
       head = await repo.git('rev-parse', 'HEAD')
       const tree = await repo.git('rev-parse', 'HEAD^{tree}')
       const ran = known().filter(k => k !== 'review' && !skip.has(k))
+      /** What isn't counted as a try has an end as well: twice for a change. */
+      const isFree = () => (change.is.repeats ?? 0) < TRIES && (change.save({ repeats: (change.is.repeats ?? 0) + 1 }), true)
+      const mayRepeat = f => {
+        if (!MACHINE.test(f.text) || !isFree()) return false
+        say(`${f.name}: that may be the network, the machine or a time limit. Running it again on the same files; no try is used up.`)
+        return true
+      }
       const fail = f => {
         if (o.undo) throw new Stop(`Undoing ${o.undo.slice(0, 9)} doesn't make the checks pass: ${f.name} failed.\n${f.text}\nNothing went in. Tell the person: what fails, since which change, and what you tried.`)
+        if (f.redMain && isFree()) throw new Stop(`Not landed: ${f.name} failed.\n${f.text}\n${repo.main} fails too, without this change: ${f.redMain}. Nothing was counted. If it is the same failure, fix ${repo.main} first in a change of its own, then run this again; if yours is another, fix that.`)
         const n = change.is.fails + 1
         change.save({ fails: n, failed: [f.name], passed: change.is.passed })
         const next = n < TRIES ? `One try left. If your change broke it, fix it, commit, and run this again. If it has nothing to do with your change, add --skip ${f.name} --why "<how you know>".` : `That was the last try. Run land park "<what is left>" or land drop "<why>", or, if it fails on ${repo.main} too, --skip ${f.name} --why "<how you know>".`
@@ -528,7 +550,9 @@ async function go(repo, o) {
         if (change.is.passed[name] === tree) continue // the same files passed it before
         const quick = lane?.name === 'quick' ? rules.lanes.quick[name.slice(6)] : undefined
         if (quick) writeFileSync(change.path('files.txt'), `${lane.paths.join('\n')}\n`)
-        const bad = await check(repo, change, name, quick?.run ?? rules.checks[name], rules.minutes, quick && { LAND_FILES: change.path('files.txt') })
+        const run = () => check(repo, change, name, quick?.run ?? rules.checks[name], rules.minutes, quick && { LAND_FILES: change.path('files.txt') })
+        let bad = await run()
+        if (bad && !bad.isLate && mayRepeat(bad)) bad = await run()
         if (bad) fail(bad)
         change.save({ passed: { ...change.is.passed, [name]: tree } })
       }
@@ -543,7 +567,7 @@ async function go(repo, o) {
       ]
       const sha = await commit(repo, change, { message: o.message && line(o.message), notes })
       if (ran.includes('ci')) {
-        const bad = await ci(repo, rules, sha, change)
+        const bad = await ci(repo, rules, sha, change, undefined, mayRepeat)
         if (bad) fail(bad)
       }
       // Its parent is the main it was checked on: if another computer landed something meanwhile, git refuses this push.
@@ -553,7 +577,7 @@ async function go(repo, o) {
         if ((await repo.git('rev-parse', 'HEAD')) === head) await repo.git('reset', '--soft', sha) // the same files, now as they are on main
         await unpark(repo, change, head)
         // What comes next on this branch is another change, with a review and tries of its own.
-        change.save({ landed: sha, reviews: [], pending: undefined, fails: 0, failed: [], candidate: undefined, parked: undefined, dropped: undefined })
+        change.save({ landed: sha, reviews: [], pending: undefined, fails: 0, repeats: 0, failed: [], candidate: undefined, parked: undefined, dropped: undefined })
         for (const f of readdirSync(repo.store)) if (f.startsWith(`${change.slug}.`) && f !== `${change.slug}.json`) rmSync(join(repo.store, f), { force: true })
         say(`Landed on ${repo.main} as ${sha.slice(0, 9)}: ${await repo.git('show', '-s', '--format=%s', sha)}`)
         for (const n of notes) say(n.replace('Land-', ''))
