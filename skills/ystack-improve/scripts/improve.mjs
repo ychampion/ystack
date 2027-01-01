@@ -19,11 +19,11 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { stops } from './guard.mjs'
+import { holds, stops } from './guard.mjs'
 import { byHand, claudeDir, clip, installedSkills, instructions, isInside, olderAsks, ownWords, pick, readSession, slash, slugOf, transcripts } from './lib/logs.mjs'
 import { calmTurns, cluster, findMoments, isAlike, sceneOf, sessionsIn, split, wordsOf } from './lib/moments.mjs'
 import { redact } from './lib/redact.mjs'
-import { answerAll, answerOf, assign, byPattern, examFor, grade, heldBack, judgeJobs, replayJobs, sortJobs, tokensOf, verdictOf } from './lib/trial.mjs'
+import { answerAll, answerOf, assign, bodyText, byPattern, examFor, grade, heldBack, judgeJobs, replayJobs, ruleText, sortJobs, tokensOf, verdictOf } from './lib/trial.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const STORE = process.env.YSTACK_IMPROVE_DIR || join(homedir(), '.ystack', 'improve')
@@ -184,12 +184,19 @@ function followUp(root, sessions, moments) {
   const out = []
   for (const e of read(ledgerFile(root), [])) {
     const since = sessions.filter(s => !s.isAgent && s.start.slice(0, 10) > e.installed)
+    if (root && !holds(e.fix.needs, root)) out.push(`${e.title} (${e.id}) rests on ${e.fix.needs.file}, which has changed or gone. \`improve uninstall ${e.id}\` takes it out.`)
     if (since.length === 0) continue
     const words = e.words.map(wordsOf)
     const back = new Set(moments.filter(m => m.t.slice(0, 10) > e.installed && (words.some(w => isAlike(w, wordsOf(m.key), 0.6)) || (e.tell?.bad && m.turnAt.steps.some(s => s.k === 'do' && new RegExp(e.tell.bad, 'im').test(s.line))))).map(m => m.session)).size
-    const stopped = e.fix.type === 'guard' ? sessions.flatMap(s => s.turns).filter(t => t.t.slice(0, 10) >= e.installed).flatMap(t => t.steps).filter(s => s.isError && s.out.includes(e.fix.say.slice(0, 60))).length : 0
-    out.push(`Installed ${e.installed}, ${e.title}: ${back === 0 ? 'has not come back' : `came back in ${back}`} in ${many(since.length, 'session')} since (before: ${e.before.sessions} of ${e.before.of})${stopped ? `; the guard stepped in ${many(stopped, 'time')}` : ''}.${back / since.length >= e.before.sessions / e.before.of && back > 0 ? ' It did not help here: take it out, or use a guard.' : ''}`)
+    const refused = e.fix.type === 'guard' ? sessions.flatMap(s => s.turns.filter(t => t.t.slice(0, 10) >= e.installed).flatMap(t => t.steps).map((x, i, all) => ({ x, later: all.slice(i + 1) }))).filter(({ x }) => x.isError && x.out.includes(e.fix.say.slice(0, 60))) : []
+    const stopped = refused.length
+    const passed = refused.filter(({ x, later }) => later.some(y => y.line === x.line && !y.isError)).length
+    out.push(`Installed ${e.installed}, ${e.title}: ${back === 0 ? 'has not come back' : `came back in ${back}`} in ${many(since.length, 'session')} since (before: ${e.before.sessions} of ${e.before.of})${stopped ? `; the guard stepped in ${many(stopped, 'time')}${passed ? ` and Claude went past it in ${passed}${passed * 2 >= stopped ? ': it may be out of date' : ''}` : ''}` : ''}.${back / since.length >= e.before.sessions / e.before.of && back > 0 ? ' It did not help here: take it out, or use a guard.' : ''}`)
   }
+  // A fix is a crutch for the model it was tested on. Nothing is run here: a retest costs tokens.
+  const model = sessions.findLast(s => !s.isAgent && s.model)?.model
+  const older = model ? read(ledgerFile(root), []).filter(e => ![e.model, e.retested?.model].some(m => m && !isShort(m) && isSame(model, m))) : []
+  if (older.length > 0) out.push(`Your sessions now run on ${model}, and ${older.length} installed ${older.length === 1 ? 'fix' : 'fixes'} (${older.map(e => e.id).join(', ')}) ${older.length === 1 ? 'was' : 'were'} not tested on it. A newer model may not need ${older.length === 1 ? 'it' : 'them'}: \`improve retest\` tells, for tokens.`)
   return out
 }
 
@@ -264,7 +271,7 @@ function wholeMoment(run, id) {
 }
 
 const RULE_FILE = /(?:^|\/)(?:CLAUDE(?:\.local)?|AGENTS)\.md$|(?:^|\/)\.claude\/rules\/[^/]+\.md$/
-const TYPES = { guard: ['on', 'match', 'say'], rule: ['file', 'text'], skill: ['name', 'description', 'body'], edit: ['file', 'old', 'new'] }
+const TYPES = { guard: ['on', 'match', 'say', 'while'], rule: ['file', 'text', 'while'], skill: ['name', 'description', 'body', 'while'], edit: ['file', 'old', 'new'] }
 
 function readCauses(run) {
   const file = join(run.dir, 'causes.json')
@@ -286,13 +293,19 @@ function readCauses(run) {
     const need = TYPES[c.fix?.type]
     if (!need) say(`fix.type is one of ${Object.keys(TYPES).join(', ')}`)
     else for (const f of need) if (typeof c.fix[f] !== 'string' || (c.fix[f] === '' && f !== 'new')) say(`the ${c.fix.type} needs "${f}"`)
-    for (const [name, p] of [['tell.bad', c.tell?.bad], ['tell.good', c.tell?.good], ['fix.match', c.fix?.match], ['fix.unless', c.fix?.unless]]) {
+    for (const [name, p] of [['tell.bad', c.tell?.bad], ['tell.good', c.tell?.good], ['fix.match', c.fix?.match], ['fix.unless', c.fix?.unless], ['fix.needs.has', c.fix?.needs?.has]]) {
       if (p === undefined) continue
       try {
         new RegExp(p)
       } catch {
         say(`${name} is not a valid pattern`)
       }
+    }
+    if (typeof c.fix?.while === 'string') c.fix.while = c.fix.while.replace(/^\s*while\s+/i, '').replace(/[.\s]+$/, '')
+    if (c.fix?.needs !== undefined) {
+      const { file, has } = c.fix.needs ?? {}
+      if (typeof file !== 'string' || file === '' || (has !== undefined && typeof has !== 'string') || !run.root || !isInside(resolve(run.root, file), run.root)) say('"needs" is { "file": a path inside this project, "has": a pattern in it }')
+      else if (!bad.some(b => b.includes('needs.has')) && !holds(c.fix.needs, run.root)) say(`"needs" doesn't hold now: ${file}${has ? ` with ${has}` : ''} is not there`)
     }
     if (c.fix?.type === 'guard' && !['command', 'path'].includes(c.fix.on)) say('a guard is "on" command or path')
     if (c.fix?.type === 'rule' && typeof c.fix.text === 'string') c.fix.text = c.fix.text.replace(/^\s*[-*]\s+/, '').trim()
@@ -371,13 +384,15 @@ async function check(run) {
 }
 
 /** What the fix puts into every call, in tokens. */
-const addsOf = c => (c.fix.type === 'rule' ? tokensOf(`- ${c.fix.text}\n`) : c.fix.type === 'skill' ? tokensOf(`- ${c.fix.name}: ${c.fix.description}\n`) : c.fix.type === 'edit' ? tokensOf(c.fix.new) - tokensOf(c.fix.old) : 0)
+const addsOf = c => (c.fix.type === 'rule' ? tokensOf(`- ${ruleText(c.fix)}\n`) : c.fix.type === 'skill' ? tokensOf(`- ${c.fix.name}: ${c.fix.description}\n`) : c.fix.type === 'edit' ? tokensOf(c.fix.new) - tokensOf(c.fix.old) : 0)
 
 async function trial(run, o) {
   if (!run.causes) throw new Stop('Run `improve check` first.')
   if (!o.agents && !o.apiBilling && (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)) throw new Stop('An Anthropic API key is set in this shell, so `claude -p` would bill it instead of your plan. Unset it, or pass --api-billing if that is what you want.')
   const model = o.model
-  if (model) run.model = model
+  if (o.agents && (!model || isShort(model))) throw new Stop('Agents don\'t tell which model they are: name it in full, such as --model claude-opus-5-6. A later scan compares it with the one you use then.')
+  // On a second go every answer may be there already, and then none says which model it was.
+  if (model && !(run.model && isSame(run.model, model))) run.model = model
   run.isShort = false
   const causes = run.causes
   // Without knowing which model answers, assume it is the one that made the mistake.
@@ -420,7 +435,10 @@ async function trial(run, o) {
   mustRead(grade(all, last))
   for (const c of causes) {
     const exam = run.moments.filter(m => m.cause === c.id)
-    if (c.fix.type === 'guard' && run.isRetest) c.verdict = { result: 'guard' }
+    if (c.fix.type === 'guard' && run.isRetest) {
+      const v = verdictOf(c, now, isSameModel)
+      c.verdict = { ...v, result: v.result === 'fine already' ? v.result : 'guard' }
+    }
     else if (c.fix.type === 'guard') {
       const later = heldBack(run, c)
       const hit = new Set(later.filter(m => c.past.turns.includes(m.turn)).map(m => m.session)).size
@@ -434,6 +452,10 @@ async function trial(run, o) {
     if (alive.includes(c) && c.verdict.fixed.of === 0) c.verdict.result = 'not tested'
   }
   keep(run)
+  if (run.isRetest && run.model && !isShort(run.model)) {
+    const tested = new Map(causes.filter(c => c.verdict.moments > 0).map(c => [c.id, { model: run.model, on: today(), result: c.verdict.result }]))
+    save(ledgerFile(run.root), read(ledgerFile(run.root), []).map(e => (tested.has(e.id) ? { ...e, retested: tested.get(e.id) } : e)))
+  }
   const text = report(run)
   save(join(run.dir, 'report.md'), text)
   return text
@@ -453,6 +475,8 @@ function sealedFor(run, causes) {
   return sealed.map(m => ({ m, n: near(m) + m.score / 4 })).sort((a, b) => b.n - a.n).slice(0, SORT_ITEMS).map(x => x.m)
 }
 const bare = model => model.replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
+/** A name such as "opus", which means another model next year. */
+const isShort = model => /^[a-z]+(?:\[.*\])?$/.test(model)
 const isSame = (a, b) => bare(a) === bare(b) || (/^[a-z]+$/.test(bare(b)) && bare(a).includes(bare(b)))
 const weight = (run, c) => c.seen.length + run.moments.filter(m => m.cause === c.id).reduce((n, m) => n + 1 + m.cost / 50_000, 0)
 
@@ -480,9 +504,9 @@ function openJobs(open) {
 const quote = s => `"${clip(ownWords(s).replace(/\s+/g, ' ') || s, 140)}"`
 function changeText(c) {
   const f = c.fix
-  if (f.type === 'guard') return `Guard: stops the ${f.on === 'command' ? 'command' : 'edit'} and says "${f.say}" (pattern \`${f.match}\`${f.unless ? `, unless \`${f.unless}\`` : ''})`
-  if (f.type === 'rule') return `One line in ${f.file}: "${f.text}"`
-  if (f.type === 'skill') return `Skill \`${f.name}\`: ${f.description}`
+  if (f.type === 'guard') return `Guard: stops the ${f.on === 'command' ? 'command' : 'edit'} and says "${f.say}" (pattern \`${f.match}\`${f.unless ? `, unless \`${f.unless}\`` : ''}), while ${f.while}. ${f.strict ? 'Only you can lift it' : 'Claude can go past it by telling you why'}`
+  if (f.type === 'rule') return `One line in ${f.file}: "${ruleText(f)}"`
+  if (f.type === 'skill') return `Skill \`${f.name}\`: ${f.description} (while ${f.while})`
   return f.new === '' ? `Remove from ${f.file}: "${clip(f.old, 200)}"` : `In ${f.file}, "${clip(f.old, 160)}" becomes "${clip(f.new, 200)}"`
 }
 
@@ -518,7 +542,7 @@ export function report(run) {
   const out = []
   if (run.isRetest) {
     out.push(`# Are your fixes still needed? (${run.model}, ${today()})`, '')
-    for (const c of run.causes) out.push(`- ${c.title}: ${c.verdict.result === 'fine already' ? `no longer. ${run.model} gets it right without it (wrong in ${c.verdict.now.again} of ${c.verdict.now.of}). ${c.fix.type === 'edit' ? 'It is a corrected line, so it can stay.' : `\`improve uninstall ${c.id}\` takes it out.`}` : c.verdict.result === 'works' ? `yes. Wrong ${c.verdict.now.again} of ${c.verdict.now.of} without it, ${c.verdict.fixed.again} of ${c.verdict.fixed.of} with it.` : c.fix.type === 'guard' ? 'a guard costs nothing until it steps in, so it was not replayed.' : `can't tell: ${c.verdict.now.again} of ${c.verdict.now.of} without, ${c.verdict.fixed.again} of ${c.verdict.fixed.of} with.`}`)
+    for (const c of run.causes) out.push(`- ${c.title}: ${c.verdict.result === 'fine already' ? `no longer. ${run.model} gets it right without it (wrong in ${c.verdict.now.again} of ${c.verdict.now.of}). ${c.fix.type === 'edit' ? 'It is a corrected line, so it can stay.' : `\`improve uninstall ${c.id}\` takes it out.`}` : c.verdict.result === 'works' ? `yes. Wrong ${c.verdict.now.again} of ${c.verdict.now.of} without it, ${c.verdict.fixed.again} of ${c.verdict.fixed.of} with it.` : c.fix.type === 'guard' ? (c.verdict.now.again > 0 ? `still does it in ${c.verdict.now.again} of ${c.verdict.now.of} replays, so the guard has a use.` : "can't tell from the replays. A guard costs nothing until it steps in.") : `can't tell: ${c.verdict.now.again} of ${c.verdict.now.of} without, ${c.verdict.fixed.again} of ${c.verdict.fixed.of} with.`}`)
     return `${out.join('\n')}\n`
   }
   out.push(`# What would have saved you from saying it again (${today()})`, '', good.length === 0 ? 'Nothing worth adding. No change I tried is shown to help on your own later sessions.' : `${many(good.length, 'change')} worth making, tested on sessions they were not written from.`, '')
@@ -567,7 +591,7 @@ function settingsWith(t, isOn) {
   return `${JSON.stringify(s, null, 2)}\n`
 }
 
-const skillText = f => `---\nname: ${f.name}\ndescription: ${JSON.stringify(f.description)}\n---\n\n${f.body.trim()}\n`
+const skillText = f => `---\nname: ${f.name}\ndescription: ${JSON.stringify(f.description)}\n---\n\n${bodyText(f)}`
 
 function install(run, id, o) {
   const c = run.causes?.find(x => x.id === id)
@@ -579,12 +603,12 @@ function install(run, id, o) {
   const writes = []
   if (f.type === 'guard') {
     const guards = read(t.guards, { guards: [] }).guards.filter(g => g.id !== id)
-    writes.push([t.guards, `${JSON.stringify({ guards: [...guards, { id, on: f.on, match: f.match, ...(f.unless ? { unless: f.unless } : {}), ...(f.quoted ? { quoted: true } : {}), say: f.say }] }, null, 2)}\n`], [t.settings, settingsWith(t, true)])
+    writes.push([t.guards, `${JSON.stringify({ guards: [...guards, { id, on: f.on, match: f.match, ...(f.unless ? { unless: f.unless } : {}), ...(f.quoted ? { quoted: true } : {}), ...(f.strict ? { strict: true } : {}), ...(f.needs ? { needs: f.needs } : {}), while: f.while, say: f.say }] }, null, 2)}\n`], [t.settings, settingsWith(t, true)])
   } else if (f.type === 'rule') {
     const file = fileOf(run, f.file)
     const text = readText(file)
-    if (text.includes(`- ${f.text}`)) throw new Stop(`${file} says that already.`)
-    writes.push([file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}- ${f.text}\n`])
+    if (text.includes(`- ${ruleText(f)}`)) throw new Stop(`${file} says that already.`)
+    writes.push([file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}- ${ruleText(f)}\n`])
   } else if (f.type === 'skill') {
     const file = join(t.claude, 'skills', f.name, 'SKILL.md')
     if (existsSync(file)) throw new Stop(`${file} is there already, so I left it alone.`)
@@ -634,7 +658,7 @@ function uninstall(root, id, o) {
       rmSync(t.guards, { force: true })
       rmSync(t.hook, { force: true })
     }
-  } else if (f.type === 'rule') swap(fileOf(run, f.file), `- ${f.text}\n`, '')
+  } else if (f.type === 'rule') swap(fileOf(run, f.file), `- ${ruleText(f)}\n`, '')
   else if (f.type === 'skill') {
     const file = join(t.claude, 'skills', f.name, 'SKILL.md')
     if (readText(file) !== skillText(f)) throw new Stop(`${file} was edited since, so I left it. Delete it by hand if you don't want it.`)
