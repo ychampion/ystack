@@ -1,0 +1,5 @@
+interface:
+  display_name: "ystack improve"
+  short_description: "Find what you keep having to tell your agent, and test a fix on your own later sessions."
+policy:
+  allow_implicit_invocation: false
