@@ -23,6 +23,10 @@ claude --plugin-dir claude/mods/<mod>     # try one mod from your checkout
 
 Pull requests run all of these. Agents working for the maintainer don't open one: they put their own finished work into `main` with the [`land`](skills/land/SKILL.md) skill, which runs the same tests first. A new behaviour ships switched off, with an entry in `claude/extras/`, and says what it costs and how you measured it. Add a line to [CHANGELOG.md](CHANGELOG.md) under Unreleased.
 
+## Add something that can stop an agent
+
+Anything that refuses a call or sends an agent back gets an entry in `tests/stops/list.ts`: the bad case it stops, a near miss it lets through, and the fact it rests on. `tests/stops.test.ts` plays it with every other mod and fails when it ends the rest of the work, or stays after that fact is gone. [What can stop an agent](claude/docs/stops.md) is made from the same list (`bun ops/stops.ts`).
+
 ## Add a skill
 
 One folder in `skills/` with a `SKILL.md`. Its `description` says what it does and the words that should trigger it; Codex goes by the name alone, so pick one that says what the skill is for. The [`agent-writing`](skills/agent-writing/SKILL.md) skill has the rest, and [`eval-loop`](skills/eval-loop/SKILL.md) shows how to test that it helps. If you adapt someone's work, keep its licence and credit in the folder.

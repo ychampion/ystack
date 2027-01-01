@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-test('a failing command repeated: a note, then (model unknown) a stop that denies further calls', async ($, on) => {
+test('a failing command repeated: a note, then (model unknown) that step is set aside, and a stop if nothing else is done', async ($, on) => {
   const written: string[] = []
   on('tool.call', () => ({ isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nerror: cannot connect to db' }))
   on('env.get', () => ({ value: '/home/t' }))
@@ -20,12 +20,14 @@ test('a failing command repeated: a note, then (model unknown) a stop that denie
   const third = await run()
   expect((third.context ?? []).join('\n')).toContain('Stop retrying the same thing')
   const fourth = await run()
-  expect((fourth.context ?? []).join('\n')).toContain('you have been stopped')
+  expect((fourth.context ?? []).join('\n')).toContain('leave this step for now')
   // the engine may hand the path on in the platform's own spelling
   expect(written.some(p => p.replace(/\\/g, '/').includes('/.claude/decision-inbox/D-'))).toBe(true)
-  const fifth = await run()
   // a mod's deny reaches a direct $.tool.call as { deny }; the model reads it as an error result
-  expect(fifth.deny ?? '').toContain('Do not call more tools')
+  expect((await run()).deny ?? '').toContain('Finish the rest of your task without it')
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).deny).toBeUndefined()
+  expect((await run()).deny ?? '').toContain('Do not call more tools')
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).deny).toBeDefined()
 })
 
 test('the second opinion runs on the stuck loop\'s own model and effort, with no history', async ($, on) => {
@@ -93,7 +95,7 @@ test("the owner's answer in the decision inbox lifts the stop; a background noti
   const submit =(origin: unknown) => $.prompt.submit({ text: 'x', origin, wait: false } as Parameters<typeof $.prompt.submit>[0])
 
   const run = () => $.tool.call({ tool: 'Bash', command: 'bun test db' })
-  for (let i = 0; i < 4; i++) await run() // note on the third, stop on the fourth
+  for (let i = 0; i < 6; i++) await run() // note on the third, set aside on the fourth, stopped after two more tries
   expect((await run()).deny ?? '').toContain('Do not call more tools')
   await submit({ kind: 'task-notification' })
   expect((await run()).deny ?? '').toContain('Do not call more tools')
@@ -114,7 +116,7 @@ test('a stop leaves reading open, says how to resume, and a message from another
   const submit = (origin: unknown, text: string) => $.prompt.submit({ text, origin, wait: false } as Parameters<typeof $.prompt.submit>[0])
 
   const run = () => $.tool.call({ tool: 'Bash', command: 'bun test db' })
-  for (let i = 0; i < 4; i++) await run()
+  for (let i = 0; i < 6; i++) await run()
   const refused = (await run()).deny ?? ''
   expect(refused).toContain('"bun test db" has failed 4 times the same way with nothing changed in between')
   expect(refused).toContain('by typing any message in this session')

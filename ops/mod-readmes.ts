@@ -84,7 +84,7 @@ const EXAMPLES: Record<string, string[]> = {
     '`/output-diet`: what was shortened in this session and how much that left out.',
   ],
   'loop-breaker': [
-    '"Make the build pass." If the same error comes back with nothing changed in between, Claude is told so, and stopped if it goes on.',
+    '"Make the build pass." If the same error comes back with nothing changed in between, Claude is told so; if it goes on, that step is set aside and the rest of the work is finished.',
     '"Run the flaky test 20 times and tell me how often it fails." That is repeating on purpose, and it goes through.',
     'Type "continue" in a stopped session to let it go on.',
   ],
