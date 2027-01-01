@@ -26,3 +26,5 @@ Pull requests run all of these. Agents working for the maintainer don't open one
 ## Add a skill
 
 One folder in `skills/` with a `SKILL.md`. Its `description` says what it does and the words that should trigger it; Codex goes by the name alone, so pick one that says what the skill is for. The [`agent-writing`](skills/agent-writing/SKILL.md) skill has the rest, and [`eval-loop`](skills/eval-loop/SKILL.md) shows how to test that it helps. If you adapt someone's work, keep its licence and credit in the folder.
+
+`launch-security` grows by topic: a page in its `ref/` and a row in the table of its `SKILL.md`, which says when to open it. A test checks that the two match.
