@@ -1,0 +1,7 @@
+name: ystack-guards
+version: 0.1.0
+description: "Checks each terminal command before it runs: no keys in a push, no repo made public, no force-push to main, no made-up or brand-new packages."
+author: ychampion
+provides_hooks:
+  - post_tool_call
+  - pre_tool_call

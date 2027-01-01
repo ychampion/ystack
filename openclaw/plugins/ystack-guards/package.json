@@ -1,0 +1,11 @@
+{
+  "name": "ystack-guards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "push-guard and package-bouncer for OpenClaw: no keys in a push, no repo made public, no force-push to main, no made-up or brand-new packages.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/ychampion/ystack.git", "directory": "openclaw/plugins/ystack-guards" },
+  "type": "module",
+  "files": ["index.js", "openclaw.plugin.json", "scripts"],
+  "openclaw": { "extensions": ["./index.js"] }
+}

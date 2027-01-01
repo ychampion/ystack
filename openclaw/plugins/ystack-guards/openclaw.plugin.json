@@ -1,0 +1,9 @@
+{
+  "id": "ystack-guards",
+  "name": "ystack guards",
+  "description": "Checks each shell command before it runs: no keys in a push, no repo made public, no force-push to main, no made-up or brand-new packages.",
+  "version": "0.1.0",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

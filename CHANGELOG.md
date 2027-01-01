@@ -11,6 +11,11 @@
 
 - New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
+### More agents
+
+- Hermes, OpenClaw and Gemini CLI: `./setup` installs the skills for each one it finds, and each has a `ystack-guards` plugin with push-guard and package-bouncer. What a guard would ask about becomes an approval in Hermes and OpenClaw.
+- `./setup --host shared` puts the skills in `~/.agents/skills`, which Cursor, GitHub Copilot, Pi, Cline, Goose, Amp and others read.
+
 ### Changed
 
 - Agents are told when to hand over a goal and when to be exact. The `agent-writing` skill, `CLAUDE.starter.md` and the Codex brief template used to ask for the same six parts in every brief. Now: give the result, the reason and the facts, leave the how open, and be exact only where another way would be wrong even if it works (the person's own words and limits, anything sent, paid or deleted, formats others read, a method chosen on purpose). In a small test on Opus 5.6, a goal fixed 6 of 6 flaky tests where five steps fixed 4, and a loosely worded request broke a partner's file where the owner's own words didn't: [claude/docs/building-with-agents.md](claude/docs/building-with-agents.md#briefs-that-work). `ystack-cloud` 0.3.4 has the same text.

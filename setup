@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ystack setup: install ystack's skills for your agent hosts (Claude Code, Codex, OpenCode,
-# Antigravity, Devin), its Antigravity plugins (antigravity/plugins/) and Devin plugins
+# Antigravity, Devin, Hermes, OpenClaw, Gemini CLI, or the folder other agents share), its Antigravity plugins (antigravity/plugins/) and Devin plugins
 # (devin/plugins/), and on request its Claude Code subagent types and a starter set of mods.
 #
 # Works in bash 3.2 (macOS), bash on Linux, and Git Bash on Windows. Keep it that way:
@@ -51,9 +51,11 @@ Installs every skill in skills/ for your agent hosts, for Antigravity every
 plugin in antigravity/plugins/, and for Devin every plugin in devin/plugins/.
 Re-run it to update.
 
-  --host <list>   claude, codex, opencode, antigravity (or agy), devin, all, auto or installed
-                  (default: auto = every host whose home folder exists; installed = every
-                  host that already holds skills from this checkout).
+  --host <list>   claude, codex, opencode, antigravity (or agy), devin, hermes, openclaw,
+                  gemini, shared, all, auto or installed (default: auto = every host found
+                  on this machine; installed = every host that already holds skills from
+                  this checkout). shared is ~/.agents/skills, which Cursor, GitHub Copilot,
+                  Pi, Cline, Goose, Amp and others read; only installed when you name it.
                   Comma-separate or repeat for several.
   --agents        Also install claude/agents/*.md into ~/.claude/agents (Claude Code only).
   --mods          Print the commands that add the ystack marketplace and install a
@@ -71,10 +73,15 @@ Skill folders:  Claude Code  ~/.claude/skills
                 OpenCode     ~/.config/opencode/skills
                 Antigravity  ~/.gemini/config/skills
                 Devin        ~/.config/devin/skills (Windows: %APPDATA%\devin\skills)
+                Hermes       ${HERMES_HOME:-~/.hermes}/skills (Windows: %LOCALAPPDATA%\hermes\skills)
+                OpenClaw     ${OPENCLAW_STATE_DIR:-~/.openclaw}/skills
+                Gemini CLI   ~/.gemini/skills
+                shared       ~/.agents/skills
 Plugin folders: Antigravity  ~/.gemini/config/plugins
                 Devin        <Devin folder>/ystack-plugins, then registered with
                              `devin plugins install --local` (needs `devin auth login`)
-macOS and Linux get symlinks into this checkout; Windows gets copies (re-run after git pull).
+macOS and Linux get symlinks into this checkout; Windows and Hermes get copies (re-run after
+git pull).
 EOF
 }
 
@@ -91,7 +98,7 @@ QUIET=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --host) [ $# -ge 2 ] || die "--host needs a value (claude, codex, opencode, antigravity, devin, all, auto, installed)"; HOSTS_ARG="$HOSTS_ARG,$2"; shift 2 ;;
+    --host) [ $# -ge 2 ] || die "--host needs a value (claude, codex, opencode, antigravity, devin, hermes, openclaw, gemini, shared, all, auto, installed)"; HOSTS_ARG="$HOSTS_ARG,$2"; shift 2 ;;
     --host=*) HOSTS_ARG="$HOSTS_ARG,${1#--host=}"; shift ;;
     --agents) DO_AGENTS=1; shift ;;
     --mods) DO_MODS=1; shift ;;
@@ -124,7 +131,24 @@ host_home() {
     opencode) echo "$HOME/.config/opencode" ;;
     antigravity) echo "$HOME/.gemini/config" ;; # its global customization root; skills/ under it
     devin) devin_home ;;
+    hermes) hermes_home ;;
+    openclaw) echo "${OPENCLAW_STATE_DIR:-$HOME/.openclaw}" ;;
+    gemini) echo "$HOME/.gemini" ;;
+    shared) echo "$HOME/.agents" ;;
   esac
+}
+# Hermes keeps its data in %LOCALAPPDATA%\hermes on Windows and ~/.hermes elsewhere.
+hermes_home() {
+  if [ -n "${HERMES_HOME:-}" ]; then echo "$HERMES_HOME"; return; fi
+  case "$(uname -s 2>/dev/null || echo unknown)" in
+    MINGW*|MSYS*|CYGWIN*)
+      if [ -n "${LOCALAPPDATA:-}" ]; then
+        hh_app="$LOCALAPPDATA"
+        if command -v cygpath >/dev/null 2>&1; then hh_app="$(cygpath -u "$LOCALAPPDATA")"; fi
+        echo "$hh_app/hermes"; return
+      fi ;;
+  esac
+  echo "$HOME/.hermes"
 }
 # Devin (the Devin CLI and Devin Desktop) keeps its user config in %APPDATA%\devin on Windows and
 # ~/.config/devin elsewhere; its user skills are in skills/ under it.
@@ -144,6 +168,8 @@ devin_home() {
 host_present() {
   case "$1" in
     antigravity) [ -d "$HOME/.gemini/antigravity" ] ;;
+    # ~/.gemini is Antigravity's too: installation_id is the file Gemini CLI writes on its first start.
+    gemini) [ -f "$HOME/.gemini/installation_id" ] ;;
     *) [ -d "$(host_home "$1")" ] ;;
   esac
 }
@@ -154,6 +180,10 @@ host_label() {
     opencode) echo "OpenCode" ;;
     antigravity) echo "Antigravity" ;;
     devin) echo "Devin" ;;
+    hermes) echo "Hermes" ;;
+    openclaw) echo "OpenClaw" ;;
+    gemini) echo "Gemini CLI" ;;
+    shared) echo "Shared folder" ;;
   esac
 }
 
@@ -162,15 +192,21 @@ want_codex=0
 want_opencode=0
 want_antigravity=0
 want_devin=0
+want_hermes=0
+want_openclaw=0
+want_gemini=0
+want_shared=0
 add_auto() {
-  for h in claude codex opencode antigravity devin; do
+  # Not shared: Codex, OpenCode, Gemini CLI and OpenClaw read that folder besides their own, and would list
+  # every skill twice.
+  for h in claude codex opencode antigravity devin hermes openclaw gemini; do
     if host_present "$h"; then eval "want_$h=1"; fi
   done
 }
 # add_installed: every host whose skills folder holds a skill from this checkout (a link into it, or a
 # copy whose marker names it). Self-contained: the ownership helpers further down aren't defined yet.
 add_installed() {
-  for h in claude codex opencode antigravity devin; do
+  for h in claude codex opencode antigravity devin hermes openclaw gemini shared; do
     for e in "$(host_home "$h")/skills"/*; do
       if [ -L "$e" ]; then
         t="$(cd -P "$e" 2>/dev/null && pwd -P)" || continue
@@ -192,19 +228,19 @@ old_ifs="$IFS"
 IFS=','
 for tok in $list; do
   case "$tok" in
-    claude|codex|opencode|antigravity|devin) eval "want_$tok=1" ;;
+    claude|codex|opencode|antigravity|devin|hermes|openclaw|gemini|shared) eval "want_$tok=1" ;;
     agy) want_antigravity=1 ;;
-    all) want_claude=1; want_codex=1; want_opencode=1; want_antigravity=1; want_devin=1 ;;
+    all) want_claude=1; want_codex=1; want_opencode=1; want_antigravity=1; want_devin=1; want_hermes=1; want_openclaw=1; want_gemini=1 ;;
     auto) add_auto ;;
     installed) add_installed; asked_installed=1 ;;
     "") ;;
-    *) IFS="$old_ifs"; die "unknown host '$tok' (expected claude, codex, opencode, antigravity, devin, all, auto or installed)" ;;
+    *) IFS="$old_ifs"; die "unknown host '$tok' (expected claude, codex, opencode, antigravity, devin, hermes, openclaw, gemini, shared, all, auto or installed)" ;;
   esac
 done
 IFS="$old_ifs"
 
 HOSTS=""
-for h in claude codex opencode antigravity devin; do
+for h in claude codex opencode antigravity devin hermes openclaw gemini shared; do
   eval "w=\$want_$h"
   if [ "$w" -eq 1 ]; then HOSTS="$HOSTS $h"; fi
 done
@@ -215,7 +251,7 @@ if [ -z "$HOSTS" ] && [ "$DO_MODS" -eq 0 ] && [ "$asked_installed" -eq 1 ]; then
   exit 0
 fi
 if [ -z "$HOSTS" ] && [ "$DO_MODS" -eq 0 ]; then
-  die "no agent host found (looked for ~/.claude, ${CODEX_HOME:-~/.codex}, ~/.config/opencode, ~/.gemini/antigravity, $(pretty "$(devin_home)")). Pass --host claude, codex, opencode, antigravity or devin to install anyway."
+  die "no agent host found (looked for ~/.claude, ${CODEX_HOME:-~/.codex}, ~/.config/opencode, ~/.gemini/antigravity, $(pretty "$(devin_home)"), $(pretty "$(hermes_home)"), $(pretty "$(host_home openclaw)"), ~/.gemini/installation_id). Pass --host with a name from --help to install anyway."
 fi
 
 # ---- link or copy ----
@@ -749,8 +785,12 @@ devin_register() {
 }
 
 STAGE_DIR="" # where new copies are built before they move into place; empty: next to them
+PLATFORM_MODE="$MODE"
 for h in $HOSTS; do
   SRC_SUB="skills"; SRC_FILE="SKILL.md"
+  # Hermes improves skills in place as it works, which through a link would edit this checkout: it gets copies,
+  # and one it has changed is kept.
+  if [ "$h" = hermes ]; then MODE=copy; else MODE="$PLATFORM_MODE"; fi
   sync_folder "$h" "$(host_home "$h")/skills" "$(host_label "$h")" skills "$SKILL_NAMES"
   if [ "$h" = antigravity ]; then
     # Antigravity holds every folder inside plugins/ open while it runs, so a copy staged there can't be
@@ -774,6 +814,7 @@ for h in $HOSTS; do
     fi
   fi
 done
+MODE="$PLATFORM_MODE"
 
 # ---- agents (Claude Code only) ----
 
@@ -1017,6 +1058,18 @@ if [ "$UNINSTALL" -eq 0 ] && [ "$QUIET" -eq 0 ]; then
   fi
   if [ "$want_opencode" -eq 1 ] && ! grep -qs 'opencode/plugins/ystack-guards' "$(host_home opencode)"/opencode.json*; then
     echo "  OpenCode guards  opencode plugin add 'github:$MARKETPLACE_REPO#main::path:opencode/plugins/ystack-guards'"
+  fi
+  if [ "$want_hermes" -eq 1 ] && [ ! -d "$(host_home hermes)/plugins/ystack-guards" ]; then
+    echo "  Hermes guards    hermes plugins install $MARKETPLACE_REPO/hermes/plugins/ystack-guards --enable"
+  fi
+  if [ "$want_openclaw" -eq 1 ] && ! grep -qs 'ystack-guards' "$(host_home openclaw)/openclaw.json"; then
+    echo "  OpenClaw guards  openclaw plugins install \"$(native_path "$YSTACK_DIR/openclaw/plugins/ystack-guards")\""
+  fi
+  if [ "$want_gemini" -eq 1 ] && [ ! -d "$(host_home gemini)/extensions/ystack-guards" ]; then
+    echo "  Gemini guards    gemini extensions install \"$(native_path "$YSTACK_DIR/gemini/extensions/ystack-guards")\""
+  fi
+  if [ "$MODE" != copy ] && [ "$want_hermes" -eq 1 ]; then
+    echo "  Hermes got copies, not links: re-run ./setup after every git pull, or use /ystack-upgrade."
   fi
   if [ "$MODE" = copy ]; then
     echo "  Skills were copied, not linked: re-run ./setup after every git pull, or use /ystack-upgrade."

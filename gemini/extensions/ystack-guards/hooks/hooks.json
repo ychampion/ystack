@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^run_shell_command$",
+        "hooks": [{ "name": "ystack-guards", "type": "command", "command": "node \"${extensionPath}/scripts/ask.mjs\"", "timeout": 45000 }]
+      }
+    ]
+  }
+}
