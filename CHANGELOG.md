@@ -10,6 +10,11 @@
 
 - New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
+### Changed
+
+- Agents are told when to hand over a goal and when to be exact. The `agent-writing` skill, `CLAUDE.starter.md` and the Codex brief template used to ask for the same six parts in every brief. Now: give the result, the reason and the facts, leave the how open, and be exact only where another way would be wrong even if it works (the person's own words and limits, anything sent, paid or deleted, formats others read, a method chosen on purpose). In a small test on Opus 5.6, a goal fixed 6 of 6 flaky tests where five steps fixed 4, and a loosely worded request broke a partner's file where the owner's own words didn't: [claude/docs/building-with-agents.md](claude/docs/building-with-agents.md#briefs-that-work). `ystack-cloud` 0.3.4 has the same text.
+- `brief-linter` 0.2.1 says that the lines it adds are ystack's defaults and that the brief comes first, so an agent doesn't take them for the person's limits. What it adds is the same.
+
 ### Security and privacy
 
 - [SECURITY.md](SECURITY.md), [PRIVACY.md](PRIVACY.md) and a [code of conduct](CODE_OF_CONDUCT.md): how to report a problem privately, and what ystack reads, saves and connects to.

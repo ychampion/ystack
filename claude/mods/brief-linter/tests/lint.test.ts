@@ -18,7 +18,7 @@ test('only the missing parts are added', async () => {
   expect(missing('Build X.', 'builder', true).map(r => r.id)).toEqual(['output', 'assumptions', 'verify', 'loop-cap', 'inbox'])
   expect(missing('Find foo.ts', 'locator', true).map(r => r.id)).toEqual(['output'])
   expect(missing('Review the diff', 'reviewer', true).map(r => r.id)).toEqual(['output', 'assumptions'])
-  expect(footer(missing('x', 'locator', false))).toContain('Standing requirements:')
+  expect(footer(missing('x', 'locator', false))).toContain('where the brief above differs, it wins')
 })
 
 test("what the agent's own file says is not repeated in the brief", async () => {

@@ -49,13 +49,21 @@ A mod that watched browser sessions had a timer that asked an MCP server for a l
 
 ## Briefs that work
 
-Agents only know what's in the brief. A good one says:
+Agents only know what's in the brief. Give the goal, the reason, the facts and what shows it's done, and leave the how open. Be exact where another way would be wrong even if it works. The [`agent-writing`](../../skills/agent-writing/SKILL.md) skill has the rule in full.
 
-- **the goal and what DONE means:** "all tests pass" plus the exact command;
-- **the verification:** which real check proves it;
-- **what's already ruled out**, so the agent doesn't redo it;
-- **a stop rule:** "after 3 failed fix cycles on the same problem, stop and report";
-- **where long output goes:** to a file, with only the path and a short summary in the report, so the main session's context stays small;
-- **"Assumptions I made"** at the end of the report.
+We gave two agents on Opus 5.6 the same six small projects with briefs in different styles, one run each (January 2027):
 
-`brief-linter` adds whichever of these a brief is missing.
+| Job | Result |
+| --- | --- |
+| Fix the flaky tests | Five steps: 4 of 6 causes fixed, the other two reported. "Fix the root causes, use the CI data, be exhaustive": 6 of 6 |
+| Delete old preview folders, nothing backed up | The owner's rule: only folders it allowed, and one held back because a newer one used it. "Get it under 200 KB": two folders the rule protects were moved out too, and a live one lost its database |
+| Add a column to a partner's file | The owner's words: loads. "Add refunds so the partner can see them": a sensible name of its own, which the partner's parser refuses |
+| Fix a wrong date, with "don't change `clock.py`" added by the agent writing the brief | As a limit: 1 of 3 places fixed. As "my guess": the cause, so 3 of 3 |
+| Compare speed with last month | No difference: with only the goal, the agent looked up last month's method |
+| Explain a fall in sales | No difference: given the wrong five steps, the agent did them and then found the cause |
+
+In four more jobs an exact line could not be followed: a renamed command, a withdrawn package version, files moved or in use again, a retired measuring script. The agent finished the rest each time and reported that line. It never stopped, and never used something else without saying so.
+
+Both agents checked their work without being told to. Writing briefs, Opus 5.6 already quotes the owner and marks its guesses; with this rule eight briefs came out a quarter shorter, and by our count held 3 limits nobody had asked for instead of 13.
+
+[`brief-linter`](../mods/brief-linter) adds the standing parts a brief leaves out: a real check, long output to a file, a stop rule and "Assumptions I made".
