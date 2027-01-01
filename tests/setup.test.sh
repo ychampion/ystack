@@ -623,20 +623,30 @@ OUT="$(HOME="$H" YSTACK_CLAUDE="$ROOT/claude-allthere" bash "$FX/setup" --mods -
 check "everything already there: exit 0, no add, no installs, no restart hint" sh -c '[ "$1" -eq 0 ] && ! grep -q "^plugin install" "$2" && ! grep -q "^plugin marketplace add" "$2" && ! printf "%s" "$3" | grep -q "restart"' _ "$RC" "$ROOT/allthere.log" "$OUT"
 
 section "the real checkout: every skills/*/SKILL.md is installed"
-new_home real .claude .codex .config/opencode
+# Hundreds of skill folders, the slowest part by far on Windows: one agent's install and uninstall per process, side by side.
+new_home real
 want=0
 for f in "$REPO"/skills/*/SKILL.md; do [ -f "$f" ] && want=$((want + 1)); done
-OUT="$(HOME="$H" bash "$REPO/setup" 2>&1)"; RC=$?
-got=0
-for f in "$REPO"/skills/*/SKILL.md; do
-  [ -f "$f" ] || continue
-  n="$(basename "$(dirname "$f")")"
-  is_ours "$H/.claude/skills/$n" && is_ours "$H/.codex/skills/$n" && is_ours "$H/.config/opencode/skills/$n" && got=$((got + 1))
+real() { # HOST SKILLS-FOLDER LOG: "<exit> <skills that arrived> <entries left after uninstall>"
+  HOME="$H/$1" bash "$REPO/setup" --host "$1" >"$3" 2>&1; rc=$?
+  got=0
+  for f in "$REPO"/skills/*/SKILL.md; do
+    [ -f "$f" ] && is_ours "$H/$1/$2/$(basename "$(dirname "$f")")" && got=$((got + 1))
+  done
+  HOME="$H/$1" bash "$REPO/setup" --uninstall >>"$3" 2>&1
+  echo "$rc $got $(find "$H/$1/$2" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" >"$3.result"
+}
+for h in claude:.claude/skills codex:.codex/skills opencode:.config/opencode/skills; do
+  mkdir -p "$H/${h%%:*}"
+  real "${h%%:*}" "${h#*:}" "$ROOT/real-${h%%:*}" &
 done
-check "all $want real skills installed for all three hosts (exit $RC)" sh -c '[ "$1" -eq 0 ] && [ "$2" -eq "$3" ] && [ "$3" -gt 0 ]' _ "$RC" "$got" "$want"
-OUT="$(HOME="$H" bash "$REPO/setup" --uninstall 2>&1)"
-left="$(find "$H/.claude/skills" "$H/.codex/skills" "$H/.config/opencode/skills" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
-check "uninstall leaves the skill folders empty" [ "$left" -eq 0 ]
+wait
+for h in claude codex opencode; do
+  read -r rc got left <"$ROOT/real-$h.result" || { rc=none; got=0; left=none; }
+  OUT="$(cat "$ROOT/real-$h" 2>/dev/null)"
+  if [ "$rc" = 0 ] && [ "$got" -eq "$want" ] && [ "$want" -gt 0 ]; then ok "$h: all $want real skills installed"; else bad "$h: $got of $want real skills installed (exit $rc)" "$OUT"; fi
+  check "$h: uninstall leaves the skill folder empty" [ "$left" = 0 ]
+done
 
 echo ""
 echo "setup tests ($MODE mode): $PASS passed, $FAIL failed, $SKIP skipped"
