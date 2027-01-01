@@ -27,8 +27,8 @@ Each does nothing until you ask for it, and shows its gain on your own project f
 - `ystack-cloud` 0.3.6 has the same skills.
 ### More agents
 
-- Hermes, OpenClaw and Gemini CLI: `./setup` installs the skills for each one it finds, and each has a `ystack-guards` plugin with push-guard and package-bouncer. What a guard would ask about becomes an approval in Hermes and OpenClaw.
-- `./setup --host shared` puts the skills in `~/.agents/skills`, which Cursor, GitHub Copilot, Pi, Cline, Goose, Amp and others read.
+- Hermes, OpenClaw and Grok Build: `./setup` installs the skills for each one it finds, and one `ystack-guards` plugin brings push-guard and package-bouncer to all three. What a guard would ask about becomes the agent's own approval.
+- `./setup --host shared` puts the skills in `~/.agents/skills`, which GitHub Copilot, Pi, Cline, Goose, Amp and others read.
 
 ### Changed
 

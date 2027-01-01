@@ -63,7 +63,7 @@ case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*)
 esac
 for pair in "claude:$HOME/.claude/skills" "codex:${CODEX_HOME:-$HOME/.codex}/skills" "opencode:$HOME/.config/opencode/skills" \
             "antigravity:$HOME/.gemini/config/skills" "devin:$DEVIN_SKILLS" "hermes:$HERMES/skills" \
-            "openclaw:${OPENCLAW_STATE_DIR:-$HOME/.openclaw}/skills" "gemini:$HOME/.gemini/skills" "shared:$HOME/.agents/skills"; do
+            "openclaw:${OPENCLAW_STATE_DIR:-$HOME/.openclaw}/skills" "grok:${GROK_HOME:-$HOME/.grok}/skills" "shared:$HOME/.agents/skills"; do
   h="${pair%%:*}"; d="${pair#*:}"
   for e in "$d"/*; do
     if { [ -L "$e" ] && case "$(cd -P "$e" 2>/dev/null && pwd -P)" in */skills/*) true ;; *) false ;; esac; } || [ -f "$e/.ystack" ]; then

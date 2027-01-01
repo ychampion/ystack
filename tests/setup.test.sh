@@ -21,7 +21,7 @@ unset CODEX_HOME
 export APPDATA="$ROOT/no-appdata"
 # Hermes' folder is under %LOCALAPPDATA% there. Each section that needs it sets HERMES_HOME.
 export LOCALAPPDATA="$ROOT/no-localappdata"
-unset HERMES_HOME OPENCLAW_STATE_DIR
+unset HERMES_HOME OPENCLAW_STATE_DIR GROK_HOME
 export YSTACK_DEVIN="$ROOT/no-devin-cli"
 
 PASS=0
@@ -176,19 +176,17 @@ new_home nextclaude ".claude"
 run "$FX"
 check "Claude Code only: its steps, nothing about Codex" sh -c 'printf "%s" "$1" | grep -q "/ystack-stats" && ! printf "%s" "$1" | grep -q "codex plugin"' _ "$OUT"
 
-section "Hermes, OpenClaw and Gemini CLI, and the folder other agents share"
-new_home more .hermes .openclaw .gemini
+section "Hermes, OpenClaw and Grok Build, and the folder other agents share"
+new_home more .hermes .openclaw .grok .gemini
 run_more() { HERMES_HOME="$H/.hermes" run "$FX" "$@"; }
-run_more --dry-run
-check "a ~/.gemini without Gemini CLI's own file is not Gemini CLI" lacks "Gemini CLI"
-: >"$H/.gemini/installation_id"
 run_more
-check "skills in all three" sh -c '[ "$1" -eq 0 ] && [ -f "$2/.hermes/skills/alpha/SKILL.md" ] && [ -f "$2/.openclaw/skills/alpha/SKILL.md" ] && [ -f "$2/.gemini/skills/alpha/SKILL.md" ]' _ "$RC" "$H"
+check "skills in all three" sh -c '[ "$1" -eq 0 ] && [ -f "$2/.hermes/skills/alpha/SKILL.md" ] && [ -f "$2/.openclaw/skills/alpha/SKILL.md" ] && [ -f "$2/.grok/skills/alpha/SKILL.md" ]' _ "$RC" "$H"
 check "Hermes gets a copy, never a link" sh -c '[ ! -L "$1/alpha" ] && [ -f "$1/alpha/.ystack" ]' _ "$H/.hermes/skills"
-check "OpenClaw and Gemini CLI follow the platform" sh -c '[ "$1" = copy ] || { [ -L "$2/.openclaw/skills/alpha" ] && [ -L "$2/.gemini/skills/alpha" ]; }' _ "$MODE" "$H"
-check "names the guards of each" sh -c 'for w in "hermes plugins install ychampion/ystack/hermes/plugins/ystack-guards --enable" "openclaw plugins install " "gemini extensions install "; do printf "%s" "$1" | grep -qF "$w" || exit 1; done' _ "$OUT"
+check "OpenClaw and Grok Build follow the platform" sh -c '[ "$1" = copy ] || { [ -L "$2/.openclaw/skills/alpha" ] && [ -L "$2/.grok/skills/alpha" ]; }' _ "$MODE" "$H"
+check "names the guards of each" sh -c 'for w in "hermes plugins install ychampion/ystack/shared/plugins/ystack-guards --enable" "openclaw plugins install " "grok plugin install '"'"'ychampion/ystack#shared/plugins/ystack-guards'"'"' --trust"; do printf "%s" "$1" | grep -qF "$w" || exit 1; done' _ "$OUT"
 check "the shared folder is left alone" [ ! -e "$H/.agents" ]
-mkdir -p "$H/.hermes/plugins/ystack-guards" "$H/.gemini/extensions/ystack-guards"
+mkdir -p "$H/.hermes/plugins/ystack-guards"
+printf '[plugins]\nenabled = ["ystack-guards"]\n' >"$H/.grok/config.toml"
 printf '{ "plugins": { "entries": { "ystack-guards": {} } } }\n' >"$H/.openclaw/openclaw.json"
 printf 'learned by Hermes\n' >>"$H/.hermes/skills/beta/SKILL.md"
 run_more
@@ -197,9 +195,20 @@ check "a skill Hermes changed is kept" grep -q 'learned by Hermes' "$H/.hermes/s
 run_more --host shared
 check "--host shared: ~/.agents/skills" is_ours "$H/.agents/skills/alpha"
 run_more --host installed
-check "--host installed finds all four" sh -c 'for w in "Hermes (" "OpenClaw (" "Gemini CLI (" "Shared folder ("; do printf "%s" "$1" | grep -qF "$w" || exit 1; done' _ "$OUT"
+check "--host installed finds all four" sh -c 'for w in "Hermes (" "OpenClaw (" "Grok Build (" "Shared folder ("; do printf "%s" "$1" | grep -qF "$w" || exit 1; done' _ "$OUT"
+run_more --host gemini
+check "--host gemini points to Antigravity and installs nothing" sh -c '[ "$1" -eq 0 ] && printf "%s" "$2" | grep -q -- "--host antigravity" && [ ! -e "$3/.gemini/skills" ]' _ "$RC" "$OUT" "$H"
+mkdir -p "$H/.gemini/skills/mine"
+cp -R "$H/.hermes/skills/alpha" "$H/.gemini/skills/alpha" # as an older setup left it
 run_more --host all --uninstall
-check "--uninstall removes them, but not what Hermes changed, nor the shared folder" sh -c '[ ! -e "$1/.hermes/skills/alpha" ] && [ -e "$1/.hermes/skills/beta" ] && [ ! -e "$1/.openclaw/skills/alpha" ] && [ ! -e "$1/.gemini/skills/alpha" ] && [ -e "$1/.agents/skills/alpha" ]' _ "$H"
+check "--uninstall removes them, but not what Hermes changed, nor the shared folder" sh -c '[ ! -e "$1/.hermes/skills/alpha" ] && [ -e "$1/.hermes/skills/beta" ] && [ ! -e "$1/.openclaw/skills/alpha" ] && [ ! -e "$1/.grok/skills/alpha" ] && [ -e "$1/.agents/skills/alpha" ]' _ "$H"
+check "and what an older setup put in Gemini CLI's folder, nothing else" sh -c '[ ! -e "$1/alpha" ] && [ -d "$1/mine" ]' _ "$H/.gemini/skills"
+
+mkdir -p "$H/.gemini/skills"
+run_more --host hermes
+cp -R "$H/.hermes/skills/alpha" "$H/.gemini/skills/alpha"
+run_more --host installed --uninstall
+check "--host installed --uninstall finds it there too" [ ! -e "$H/.gemini/skills/alpha" ]
 
 section "Antigravity: found by ~/.gemini/antigravity, skills in ~/.gemini/config/skills"
 new_home agy .gemini/antigravity

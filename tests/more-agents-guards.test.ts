@@ -1,20 +1,17 @@
-// The guards for OpenClaw, Hermes and Gemini CLI. Their scripts must be byte for byte the files of the same name in
-// antigravity/plugins/ystack-guards/scripts, and ask.mjs the one in openclaw/plugins/ystack-guards/scripts. Edit there, then copy:
-//   for d in openclaw/plugins hermes/plugins gemini/extensions; do for f in lib popular push-guard package-bouncer; do cp antigravity/plugins/ystack-guards/scripts/$f.mjs $d/ystack-guards/scripts/; done; done
-//   for d in hermes/plugins gemini/extensions; do cp openclaw/plugins/ystack-guards/scripts/ask.mjs $d/ystack-guards/scripts/; done
+// The guards for Hermes, OpenClaw and Grok Build: one folder, a plugin for all three. Its guard scripts must be byte for
+// byte the files of the same name in antigravity/plugins/ystack-guards/scripts. Edit there, then copy:
+//   for f in lib popular push-guard package-bouncer; do cp antigravity/plugins/ystack-guards/scripts/$f.mjs shared/plugins/ystack-guards/scripts/; done
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import plugin, { beforeToolCall, folderOf } from '../openclaw/plugins/ystack-guards/index.js'
-import { check } from '../openclaw/plugins/ystack-guards/scripts/ask.mjs'
+import plugin, { beforeToolCall, folderOf } from '../shared/plugins/ystack-guards/index.js'
+import { check } from '../shared/plugins/ystack-guards/scripts/ask.mjs'
 
 const root = join(import.meta.dir, '..')
-const OPENCLAW = 'openclaw/plugins/ystack-guards'
-const HERMES = 'hermes/plugins/ystack-guards'
-const GEMINI = 'gemini/extensions/ystack-guards'
+const DIR = 'shared/plugins/ystack-guards'
 const read = (...p: string[]) => readFileSync(join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
 
 let repo = ''
@@ -29,14 +26,16 @@ beforeAll(() => {
 })
 afterAll(() => rmSync(repo, { recursive: true, force: true }))
 
-describe('one shared source', () => {
-  for (const dir of [OPENCLAW, HERMES, GEMINI]) {
-    test(dir, () => {
-      expect(readdirSync(join(root, dir, 'scripts')).sort()).toEqual(['ask.mjs', 'lib.mjs', 'package-bouncer.mjs', 'popular.mjs', 'push-guard.mjs'])
-      for (const f of ['lib.mjs', 'popular.mjs', 'push-guard.mjs', 'package-bouncer.mjs']) expect(read(dir, 'scripts', f)).toBe(read('antigravity/plugins/ystack-guards/scripts', f))
-      expect(read(dir, 'scripts', 'ask.mjs')).toBe(read(OPENCLAW, 'scripts', 'ask.mjs'))
-    })
-  }
+test('the guard scripts are copies of the shared ones', () => {
+  expect(readdirSync(join(root, DIR, 'scripts')).sort()).toEqual(['ask.mjs', 'lib.mjs', 'package-bouncer.mjs', 'popular.mjs', 'push-guard.mjs'])
+  for (const f of ['lib.mjs', 'popular.mjs', 'push-guard.mjs', 'package-bouncer.mjs']) expect(read(DIR, 'scripts', f)).toBe(read('antigravity/plugins/ystack-guards/scripts', f))
+})
+
+test('the manifests of the three agents name the same plugin and version', () => {
+  const [pkg, openclaw, grok] = ['package.json', 'openclaw.plugin.json', '.grok-plugin/plugin.json'].map(f => JSON.parse(read(DIR, f)))
+  const hermes = read(DIR, 'plugin.yaml')
+  expect([pkg.name, openclaw.id, grok.name, hermes.match(/^name: (.+)$/m)?.[1]]).toEqual(Array(4).fill('ystack-guards'))
+  expect([openclaw.version, grok.version, hermes.match(/^version: (.+)$/m)?.[1]]).toEqual(Array(3).fill(pkg.version))
 })
 
 describe('the answer for one command', () => {
@@ -89,22 +88,18 @@ describe('OpenClaw', () => {
     expect(await folderOf(api(undefined), { agentId: 'a', sessionKey: 'k' })).toBe('/ws/a')
     expect(await folderOf({}, {})).toBeUndefined()
   })
-  test('the manifests name the same plugin and version', () => {
-    const [pkg, plugin] = [JSON.parse(read(OPENCLAW, 'package.json')), JSON.parse(read(OPENCLAW, 'openclaw.plugin.json'))]
-    expect([pkg.name, pkg.version]).toEqual([plugin.id, plugin.version])
-  })
 })
 
 /** Starts ask.mjs the way the agent does: with its JSON on stdin. */
-const started = (dir: string, input: unknown) => {
-  const r = spawnSync('node', [join(root, dir, 'scripts', 'ask.mjs')], { input: JSON.stringify(input), cwd: root, encoding: 'utf8' })
+const started = (input: unknown) => {
+  const r = spawnSync('node', [join(root, DIR, 'scripts', 'ask.mjs')], { input: JSON.stringify(input), cwd: root, encoding: 'utf8' })
   return JSON.parse(r.stdout)
 }
 
 test('Hermes: the command and folder go in, one answer comes out', () => {
-  expect(started(HERMES, { command: 'git push origin main', cwd: repo })).toMatchObject({ decision: 'deny' })
-  expect(started(HERMES, { command: 'git status', cwd: repo })).toEqual({})
-  expect(read(HERMES, '__init__.py')).toContain('"scripts" / "ask.mjs"')
+  expect(started({ command: 'git push origin main', cwd: repo })).toMatchObject({ decision: 'deny' })
+  expect(started({ command: 'git status', cwd: repo })).toEqual({})
+  expect(read(DIR, '__init__.py')).toContain('"scripts" / "ask.mjs"')
 })
 
 test('Hermes: the folder follows the terminal, and a yes to one command covers that command only', () => {
@@ -138,16 +133,18 @@ end({"output": ""}); end({"output": "", "cwd": "/else"}, workdir="/tmp"); two = 
 run("npm i x", session="b")
 print(json.dumps({"seen": seen, "keys": [one.rule_key, two.rule_key]}))
 `
-  const r = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', script, join(root, HERMES, '__init__.py')], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })
+  const r = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', script, join(root, DIR, '__init__.py')], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })
   const { seen, keys } = JSON.parse(r.stdout || JSON.stringify({ error: r.stderr }))
   expect(seen).toEqual(['/start', '/start/repo', '/start/repo', '/start'])
   expect(keys[0]).toStartWith('ystack:')
   expect(keys[0]).not.toBe(keys[1])
 })
 
-test('Gemini CLI: a deny with the reason, nothing for a command that may run', () => {
-  const input = (command: string) => ({ hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command }, cwd: repo })
-  expect(started(GEMINI, input('git push origin main'))).toMatchObject({ decision: 'deny' })
-  expect(started(GEMINI, input('git status'))).toEqual({})
-  expect(read(GEMINI, 'hooks', 'hooks.json')).toContain('${extensionPath}/scripts/ask.mjs')
+test('Grok Build: its hook input goes in, a deny with the reason comes out, and a question stays a question', () => {
+  const input = (command: string) => ({ hookEventName: 'pre_tool_use', hook_event_name: 'PreToolUse', cwd: repo, toolName: 'run_terminal_command', tool_name: 'run_terminal_command', toolInput: { command }, tool_input: { command } })
+  expect(started(input('git push origin main'))).toMatchObject({ decision: 'deny' })
+  expect(started(input('git status'))).toEqual({})
+  const hook = JSON.parse(read(DIR, 'hooks', 'hooks.json')).hooks.PreToolUse[0]
+  expect(new RegExp(hook.matcher).test('run_terminal_command')).toBe(true)
+  expect(hook.hooks[0]).toMatchObject({ command: 'node "${GROK_PLUGIN_ROOT}/scripts/ask.mjs"', timeout: 45 })
 })
