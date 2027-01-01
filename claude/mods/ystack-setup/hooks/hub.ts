@@ -23,6 +23,7 @@ async function userSettings($: EngineInterface): Promise<{ path: string; raw?: s
 
 async function turn($: EngineInterface, id: string, isTurningOn: boolean): Promise<string> {
   const x = EXTRAS.find(e => e.id === id)
+  if (id === 'push-guard-dev-server') return 'That one is part of push-guard now and on by default. Turn it on or off in /config: `devServer` under push-guard.'
   if (x === undefined) return `No extra called "${id}". /ystack lists them.`
   const s = await userSettings($)
   if (s.error) return `Nothing changed: ${s.error}.`

@@ -1,6 +1,6 @@
 {
   "name": "push-guard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Stops the git and GitHub accidents that are hard to undo, in the main session and every subagent: keys in a commit or push, making a repo public, force-pushing to a protected branch, and deleting remote branches or repos. It says why and how to go on safely.",
   "author": {
     "name": "ychampion"
@@ -44,8 +44,8 @@
     "devServer": {
       "type": "boolean",
       "title": "Keep dev servers on this machine",
-      "description": "Refuses once when Claude starts a dev server that other machines can reach and you didn't ask for that, and adds /push-guard servers, which lists such servers. Costs Claude one extra step when it happens.",
-      "default": false
+      "description": "Refuses once when Claude starts a dev server that other machines can reach and you didn't ask for that, and adds /push-guard servers, which lists such servers. Costs Claude one extra step when it happens. Quiet in containers, on cloud machines, in WSL and over SSH.",
+      "default": true
     },
     "strayFiles": {
       "type": "boolean",

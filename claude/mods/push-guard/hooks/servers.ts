@@ -95,7 +95,7 @@ export function localForm(command: string, name: string): string {
   const local = command
     .replace(/(^|[^\d.])0\.0\.0\.0(?![\d.])/g, '$1127.0.0.1')
     .replace(/(--host(?:name)?|--bind|--address|-H|-b)([ =])["']?(?:\[?::\]?|\*|true)["']?(?=\s|$|["';&|])/g, '$1$2127.0.0.1')
-    .replace(/\s+--host(?==?\s*(?:$|[;&|)"']|\s-))=?/gm, '')
+    .replace(/\s+--host(?==?\s*(?:$|[;&|)]|["'](?![\w[.:$])|\s-))=?/gm, '')
   const flag = OPEN_BY_DEFAULT.get(name)
   if (local !== command || flag === undefined) return local
   // `serve` takes port and address in one word.
@@ -106,6 +106,31 @@ export function localForm(command: string, name: string): string {
 
 /** The person speaks of reaching it from elsewhere: then it is wanted. */
 const WANTED = /0\.0\.0\.0|--host\b|\b(lan|wi-?fi|local network|my network|same network|phone|tablet|ipad|iphone|android|mobile device|other (device|computer|machine)s?|another (device|computer|machine)|from outside|tailscale|tailnet|ngrok|tunnel|expose[sd]?|externally|publicly|remotely|vps|codespaces?|dev ?container|wsl)\b/i
+
+/** Set where the work runs in a container, a cloud machine, WSL or over SSH: localhost there is no use to the person. */
+function elsewhereVars($: EngineInterface): Promise<unknown>[] {
+  return [
+    // Claude Code wants each name written out.
+    $.env.get('CODESPACES'),
+    $.env.get('REMOTE_CONTAINERS'),
+    $.env.get('DEVCONTAINER'),
+    $.env.get('GITPOD_WORKSPACE_ID'),
+    $.env.get('CLAUDE_CODE_REMOTE'),
+    $.env.get('KUBERNETES_SERVICE_HOST'),
+    $.env.get('container'),
+    $.env.get('WSL_DISTRO_NAME'),
+    $.env.get('SSH_CONNECTION'),
+    $.env.get('SSH_TTY'),
+  ]
+}
+const CONTAINER_FILES = ['/.dockerenv', '/run/.containerenv']
+
+/** Whether this machine is one the person reaches from another. What can't be read counts as no. */
+export async function isElsewhere(vars: Promise<unknown>[], exists: (path: string) => Promise<unknown>): Promise<boolean> {
+  const values = await Promise.all(vars.map(v => v.catch(() => undefined)))
+  if (values.some(v => typeof v === 'string' && !/^(|0|false|no)$/i.test(v))) return true
+  return (await Promise.all(CONTAINER_FILES.map(f => exists(f).catch(() => false)))).includes(true)
+}
 
 const VITE =
   'This matters more for Vite: an exposed dev server lets others run code on this machine (CVE-2026-140097, critical) before versions 8.3.7, 8.2.5, 8.1.7, 7.3.8 and 6.4.6.'
@@ -119,27 +144,37 @@ export function resetServers() {
   told.clear()
 }
 
-export function registerDevServer(on: Parameters<Register>[0]) {
+/** Notes when the person speaks of reaching a server from elsewhere. */
+export function registerWanted(on: Parameters<Register>[0]) {
   on('prompt.submit', ($, e, next) => {
     if (WANTED.test(e.text)) isWanted = true
     return next(e)
   }).catch(($, e, next) => next(e))
+}
 
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
-    const name = isWanted ? undefined : openServer(e.command, e.tool === 'PowerShell' ? 'powershell' : 'bash')
-    // Once per server: a second try means Claude has a reason, and the command runs.
-    if (name === undefined || told.has(name)) return next(e)
+/**
+ * What to say about a command that opens a server to the network, once per server: a second try means Claude has a
+ * reason, and the command runs. `isWarnOnly` is push-guard's warn mode, where it is a note for after the command.
+ * Never throws: push-guard's own hook calls it, and a fault here must not touch the checks on keys and pushes.
+ */
+export async function openServerText($: EngineInterface, command: string, shell: Shell, isWarnOnly: boolean): Promise<string | undefined> {
+  try {
+    const name = isWanted ? undefined : openServer(command, shell)
+    if (name === undefined || told.has(name)) return undefined
+    if (await isElsewhere(elsewhereVars($), f => $.fs.exists(f))) return undefined
     told.add(name)
-    const local = localForm(e.command, name)
-    return {
-      deny: [
-        `push-guard: this starts ${name} for every machine on the network, and nobody asked for that. For this machine only:`,
-        local === e.command ? 'the same command, bound to 127.0.0.1 instead of every address' : local,
-        ...(name === 'vite' || /\bvite\b|--host\b/.test(e.command) ? [VITE] : []),
-        'If other machines really have to reach it (a container, a phone, a remote box), run your command again as it was and tell the user it is open.',
-      ].join('\n\n'),
-    }
-  }).catch(($, e, next) => next(e))
+    if (isWarnOnly) return `push-guard: this started ${name} for every machine on the network, and nobody asked for that. Tell the user it is open, or restart it bound to 127.0.0.1.`
+    const local = localForm(command, name)
+    return [
+      `push-guard: this starts ${name} for every machine on the network, and nobody asked for that. For this machine only:`,
+      local === command ? 'the same command, bound to 127.0.0.1 instead of every address' : local,
+      ...(name === 'vite' || /\bvite\b|--host\b/.test(command) ? [VITE] : []),
+      'If other machines have to reach it (a container, a phone, a remote box), run your command again as it was: each server is stopped only once, so it goes through. Tell the user it is open.',
+      'The user can turn this check off in /config: `devServer` under push-guard.',
+    ].join('\n\n')
+  } catch {
+    return undefined
+  }
 }
 
 type Listener = { address: string; port: number; pid: number }

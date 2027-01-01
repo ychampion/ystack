@@ -124,3 +124,9 @@ test('the doctor reads the folder, the folders above it and the settings', async
   const said = await run($, 'doctor')
   for (const part of ['never reads /work/site/AGENTS.md', 'gone.sh', 'autoMode.allow', 'settings.json is not valid JSON', '4 thing(s)']) expect(said).toContain(part)
 })
+
+test('the dev server check is on by default now: its old name says where the setting is', async ($, on) => {
+  const { fs } = engine(on, { '/home/u/.claude/settings.json': '{}' })
+  for (const w of ['on', 'off']) expect(await run($, `${w} push-guard-dev-server`)).toContain('/config')
+  expect(fs.get('/home/u/.claude/settings.json')).toBe('{}')
+})

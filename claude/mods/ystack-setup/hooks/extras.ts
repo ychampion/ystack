@@ -55,7 +55,6 @@ export const TRIGGERS: Readonly<Record<string, Trigger>> = {
   'receipts-disclose': { on: 'command', match: /\bgit rm\b|\brm (?:-\w+ )*\S+\.(?:tsx?|jsx?|py|rs|go)\b/ },
   'test-guard-mutants': { on: 'prompt', match: /\b(?:write|add)\b.{0,30}\b(?:unit )?tests\b/i },
   'undo-snapshots': { on: 'command', match: /\brm -\w*r|\bgit (?:clean|reset --hard|checkout -- )|\bRemove-Item\b.*-Recurse/ },
-  'push-guard-dev-server': { on: 'command', match: /\b(?:vite|next|astro|webpack|http\.server|http-server)\b.*(?:--host\b|0\.0\.0\.0)/ },
   'push-guard-stray-files': { on: 'command', match: /\bgit add (?:-A|--all|\.)(?:\s|$)/ },
   'lanes-migrations': { on: 'command', match: /\b(?:makemigrations|migrate dev|migration:(?:create|generate)|alembic revision|db:migrate)\b/ },
   'lanes-worktree-tools': { on: 'command', match: /\bgit worktree add\b/ },

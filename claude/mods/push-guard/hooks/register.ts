@@ -3,7 +3,7 @@ import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 import { git, locate, run, whereOf, type Where } from './git.ts'
 import type { Shell } from './parse.ts'
 import { GH_CORE, actions, globMatch, hasPlaceholder, isDynamic, isExpanded, repoName, type Action, type Base, type CommitAction, type PushAction, type Scope } from './rules.ts'
-import { registerDevServer, resetServers, serversText } from './servers.ts'
+import { openServerText, registerWanted, resetServers, serversText } from './servers.ts'
 import { registerStray, resetStray } from './stray.ts'
 import { COMMIT_MARK, describe, scanDiff, scanFile, type Finding } from './secrets.ts'
 
@@ -355,7 +355,8 @@ const RELEVANT = /\b(git|gh|curl|invoke-restmethod|invoke-webrequest|irm|iwr)\b/
 
 export const register: Register = (on, options) => {
   const cfg = configFrom(options)
-  if (options.devServer === true) registerDevServer(on)
+  const keepsServersLocal = options.devServer !== false
+  if (keepsServersLocal) registerWanted(on)
   if (options.strayFiles === true) registerStray(on)
 
   on('session.start', async ($, e, next) => {
@@ -374,7 +375,7 @@ export const register: Register = (on, options) => {
     const words = e.args.trim().split(/\s+/).filter(Boolean)
     if (words.length === 0) return { text: statusText(cfg) }
     const [verb, what, target] = words
-    if (verb === 'servers' && words.length === 1 && options.devServer === true) return { text: await serversText($) }
+    if (verb === 'servers' && words.length === 1 && keepsServersLocal) return { text: await serversText($) }
     if (verb !== 'allow' || what === undefined || !ALLOW_VERBS.has(what) || !target) {
       return { text: 'Usage: /push-guard, /push-guard allow public <owner/name>, /push-guard allow delete <target>, or /push-guard allow api <owner/name>.' }
     }
@@ -395,14 +396,20 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
     const shell: Shell = e.tool === 'PowerShell' ? 'powershell' : 'bash'
+    const isWarnOnly = cfg.mode === 'warn'
+    // Part of this hook on purpose: with a second hook around this one, an internal error here stopped refusing the command.
+    const open = keepsServersLocal ? await openServerText($, e.command, shell, isWarnOnly) : undefined
+    if (open !== undefined && !isWarnOnly) return { deny: open }
     const acts = actions(e.command, shell)
-    if (acts.length === 0) return next(e)
-    const w = await whereOf($)
-    const notes: string[] = []
+    if (acts.length === 0 && open === undefined) return next(e)
+    const notes: string[] = open === undefined ? [] : [open]
     const why: string[] = []
-    for (const a of acts) {
-      const placed = { ...a, base: locate(a.base, w) } as Action
-      why.push(...(await check($, w, placed, cfg, notes)))
+    if (acts.length > 0) {
+      const w = await whereOf($)
+      for (const a of acts) {
+        const placed = { ...a, base: locate(a.base, w) } as Action
+        why.push(...(await check($, w, placed, cfg, notes)))
+      }
     }
     if (why.length > 0 && cfg.mode === 'block') return { deny: `push-guard stopped this command.\n\n${[...new Set(why)].join('\n\n')}` }
     if (why.length > 0) {
