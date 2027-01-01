@@ -22,6 +22,7 @@ In `/config`, under `ystack-setup`.
 | --- | --- | --- |
 | `haikuModel` | `claude-haiku-5-5` | The Haiku model the 100k auto-compact item sets. ANTHROPIC_DEFAULT_HAIKU_MODEL, when set, wins over this. |
 | `autoUpdate` | on | At each start and /reload-plugins, and once a day in apps built on the Agent SDK: pull a newer ystack checkout (fast-forward only, never over local changes), re-run its setup for the agents that have ystack, and update the installed ystack mods. Turn off to update only with /ystack-upgrade. |
+| `mcpLine` | off | Once per project, one line for you when it uses a service Claude could look into (Sentry, Supabase, Linear and others) and none of its settings connect it. Looks at the project's own files on this machine, connects nothing, no tokens. |
 
 ## Turn it off
 
