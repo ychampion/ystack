@@ -238,5 +238,41 @@
     "status": "experimental",
     "measured": "On a copy of ystack: four small changes in 2 to 3 s each, against 36 s with the full checks; one of them broke a test its quick check didn't cover, and the sweep named it in 83 s, among four. Replayed over 50 real commits of ystack: 12 would have gone quick, 31 touch paths that always get everything.",
     "changelog": "land: lanes (off). .land.json can sort changes into quick, full and person; land sweep finds the change that broke main, land undo takes it out, land report says whether it pays off."
+  },
+  {
+    "id": "routines",
+    "mod": "skills/chores",
+    "option": null,
+    "value": null,
+    "title": "Routines for a product people use",
+    "line": "Turn on one: bug reports into tested fixes, crashes found first, old switches, docs. It pauses itself when the project goes quiet.",
+    "cost": "Nothing until you turn one on; its first run shows what it costs",
+    "status": "experimental",
+    "measured": "The check for a quiet project, on ystack: 120 commits by people in 14 days, so it counts as active.",
+    "changelog": "chores: templates for feedback to fixes, breaking the app, shipped experiments and docs, a per-project list in docs/routines.md, and a guide to a project's own verify skill."
+  },
+  {
+    "id": "compare-tools",
+    "mod": "skills/perf-loop",
+    "option": null,
+    "value": null,
+    "title": "See if a faster tool is worth it on your code",
+    "line": "Times your linter or test command against another, plants a mistake, and says no when the gain is small.",
+    "cost": "Five runs of each command",
+    "status": "tested",
+    "measured": "On ystack's own slowest test, the old way against the new one: 15.5 s against 8.9 s, and both failed on a planted mistake.",
+    "changelog": "perf-loop: scripts/compare.mjs."
+  },
+  {
+    "id": "feature-map",
+    "mod": "skills/repo-map",
+    "option": null,
+    "value": null,
+    "title": "A feature map that can't go stale",
+    "line": "One row per feature with its code and tests; a check fails when a file or a test in it is gone, or a new file has no row.",
+    "cost": "One row to keep per feature; the check makes no model call",
+    "status": "experimental",
+    "measured": "On ystack with six features mapped, it listed every script that has no row, in 0.3 s. Each way to go stale has a test.",
+    "changelog": "repo-map: scripts/feature-map.mjs."
   }
 ]
