@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 import { TRIGGERS } from './cloud/triggers.mjs'
 
-export const VERSION = '0.3.6'
+export const VERSION = '0.3.7'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const GUARDS = path.join('antigravity', 'plugins', 'ystack-guards', 'scripts')
 const TEST_GUARD = path.join('claude', 'mods', 'test-guard', 'hooks')
@@ -22,9 +22,12 @@ const TEST_GUARD = path.join('claude', 'mods', 'test-guard', 'hooks')
 // Claude is pointed at the ones in cloud/triggers.mjs; TYPED ones open only with /ystack-cloud:use <name>, because
 // they are meant to be started by a person or do nearly the same as one Claude is pointed at.
 export const TYPED = [
-  'diagnosing-bugs', 'grilling', 'improve-codebase-architecture', 'retro', 'teach', 'to-questionnaire', 'to-spec',
+  'improve-codebase-architecture', 'retro', 'teach', 'to-questionnaire', 'to-spec',
   'to-tickets', 'wayfinder', 'writing-for-agents',
 ]
+// Names that are now part of another skill. They only send a person who types one to the right place, so the index
+// leaves them out.
+export const MERGED = ['diagnosing-bugs', 'grilling']
 export const SKILLS = [...Object.keys(TRIGGERS), ...TYPED].sort()
 export const SCRIPTS = ['lib', 'popular', 'push-guard', 'package-bouncer', 'verify']
 export const MADE_HERE = ['triggers', 'skills', 'test-guard']
@@ -118,7 +121,7 @@ export function plan(repo = REPO) {
     'Only when the person asks for one by name:', '', ...TYPED.map(n => `- ${n}`), '',
   ].join('\n')))
   out.set('skills/use/SKILL.md', Buffer.from(USE))
-  for (const s of SKILLS) {
+  for (const s of [...SKILLS, ...MERGED]) {
     const dir = path.join(repo, 'skills', s)
     for (const f of filesUnder(dir)) {
       const name = f.split(path.sep).join('/')

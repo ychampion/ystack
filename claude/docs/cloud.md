@@ -11,7 +11,7 @@ In a Claude cloud container (Claude Code 2.1.358, December 28, 2026), each in a 
 | `ystack-core` | Installs with its 14 mods. 0 of 14 load. |
 | `ystack` | Installs with its 43 mods and `self-learning`. 0 of 43 mods load; `self-learning`'s commands and skill do. The 63 skills never arrive, because a mod installs them. |
 | `./setup --host claude` | All 63 skills install and are listed. Their list adds about 25,500 characters to each call. |
-| `ystack-cloud` | 44 skills, none listed: a small edit sends exactly as much as without the plugin. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
+| `ystack-cloud` | 42 skills, none listed: a small edit sends exactly as much as without the plugin. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
 
 For every mod, Claude Code gave the same reason: "this process started in a tool server's container, so no hooks module loads in it". That is Claude Code's own rule for that kind of container, and no change to a mod gets past it.
 
@@ -45,7 +45,7 @@ What each mod would need, from the events it hooks and what it calls. This matte
 
 ## Skills
 
-`ystack-cloud` carries the 44 skills that need only a repo and a shell. They sit outside the folders Claude Code lists, so they cost nothing until the plugin's hook, which reads your message locally, points at one.
+`ystack-cloud` carries the 42 skills that need only a repo and a shell. They sit outside the folders Claude Code lists, so they cost nothing until the plugin's hook, which reads your message locally, points at one.
 
 ### What it costs, and how often the right one is picked
 
@@ -74,7 +74,7 @@ Subagents don't see your message or the index, so Claude is told to put a skill'
 
 ### On your own computer
 
-The same plugin works there, with the same costs. If ystack's setup already put the skills in `~/.claude/skills`, Claude Code lists them (about 25,500 characters for all 63) and the plugin stays quiet about those. To switch Claude Code to on demand:
+The same plugin works there, with the same costs. If ystack's setup already put the skills in `~/.claude/skills`, Claude Code lists them (nine with a description, the rest by name) and the plugin stays quiet about those. To switch Claude Code to on demand:
 
 ```bash
 ~/ystack/setup --host claude --uninstall
@@ -100,4 +100,4 @@ A cloud environment can run a setup script before Claude Code starts. This one i
 ~/ystack/setup --host claude
 ```
 
-Paste it into the environment's **Setup script** ([how](https://code.claude.com/docs/en/cloud-environments#setup-scripts)). This lists all 63 on every call. The commands were run in a cloud container, not yet from an environment's own setup script.
+Paste it into the environment's **Setup script** ([how](https://code.claude.com/docs/en/cloud-environments#setup-scripts)). Nine are listed with their description and the rest by name only. The commands were run in a cloud container, not yet from an environment's own setup script.

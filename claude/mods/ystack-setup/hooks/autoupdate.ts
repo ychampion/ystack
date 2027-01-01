@@ -201,7 +201,8 @@ export async function bashPath(io: Io): Promise<string | undefined> {
 export const LOCKED_RUN =
   'L="$1"; shift; find "$L" -maxdepth 0 -mmin +15 -exec rmdir {} \\; 2>/dev/null; mkdir "$L" 2>/dev/null || exit 75; trap \'rmdir "$L" 2>/dev/null\' EXIT; "$@"'
 
-export type SetupRun = { ok: true } | { ok: false; busy: true } | { ok: false; why: string; tooOld?: boolean }
+/** `note`: what setup says once about Claude Code's skill list, with the command that undoes it. */
+export type SetupRun = { ok: true; note?: string } | { ok: false; busy: true } | { ok: false; why: string; tooOld?: boolean }
 
 /**
  * Runs setup: by default for the agents that already hold ystack skills (and agent files, if setup installed
@@ -217,7 +218,10 @@ export async function runSetup(io: Io, dir: string, hosts: 'installed' | 'auto' 
   const args = [bash, '-c', LOCKED_RUN, 'ystack-setup', lock, bash, `${dir}/setup`, '--host', hosts, '-q']
   if (hosts === 'installed' && await io.exists(`${await home(io)}/.claude/agents/.ystack-manifest`)) args.push('--agents')
   const r = await io.run(args, { cwd: dir, timeoutMs: 600_000 }).catch(err => ({ exitCode: -1, stdout: '', stderr: String(err?.message ?? err) }))
-  if (r.exitCode === 0) return { ok: true }
+  if (r.exitCode === 0) {
+    const note = /^\s*(Skill list: \d.*)$/m.exec(r.stdout)?.[1]
+    return note ? { ok: true, note } : { ok: true }
+  }
   if (r.exitCode === 75) return { ok: false, busy: true }
   if (/unknown host 'installed'/.test(`${r.stdout}\n${r.stderr}`)) return { ok: false, tooOld: true, why: 'this ystack checkout is older than auto-update; run /ystack-upgrade once' }
   const failed = `${r.stdout}\n${r.stderr}`.split('\n').find(l => /FAILED/.test(l))
@@ -297,7 +301,7 @@ export async function updateMods(io: Io): Promise<ModsRun> {
 }
 
 export type FirstInstall =
-  | { state: 'installed'; dir: string; head: string }
+  | { state: 'installed'; dir: string; head: string; note?: string }
   | { state: 'not-needed' }
   | { state: 'failed'; key: string; why: string }
 
@@ -344,7 +348,7 @@ export async function installSkills(io: Io): Promise<FirstInstall> {
   const head = (await io.run(['git', '-C', dir, 'rev-parse', 'HEAD'], { env }).catch(() => undefined))?.stdout.trim() ?? ''
   await io.set(SKILLS_INSTALLED, true)
   if (head) await io.set(LAST_SETUP, head)
-  return { state: 'installed', dir, head }
+  return { state: 'installed', dir, head, ...(s.note ? { note: s.note } : {}) }
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -388,7 +392,7 @@ async function pass(io: Io, force: boolean, unattended: boolean): Promise<string
   }
 
   const first = await installSkills(io)
-  if (first.state === 'installed') said.push(`ystack skills installed from ${first.dir} for the agents on this machine: restart Claude Code to use them.`)
+  if (first.state === 'installed') said.push(`ystack skills installed from ${first.dir} for the agents on this machine: restart Claude Code to use them.${first.note ? ` ${first.note}` : ''}`)
   if (first.state === 'failed') warn('first', `${first.key}`, `ystack couldn't install its skills: ${first.why}. Run: git clone ${UPSTREAM} ~/ystack && ~/ystack/setup`)
 
   const dir = await findCheckout(io)
@@ -408,6 +412,7 @@ async function pass(io: Io, force: boolean, unattended: boolean): Promise<string
         if (s.ok) {
           await io.set(LAST_SETUP, p.head)
           if (p.state === 'current') said.push(`ystack skills and guards refreshed to ${short(p.head)}.`)
+          if (s.note) said.push(s.note)
         } else if (!('busy' in s)) {
           // A checkout too old for --host installed is not retried until it moves.
           if (s.tooOld) await io.set(LAST_SETUP, p.head)

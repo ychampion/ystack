@@ -679,6 +679,47 @@ fake_claude "$ROOT/claude-allthere" "$ROOT/allthere.log" '  "plugin marketplace 
 OUT="$(HOME="$H" YSTACK_CLAUDE="$ROOT/claude-allthere" bash "$FX/setup" --mods --yes 2>&1)"; RC=$?
 check "everything already there: exit 0, no add, no installs, no restart hint" sh -c '[ "$1" -eq 0 ] && ! grep -q "^plugin install" "$2" && ! grep -q "^plugin marketplace add" "$2" && ! printf "%s" "$3" | grep -q "restart"' _ "$RC" "$ROOT/allthere.log" "$OUT"
 
+section "Claude Code's list: nine with a description, the rest by name only"
+LFX="$ROOT/list-fixture"
+make_fixture "$LFX"
+mkdir -p "$LFX/claude/tools" "$LFX/skills/taste"
+cp "$REPO/claude/tools/skill-list.mjs" "$LFX/claude/tools/"
+printf -- '---\nname: taste\ndescription: one of the nine\n---\n' >"$LFX/skills/taste/SKILL.md"
+if command -v node >/dev/null 2>&1 || command -v bun >/dev/null 2>&1; then
+  new_home list .claude .codex
+  printf '{\n  "model": "opus"\n}\n' >"$H/.claude/settings.json"
+  run "$FX" --host claude,codex # an older ystack, without the list
+  check "before: settings untouched" [ "$(cat "$H/.claude/settings.json")" = "$(printf '{\n  "model": "opus"\n}')" ]
+  rm -rf "$H/.claude/skills/beta"; mkdir "$H/.claude/skills/beta"; echo mine >"$H/.claude/skills/beta/SKILL.md"
+  run "$LFX" --host claude,codex -q
+  check "update: says it in one line with the way back" sh -c '[ "$(printf "%s\n" "$1" | grep -c "Skill list: 1 ystack skills .* 1 by name only.*setup --list all")" -eq 1 ]' _ "$OUT"
+  check "alpha is listed by name only" grep -q '"alpha": "name-only"' "$H/.claude/settings.json"
+  check "one of the nine and the person's own beta are not touched" sh -c '! grep -q "taste\|beta" "$1"' _ "$H/.claude/settings.json"
+  check "the rest of the settings stay" grep -q '"model": "opus"' "$H/.claude/settings.json"
+  check "the skill itself stays installed, and Codex has all of them" sh -c '[ -f "$1/.claude/skills/alpha/SKILL.md" ] && [ -f "$1/.codex/skills/alpha/SKILL.md" ] && [ -f "$1/.codex/skills/taste/SKILL.md" ]' _ "$H"
+  run "$LFX" --host claude -q
+  check "run again: nothing to say" lacks "Skill list"
+  run "$LFX" --host claude --list all -q
+  check "--list all: every description back" sh -c '! grep -q name-only "$1"' _ "$H/.claude/settings.json"
+  run "$LFX" --host claude -q
+  check "a later update keeps the full list" sh -c '! grep -q name-only "$1"' _ "$H/.claude/settings.json"
+  run "$LFX" --host claude --list nine -q
+  check "--list nine: short again" grep -q '"alpha": "name-only"' "$H/.claude/settings.json"
+  printf '{ broken' >"$H/.claude/settings.json"
+  run "$LFX" --host claude -q
+  check "settings it can't read: left alone, setup still succeeds and says so" sh -c '[ "$1" -eq 0 ] && [ "$(cat "$2")" = "{ broken" ] && printf "%s" "$3" | grep -q "Skill list: unchanged"' _ "$RC" "$H/.claude/settings.json" "$OUT"
+  run "$LFX" --host claude --list all -q
+  check "asked for and impossible: exit 1" [ "$RC" -eq 1 ]
+  printf '{"model":"opus","skillOverrides":{"alpha":"name-only","x":"off"}}\n' >"$H/.claude/settings.json"
+  run "$LFX" --host claude --list nine -q
+  run "$LFX" --host claude --uninstall -q
+  check "uninstall: only the person's entries stay" sh -c 'grep -q "\"x\": *\"off\"" "$1" && [ ! -e "$2" ]' _ "$H/.claude/settings.json" "$H/.claude/.ystack-list.json"
+else
+  SKIP=$((SKIP + 1)); echo "  skip  no node or bun here"
+fi
+run "$LFX" --list some
+check "--list takes nine or all" [ "$RC" -ne 0 ]
+
 section "the real checkout: every skills/*/SKILL.md is installed"
 wait
 for h in claude codex opencode; do
