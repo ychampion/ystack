@@ -11,6 +11,17 @@
 
 - New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
+### Options for a faster loop
+
+Each does nothing until you ask for it, and shows its gain on your own project first.
+
+- **Routines for a product people use.** `chores` has templates for turning bug reports into tested fixes, breaking the app before users do, clearing out shipped experiments and keeping the docs true, next to the upkeep it had. A project lists its routines in `docs/routines.md`, and a routine pauses itself when three runs moved nothing or nobody has touched the project for 14 days. The guide says who should skip them: [claude/docs/routines.md](claude/docs/routines.md).
+- **A project's own verify skill.** `chores` says how to write the page that starts your app and tries to break it, and how to show with a planted mistake that it finds what the unit tests miss.
+- **Is a faster tool worth it here?** `perf-loop` has `scripts/compare.mjs`: it times your linter or test command against another on your code, plants a mistake that both have to catch, and says no when the gain is small. On ystack's own slowest test it measured 15.5 s against 8.9 s.
+- **A feature map that can't go stale.** `repo-map` has `scripts/feature-map.mjs`: one row per feature with its code and tests, and a check that fails when a path is gone or a new file has no row. It also names the tests for a change.
+- `guardrails` says what to do when a guard is out of date: leave out the one step it refuses, ship the rest, and repair or retire the guard as its own change. Guards on secrets, deleting, money, publishing, permissions and weaker tests still wait for you.
+- `ystack-cloud` 0.3.5 has the same skills.
+
 ### Changed
 
 - Agents are told when to hand over a goal and when to be exact. The `agent-writing` skill, `CLAUDE.starter.md` and the Codex brief template used to ask for the same six parts in every brief. Now: give the result, the reason and the facts, leave the how open, and be exact only where another way would be wrong even if it works (the person's own words and limits, anything sent, paid or deleted, formats others read, a method chosen on purpose). In a small test on Opus 5.6, a goal fixed 6 of 6 flaky tests where five steps fixed 4, and a loosely worded request broke a partner's file where the owner's own words didn't: [claude/docs/building-with-agents.md](claude/docs/building-with-agents.md#briefs-that-work). `ystack-cloud` 0.3.4 has the same text.
