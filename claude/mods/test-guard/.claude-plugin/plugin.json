@@ -1,6 +1,6 @@
 {
   "name": "test-guard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Keeps tests honest. A change that makes a test check less (deleted, skipped, assertions removed or loosened, snapshots re-recorded as a fix) waits until you agree: you're asked, or say so in the chat, or type /test-guard allow. Ordinary test edits go through. Off until you turn it on: new tests are run against small changes to the new code, in a copy, and the changes they miss are sent back once.",
   "author": {
     "name": "ychampion"

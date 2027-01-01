@@ -1,7 +1,7 @@
 {
   "name": "codex-ladder",
-  "version": "0.2.0",
-  "description": "Holds Codex CLI runs to an effort ladder: max only with your one-shot grant, low only via --profile docs, escalate a tier instead of retrying, and briefs need DONE, verification and a stop condition.",
+  "version": "0.2.1",
+  "description": "Holds Codex CLI runs to an effort ladder: max and ultra only with your one-shot grant, low only via --profile docs, escalate a tier instead of retrying, and briefs need DONE, verification and a stop condition.",
   "author": {
     "name": "ychampion"
   },

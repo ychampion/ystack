@@ -288,3 +288,21 @@ test('commands that install nothing make no network calls', async () => {
   }
   assert.equal(f.calls.length, 0)
 })
+
+test('a private package is not called made up when the project names a registry of its own', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bouncer-'))
+  const at = async command => (await decide({ ...input(command), cwd: dir }, { fetchFn: fakeFetch({}), now: NOW })).decision
+  try {
+    assert.equal(await at('npm install @acme/ui'), 'deny')
+    fs.writeFileSync(path.join(dir, '.npmrc'), '@acme:registry=https://npm.acme.dev/\n')
+    assert.notEqual(await at('npm install @acme/ui'), 'deny')
+    assert.equal(await at('npm install @acme/ui zq-not-a-real-package-8f3a9c'), 'deny')
+    fs.writeFileSync(path.join(dir, '.npmrc'), '@acme:registry=https://registry.npmjs.org/\n')
+    assert.equal(await at('npm install @acme/ui'), 'deny')
+    assert.equal(await at('pip install acme-tools'), 'deny')
+    fs.writeFileSync(path.join(dir, 'uv.toml'), '[[index]]\nurl = "https://pypi.acme.dev/simple"\n')
+    assert.notEqual(await at('uv add acme-tools'), 'deny')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

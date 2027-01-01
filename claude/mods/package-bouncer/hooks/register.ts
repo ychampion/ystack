@@ -2,6 +2,7 @@ import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
 import { ALLOW_PREFIX, denyMessage, judge, noteText, type Config, type Judgement, type Lookup } from './decide.ts'
 import { isGoPrivate, parseInstalls, parseRequirements, type Ecosystem, type Shell, type Spec } from './parse.ts'
+import { OWN_FILES, hasOwnRegistry } from './own.ts'
 import { canonical } from './popular.ts'
 import {
   NPM_ADVISORIES_URL,
@@ -251,6 +252,34 @@ async function lookup($: EngineInterface, spec: Spec): Promise<Lookup> {
   return { kind: 'found', facts, ...(vulns !== undefined ? { vulns } : {}) }
 }
 
+// Claude Code wants each name written out.
+const npmVars = ($: EngineInterface): Promise<unknown>[] => [$.env.get('npm_config_registry'), $.env.get('NPM_CONFIG_REGISTRY'), $.env.get('YARN_NPM_REGISTRY_SERVER')]
+const pypiVars = ($: EngineInterface): Promise<unknown>[] => [$.env.get('PIP_INDEX_URL'), $.env.get('PIP_EXTRA_INDEX_URL'), $.env.get('UV_INDEX'), $.env.get('UV_INDEX_URL'), $.env.get('UV_DEFAULT_INDEX'), $.env.get('UV_EXTRA_INDEX_URL')]
+
+/** Whether a package the public registry doesn't know comes from a registry of the project's own. */
+async function isOwn($: EngineInterface, spec: Spec): Promise<boolean> {
+  const where = OWN_FILES[spec.ecosystem]
+  if (!where) return false
+  const root = await $.session.root().catch(() => '.')
+  const home = (await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined))
+  const files = [...new Set([...where.project.flatMap(f => [f, `${root}/${f}`]), ...(home ? where.home.map(f => `${home}/${f}`) : [])])]
+  const texts = await Promise.all([
+    ...files.map(f => $.fs.read(f).catch(() => undefined)),
+    ...(spec.ecosystem === 'pypi' ? pypiVars($) : npmVars($)).map(async v => `${spec.ecosystem === 'pypi' ? 'index-url' : 'registry'} = ${(await v.catch(() => undefined)) ?? ''}`),
+  ])
+  return texts.some(t => typeof t === 'string' && hasOwnRegistry(spec.ecosystem, spec.name, t))
+}
+
+/** `npx eslint` in a project that has eslint runs that copy and downloads nothing, so there is nothing to check. */
+async function isInstalled($: EngineInterface, spec: Spec, command: string): Promise<boolean> {
+  if (!spec.isRun || spec.source !== 'registry' || spec.raw !== spec.name) return false
+  const root = (await $.session.root().catch(() => '.')).replace(/\\/g, '/')
+  const cds = [...command.matchAll(/\bcd\s+(["']?)([^\s"';&|]+)\1/g)].map(m => (m[2] as string).replace(/\\/g, '/'))
+  const from = ['.', root, ...cds.flatMap(d => (/^(?:\/|[A-Za-z]:)/.test(d) ? [d] : [d, `${root}/${d}`]))]
+  const files = from.flatMap(d => [`node_modules/.bin/${spec.name}`, `node_modules/.bin/${spec.name}.cmd`, `node_modules/${spec.name}/package.json`].map(f => `${d}/${f}`))
+  return (await Promise.all(files.map(f => $.fs.exists(f).catch(() => false)))).includes(true)
+}
+
 async function requirementSpecs($: EngineInterface, files: string[]): Promise<{ specs: Spec[]; notes: string[] }> {
   const specs: Spec[] = []
   const notes: string[] = []
@@ -285,6 +314,8 @@ async function check($: EngineInterface, command: string, shell: Shell, cfg: Con
     specs = [...specs, ...r.specs]
     extraNotes.push(...r.notes)
   }
+  const isThere = await Promise.all(specs.map(s => isInstalled($, s, command)))
+  specs = specs.filter((_, i) => !isThere[i])
   if (specs.length === 0) return undefined
   if (specs.some(s => s.ecosystem === 'go' && s.source === 'registry')) {
     // Private Go modules never reach the public proxy: don't call them made up.
@@ -298,6 +329,7 @@ async function check($: EngineInterface, command: string, shell: Shell, cfg: Con
         return { spec, level: 'ok' as const, denies: [], notes: [`${spec.name} was allowed by the owner for this session.`] }
       }
       const found = spec.source === 'registry' ? await lookup($, spec) : undefined
+      if (found?.kind === 'missing' && (await isOwn($, spec))) return judge({ ...spec, source: 'other-registry' }, undefined, cfg, now)
       return judge(spec, found, cfg, now)
     }),
   )
@@ -339,6 +371,6 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => {
     if (next.called) return next(e)
     // The check itself broke: let the install run, unless the owner asked to block when unsure.
-    return cfg.failClosed ? { deny: 'package-bouncer could not check this install, and it is set to block when it can\'t check. Tell the owner.' } : next(e)
+    return cfg.failClosed ? { deny: 'package-bouncer could not check this install, and it is set to block when it can\'t check. Leave this step, go on with the rest, and tell the owner.' } : next(e)
   })
 }

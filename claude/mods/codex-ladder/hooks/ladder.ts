@@ -1,6 +1,6 @@
 // Pure parsing of codex invocations and the effort ladder.
 
-export const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export const LADDER = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
 export type Effort = (typeof LADDER)[number]
 /** What codex runs at when the command names no effort; the `defaultEffort` setting overrides it. */
 export const CONFIG_DEFAULT: Effort = 'xhigh'
@@ -10,7 +10,7 @@ export function asEffort(v: unknown): Effort | undefined {
 }
 
 export type CodexCall = {
-  effort: Effort | 'ultra' | undefined
+  effort: Effort | undefined
   profile: string | undefined
   hasServiceTier: boolean
   briefFile: string | undefined
@@ -25,16 +25,11 @@ export function parseCodex(command: string): CodexCall {
   // Every effort setting in the command; the highest wins (fail closed), so text in a prompt can only make the check stricter.
   const found = [...command.matchAll(/model_reasoning_effort\s*=\s*["']?(\w+)|--effort[=\s]+["']?(\w+)/g)].map(m => (m[1] ?? m[2] ?? '').toLowerCase())
   const known = found.map(asEffort).filter((x): x is Effort => x !== undefined)
-  // A setting named in a form the pattern cannot read (quoted key, variable, escapes) counts as max: it needs the grant.
+  // A setting named in a form the pattern cannot read (quoted key, variable, escapes) counts as max, and so does an effort newer than this list: it needs the grant.
   const mentions = command.match(/model_reasoning_effort|--effort\b/g)?.length ?? 0
-  const isUnreadable = mentions > found.length || found.some(v => v !== 'ultra' && asEffort(v) === undefined)
-  const effort = found.includes('ultra')
-    ? 'ultra'
-    : isUnreadable
-      ? 'max'
-      : known.length
-        ? LADDER[Math.max(...known.map(x => LADDER.indexOf(x)))]
-        : undefined
+  const isUnreadable = mentions > found.length || found.some(v => asEffort(v) === undefined)
+  const top = known.length ? LADDER[Math.max(...known.map(x => LADDER.indexOf(x)))] : undefined
+  const effort = isUnreadable && top !== 'ultra' ? 'max' : top
   const profile = command.match(/--profile[=\s]+["']?([\w-]+)/)?.[1]
   const hasServiceTier = /service_tier|--fast\b|priority_tier/.test(command)
   const briefFile =
@@ -47,8 +42,7 @@ export function parseCodex(command: string): CodexCall {
 }
 
 export function effectiveEffort(call: CodexCall, configDefault: Effort = CONFIG_DEFAULT): Effort {
-  if (call.effort === undefined || call.effort === 'ultra') return configDefault
-  return call.effort
+  return call.effort ?? configDefault
 }
 
 /** Which required parts a brief lacks: DONE criteria, verification, an iteration cap. */
