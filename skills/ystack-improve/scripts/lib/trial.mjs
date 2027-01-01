@@ -39,18 +39,22 @@ Answer with one JSON object and nothing else: {"1": {"fine": "yes|no", "why": "<
 
 const block = (name, text) => `<${name}>\n${text.replaceAll(`</${name}>`, `<\\/${name}>`)}\n</${name}>`
 
+/** The text of a fix as it is installed and tested: with what it rests on, so that it lapses when that does. */
+export const ruleText = f => `${f.text.replace(/\.$/, '')} (while ${f.while}; if that changed, say so and go on).`
+export const bodyText = f => `${f.body.trim()}\n\nThis holds while ${f.while}. If that has changed, say so and do the job without this page.\n`
+
 /** What the agent would have been told: the instruction files and skills of today, with the fix in one arm. */
 function setting(place, cause, isFixed, base) {
   const f = cause.fix
   const target = f.file && pick([...place.instructions, ...place.skills], f.file, base)?.file
   // A fix that is installed already is taken out first, so a retest compares with and without it too.
-  let files = place.instructions.map(x => ({ ...x, text: f.type === 'rule' ? x.text.split(`- ${f.text}`).join('') : x.text }))
+  let files = place.instructions.map(x => ({ ...x, text: f.type === 'rule' ? x.text.split(`- ${ruleText(f)}`).join('') : x.text }))
   let skills = place.skills.filter(s => !s.isAsked && (f.type !== 'skill' || s.name !== f.name))
   let loaded = ''
   if (isFixed && f.type === 'rule') {
     const have = files.find(x => x.file === target)
-    if (have) have.text += `\n- ${f.text}`
-    else files.push({ file: f.file, text: `- ${f.text}` })
+    if (have) have.text += `\n- ${ruleText(f)}`
+    else files.push({ file: f.file, text: `- ${ruleText(f)}` })
   }
   if (f.type === 'edit') {
     // In a retest the edit is in the file already, so it is the other arm that gets the old text back.
@@ -60,7 +64,7 @@ function setting(place, cause, isFixed, base) {
   }
   if (isFixed && f.type === 'skill') {
     skills = [...skills, { name: f.name, description: f.description }]
-    loaded = f.body
+    loaded = bodyText(f)
   }
   return { files, skills, loaded }
 }
@@ -153,7 +157,8 @@ export function replayJobs(run, causes, arm) {
   const out = []
   for (const c of causes) {
     const exam = examFor(run, c)
-    if (c.fix.type === 'guard' || exam.length === 0) continue
+    // A guard needs no replay to show what it stops. A new model may no longer do what it is there for, though.
+    if ((c.fix.type === 'guard' && !(run.isRetest && arm === 'now')) || exam.length === 0) continue
     const add = (m, a, n, isCalm) => out.push({ ...job(run, `${isCalm ? '4' : a === 'now' ? '2' : '4'}-${c.id}-${isCalm ? 'calm-' : ''}${m.id}-${a}-${n}`, REPLAY, replayPrompt(run, c, m, a === 'fixed')), cause: c, m, arm: a, isCalm })
     for (const m of exam) for (let n = 1; n <= runsFor(exam.length); n++) add(m, arm, n, false)
     // A calm turn that turned out to be one of the problem's own moments is no longer calm.

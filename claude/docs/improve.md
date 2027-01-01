@@ -13,9 +13,10 @@ You type `/ystack-improve`. It reads your past Claude Code sessions, finds what 
    - The answer key is **what you typed at that moment**. A judge who doesn't know which answer had the fix decides whether you would have to say it again.
    - Three turns you were happy with are replayed too, to see whether the fix gets in the way.
    - A guard needs no model: it is tried on every command in your history, which shows what it catches and what it would have broken.
-5. **Report.** Per change: your words it came from, how often, what it cost, the numbers, and what it adds to every call. You pick; exactly the tested text is installed, and it can be taken out again.
+5. **Keep it from getting in the way.** Every guard, rule and skill is installed with the fact it rests on ("while the repo has pnpm-lock.yaml"). When that is no longer true, Claude says so and goes on. A guard is off once the file it rests on is gone, and the same call made again goes through, so it can't stop a session's work; only what can't be undone may be marked `strict`. The next scan names fixes whose fact has changed, guards that Claude keeps going past, and fixes that were tested on another model than the one you use now.
+6. **Report.** Per change: your words it came from, how often, what it cost, the numbers, and what it adds to every call. You pick; exactly the tested text is installed, and it can be taken out again.
 
-The moments behind an installed fix are kept. The next run says whether the problem came back, and `/ystack-improve retest` replays them on a new model, to find fixes it no longer needs. Claude Code deletes transcripts after 30 days, so this collection is worth more the longer you have it.
+The moments behind an installed fix are kept. The next run says whether the problem came back, and `/ystack-improve retest` replays them on a new model, to find fixes it no longer needs, guards included. Claude Code deletes transcripts after 30 days, so this collection is worth more the longer you have it.
 
 ## What is different
 

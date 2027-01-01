@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { redact as original } from '../claude/mods/memory-recall/hooks/history.ts'
@@ -49,6 +49,13 @@ const load = async () => {
   for (const f of transcripts({ logs: made.logs, roots: [made.root], days: 9999 }).reverse()) out.push(await readSession(f, { roots: [made.root], seen }))
   return out.filter(Boolean)
 }
+/** A scan that leaves the run being tested alone. */
+const scanAside = () => {
+  const store = mkdtempSync(join(box, 'aside-'))
+  cpSync(join(box, 'store'), store, { recursive: true })
+  return run(['scan', '--days', '9999'], { YSTACK_IMPROVE_DIR: store }).out
+}
+const ledger = () => join(box, 'store', readdirSync(join(box, 'store'))[0]!, 'ledger.json')
 const runDir = () => readFileSync(join(box, 'store', readdirSync(join(box, 'store'))[0]!, 'current'), 'utf8').trim()
 const state = () => JSON.parse(readFileSync(join(runDir(), 'run.json'), 'utf8'))
 
@@ -198,8 +205,8 @@ describe('the verdict', () => {
 
 describe('a whole run', () => {
   const causes = (seen: string[]) => [
-    { id: 'use-pnpm', title: 'pnpm, not npm', seen, tell: { bad: '^Bash: npm install' }, fix: { type: 'guard', on: 'command', match: '^npm install\\b', say: 'This project uses pnpm: pnpm add <package>.' } },
-    { id: 'pnpm-rule', title: 'pnpm, not npm', seen, tell: { bad: '^Bash: npm install' }, fix: { type: 'rule', file: 'CLAUDE.md', text: 'Install packages with pnpm add, never npm.' } },
+    { id: 'use-pnpm', title: 'pnpm, not npm', seen, tell: { bad: '^Bash: npm install' }, fix: { type: 'guard', on: 'command', match: '^npm install\\b', say: 'This project uses pnpm: pnpm add <package>.', while: 'package.json is there', needs: { file: 'package.json' } } },
+    { id: 'pnpm-rule', title: 'pnpm, not npm', seen, tell: { bad: '^Bash: npm install' }, fix: { type: 'rule', file: 'CLAUDE.md', text: 'Install packages with pnpm add, never npm.', while: 'the lockfile is from pnpm' } },
   ]
   const write = (v: unknown) => writeFileSync(join(runDir(), 'causes.json'), JSON.stringify(v))
 
@@ -285,14 +292,39 @@ console.log(JSON.stringify({ result, is_error: false, usage: { input_tokens: 100
     expect(run(['install', 'use-pnpm', '--anyway', '--yes']).out).toContain('installed already')
     const s = JSON.parse(readFileSync(settings, 'utf8'))
     expect(s.permissions.allow).toEqual(['Bash(ls)'])
-    const hook = (command: string) => execFileSync('sh', ['-c', s.hooks.PreToolUse[0].hooks[0].command], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8' })
-    expect(JSON.parse(hook('npm install zod')).hookSpecificOutput).toMatchObject({ permissionDecision: 'deny', permissionDecisionReason: 'This project uses pnpm: pnpm add <package>.' })
+    let n = 0
+    const hook = (command: string, session = 'one') => execFileSync('sh', ['-c', s.hooks.PreToolUse[0].hooks[0].command], { input: JSON.stringify({ session_id: session, tool_name: 'Bash', tool_input: { command, description: `Try ${n++}` } }), encoding: 'utf8', env: env({ TMPDIR: box, CLAUDE_PROJECT_DIR: '' }) })
+    const told = JSON.parse(hook('npm install zod')).hookSpecificOutput
+    expect(told.permissionDecision).toBe('deny')
+    expect(told.permissionDecisionReason).toStartWith('This project uses pnpm: pnpm add <package>. (This holds while package.json is there.) If that has changed')
     expect(hook('pnpm add zod')).toBe('')
+    // The same call again goes through, and the guard leaves that session alone. Others still hear it.
+    expect(hook('npm install ajv')).toContain('deny')
+    expect(hook('npm install zod')).toBe('')
+    expect(hook('npm install yup')).toBe('')
+    expect(hook('npm install zod', 'two')).toContain('deny')
+    const guards = join(made.root, '.claude', 'ystack-guards.json')
+    const kept = readFileSync(guards, 'utf8')
+    writeFileSync(guards, kept.replace('"while"', '"strict": true, "while"'))
+    for (let i = 0; i < 3; i++) expect(hook('npm install zod', 'three')).toContain('only they can lift this one')
+    writeFileSync(guards, kept)
+    // Without the file it rests on, a guard is off, and the scan says so.
+    rmSync(join(made.root, 'package.json'))
+    expect(hook('npm install zod', 'four')).toBe('')
+    expect(scanAside()).toContain('pnpm, not npm (use-pnpm) rests on package.json, which has changed or gone')
+    writeFileSync(join(made.root, 'package.json'), '{}')
     const claudeMd = join(made.root, 'CLAUDE.md')
     const before = readFileSync(claudeMd, 'utf8')
     run(['install', 'pnpm-rule', '--anyway', '--yes'])
-    expect(readFileSync(claudeMd, 'utf8')).toBe(`${before}- Install packages with pnpm add, never npm.\n`)
+    expect(readFileSync(claudeMd, 'utf8')).toBe(`${before}- Install packages with pnpm add, never npm (while the lockfile is from pnpm; if that changed, say so and go on).\n`)
+    const tested = () => JSON.parse(readFileSync(ledger(), 'utf8')).map((e: { retested?: { model: string } }) => e.retested?.model)
+    run(['retest', '--limit', '1'], { YSTACK_CLAUDE: fake })
+    expect(tested()).toEqual([undefined, undefined]) // nothing was answered, so nothing was tested
+    expect(run(['retest', '--agents', '--model', 'opus']).out).toContain('name it in full')
     expect(run(['retest'], { YSTACK_CLAUDE: fake }).out).toContain('Are your fixes still needed? (claude-test-1')
+    expect(run(['retest'], { YSTACK_CLAUDE: fake }).out).not.toContain('in 0 of')
+    expect(tested()).toEqual(['claude-test-1', 'claude-test-1'])
+    expect(scanAside()).toContain('Your sessions now run on claude-opus-5-6, and 2 installed fixes (use-pnpm, pnpm-rule) were not tested on it')
     expect(readFileSync(join(made.home, 'CLAUDE.md'), 'utf8')).toBe(spec.homeClaudeMd) // the project's file was meant
     run(['uninstall', 'pnpm-rule', '--yes'])
     expect(readFileSync(claudeMd, 'utf8')).toBe(before)
@@ -311,7 +343,7 @@ console.log(JSON.stringify({ result, is_error: false, usage: { input_tokens: 100
     const open = state().moments.filter((m: { isSealed: boolean; key: string }) => !m.isSealed && m.key.includes('lockfile')).map((m: { id: string }) => m.id)
     write([
       { id: 'pnpm-rule', title: 'Shorter line', seen: open, tell: { bad: '^Bash: npm install' }, fix: { type: 'edit', file: 'CLAUDE.md', old: '- Style: tabs.', new: '- Style: tabs. never npm' } },
-      { id: 'use-pnpm', title: 'Skill', seen: open, fix: { type: 'skill', name: 'add-package', description: 'Add a package: with pnpm', body: 'Run pnpm add.' } },
+      { id: 'use-pnpm', title: 'Skill', seen: open, fix: { type: 'skill', name: 'add-package', description: 'Add a package: with pnpm', body: 'Run pnpm add.', while: 'the repo uses pnpm' } },
     ])
     expect(run(['check']).code).toBe(0)
     run(['trial'], { YSTACK_CLAUDE: fake })
@@ -442,6 +474,20 @@ describe('what counts as yours', () => {
   test('the subagents of a session go where it goes', () => {
     const session = (id: string, isProgram: boolean, isAgent = false) => ({ id, isProgram, isAgent, turns: [{ you: 'a' }] })
     expect(byHand([session('a', false), session('a', false, true), session('b', true), session('b', true, true)], undefined).sessions.map((s: { id: string }) => s.id)).toEqual(['a', 'a'])
+  })
+
+  test('a guard that Claude keeps going past is called out of date', () => {
+    const say = 'This project uses pnpm: pnpm add <package>.'
+    const past = (n: number) => ({ date: ago(n), turns: [{ you: 'add zod to the project', steps: [fails('npm install zod', say), { bash: 'npm install zod', out: 'ok' }] }] })
+    const made = makeLogs({ project: { name: 'stale' }, sessions: [past(1), past(2)] }, join(box, 'stale'))
+    const entry = { id: 'use-pnpm', title: 'pnpm, not npm', installed: ago(9).slice(0, 10), model: 'claude-opus-5-6', words: [], before: { sessions: 2, of: 4 }, fix: { type: 'guard', say, while: 'x' } }
+    const store = join(box, 'stale-store')
+    const home = join(store, made.root.replace(/[^A-Za-z0-9]/g, '-'))
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, 'ledger.json'), JSON.stringify([entry]))
+    const out = spawnSync('node', [SCRIPT, 'scan', '--project', made.root, '--logs', made.logs], { env: env({ YSTACK_IMPROVE_DIR: store }), encoding: 'utf8' }).stdout
+    expect(out).toContain('the guard stepped in 2 times and Claude went past it in 2: it may be out of date')
+    expect(out).not.toContain('not tested on it')
   })
 
   const step = (line: string, out: string) => ({ k: 'do', tool: 'Bash', line: `Bash: ${line}`, out, isError: true })
