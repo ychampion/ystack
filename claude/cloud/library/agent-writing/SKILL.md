@@ -2,22 +2,17 @@
 name: agent-writing
 description: >-
   Write instructions that agents actually follow: skills (name, description, trigger phrases, body),
-  CLAUDE.md / AGENTS.md rule files, and briefs for subagents or other agents (objective, DONE criteria,
-  verification, report shape). Covers what to cut, length budgets, examples over adjectives, and a
-  pre-ship checklist. Use for a subagent or agent brief, a system prompt, trimming a rules file that
-  has grown too long, or when an agent keeps ignoring an instruction. For the full style reference on
-  writing skill and doc files, use `writing-for-agents`.
+  CLAUDE.md / AGENTS.md rule files, and briefs for subagents or other agents (when to give a goal and
+  when to be exact, DONE criteria, report shape). Covers what to cut, length budgets and examples over
+  adjectives. Use for a subagent or agent brief, a system prompt, trimming a rules file that has grown
+  too long, or when an agent keeps ignoring an instruction. For the full style reference on writing
+  skill and doc files, use `writing-for-agents`.
 ---
 
 # Agent writing
 
 An agent reads every word, every time, and acts on what is concrete. Vague text costs tokens on every
 run and still gets ignored. Write less, and make each line something the agent can do or check.
-
-## When it applies
-
-- Writing or editing a skill, a CLAUDE.md / AGENTS.md, a system prompt, or a brief for another agent.
-- An agent keeps skipping a rule: the wording is usually the bug.
 
 ## Skills
 
@@ -39,17 +34,28 @@ run and still gets ignored. Write less, and make each line something the agent c
 
 ## Briefs to another agent
 
-The brief is all the agent knows. Include:
+The brief is all the agent knows. Ask as you would a good colleague: the result and why, the facts it can't find
+itself (paths, what is ruled out), what shows it is done, and what to report. Leave the how open: a list of steps
+ends where your own idea of the work ends.
 
-1. **Objective:** one or two sentences, including why.
-2. **Context:** paths to read, what is already ruled out, constraints.
-3. **DONE means:** checkable criteria, e.g. "`bun test` passes and `GET /x` returns 200".
-4. **Verification:** the exact command to run and what to report from it.
-5. **Limits:** scope, files not to touch, iteration caps ("stop after 2 fix cycles and report").
-6. **Report shape:** outcome first, files changed, evidence, open items, assumptions made. Long output
-   goes to a file; return the path.
+Be exact only where another way would be wrong even if it works:
 
-Give the brief the facts, not your conclusion, when you want an independent view.
+- the person's own wording, limits and numbers, quoted word for word;
+- anything sent, published, paid or deleted, and access or security;
+- names, formats and interfaces that something else reads;
+- a method chosen on purpose, such as last month's benchmark.
+
+Say what each exact line is for. Files, commands and packages change; an agent that knows the reason can keep to
+it, finish the rest and report the line that no longer fits.
+
+A limit you add yourself reads like the person's, and the agent will leave the cause in place to respect it. Drop
+it, or call it a guess.
+
+> Fix the root cause of every flaky test; they hold up each release. CI history: `ci/history.jsonl`. "don't touch the
+> payments tests": Sam is in there today. My guess is the fake clock. Done when no cause is left and no test is
+> skipped or loosened. Report cause and fix per test.
+
+Give the facts and keep your conclusion to yourself when you want an independent view.
 
 ## What to cut
 
@@ -60,19 +66,9 @@ Give the brief the facts, not your conclusion, when you want an independent view
 - Background and history the agent can't act on.
 - Duplicates: the same rule in two places drifts apart.
 
-## Examples over adjectives
+## Before you ship it
 
-One concrete example (a command, a filled-in template, a before/after) fixes behaviour better than a
-paragraph of description. Use a placeholder format like `<path>` so it isn't copied literally. Show a
-bad example only next to the good one.
-
-## Pre-ship checklist
-
-- [ ] Description says what it does and lists real trigger phrases.
-- [ ] Every step ends on something the agent can check.
-- [ ] Every "be X" adjective replaced by a check or an example.
-- [ ] No rule that the model would follow anyway.
-- [ ] Within the length budget; rare branches moved out.
-- [ ] Host-neutral if shared: "a subagent, if your host has them", no tool names from one product.
-- [ ] Tried once: give it to a fresh agent on a small real task, watch where it goes wrong, fix
-      that line.
+- One concrete example (a command, a filled-in template) does more than a paragraph of description. Use
+  placeholders like `<path>` so it isn't copied literally.
+- Shared with other tools? Write "a subagent, if your host has them", and name no tool of one product.
+- Give it to a fresh agent on a small real task, watch where it goes wrong, and fix that line.

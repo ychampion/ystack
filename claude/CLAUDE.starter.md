@@ -66,8 +66,8 @@ headroom, not a target.
   subagents earlier (around 250k). `/ystack-setup` applies both.
 - When a phase ends (feature merged, bug closed) on a big context, hand off to a fresh one instead of
   dragging the old one along. Never reset mid-task.
-- Subagent briefs say to write long output (logs, full reports) to a file and return the path plus a
-  short summary. Read narrowly: search, offsets and log tails, not whole large files.
+- Subagents write long output (logs, full reports) to a file and return the path and a summary. Read
+  narrowly: search, offsets and log tails, not whole large files.
 - Prefer background subagents to agent teams: each teammate's idle ping re-reads the lead's whole context.
 
 - `context-meter` hands off by itself between turns at the right moments; `/handoff` and `/ctx` by hand.
@@ -98,8 +98,8 @@ user's logs, two orchestrator sessions made 83% of a week's usage: their agents 
 - Message only an agent that is still running or finished within the last few minutes. A finished
   subagent's prompt cache lapses after 5 minutes, so messaging it later rewrites its whole context, while a
   fresh agent starts small.
-- Every brief has a `Skills:` line. The orchestrator sees the full skill list and lean agents don't, so it names
-  the skills each slice needs (with the SKILL.md path), or writes `Skills: none`, and picks again for every slice.
+- Every brief has a `Skills:` line with the SKILL.md paths that slice needs, or `Skills: none`. Lean agents don't
+  see the skill list.
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, report
   to the user instead of inventing new work.
 - Inside an agent, wait on slow jobs in slices under 4 minutes, one wait per message (the agent files say so).
@@ -123,11 +123,13 @@ assumptions on your behalf. So ambiguity is fixed by a better brief, never by mo
   few real tasks at these levels before trusting the table.
 - A pinned model id outlives the model: `ANTHROPIC_DEFAULT_OPUS_MODEL` keeps every subagent on the old
   one after you switch. `/ystack-setup check` names the pins to move.
-- Medium is not a "small tasks" tier: don't under-brief it, and don't reach for high out of caution.
+- Medium is not a "small tasks" tier: don't reach for high out of caution.
 - If a tier under-delivers, escalate one tier; never retry at the same one.
 - The fast model returns pointers and verbatim quotes, never conclusions others build on unchecked.
-- Every brief states the objective, what DONE means, and how to verify it. Every report ends with
-  "Assumptions I made", so a wrong reading is caught before anyone builds on it.
+- A brief gives the result, the reason, the facts and what shows it's done, and leaves the how open. Be exact only
+  where another way would be wrong even if it works: the user's own words and limits (quote them), anything sent,
+  paid or deleted, formats others read, a method chosen on purpose. Mark your own guesses as yours.
+- Every report ends with "Assumptions I made", so a wrong reading is caught before anyone builds on it.
 
 - `model-router` gives every subagent the model and effort this table calls for (set `reviewTier` to
   `medium` if you want ordinary reviews at medium, as above).

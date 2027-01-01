@@ -25,7 +25,7 @@ Precedence: this brief outranks skills and the general rules in AGENTS.md wherev
 skill makes you pause, name the SKILL.md and quote the line in REPORT.md, then follow this brief.
 
 ## Objective
-<what the user wants, in their words, and why>
+<the result the user wants, and why. Quote their own limits and wording; mark your guesses as guesses.>
 
 ## DONE means
 <observable end state that anyone can check: files present, commands that pass, PRs opened and green.
@@ -59,6 +59,6 @@ REPORT.md is append-only. Every entry names a commit SHA, run id, or log excerpt
 every 30 minutes, keep the `## Assumptions` section current, and write a final section when you stop:
 what is DONE, what is not, and what a human needs to decide. Commit messages and PR bodies in plain prose.
 
-## Slices (each one a green, reviewable change, in order)
+## Slices (only when the order matters; each one a green, reviewable change)
 1. <slice>
 2. <slice>

@@ -54,5 +54,5 @@ export function missing(prompt: string, kind: AgentKind, hasInbox: boolean, agen
 }
 
 export function footer(reqs: readonly Requirement[]): string {
-  return `\n\n---\nStanding requirements:\n${reqs.map(r => `- ${r.text}`).join('\n')}`
+  return `\n\n---\nStanding requirements (defaults from ystack; where the brief above differs, it wins):\n${reqs.map(r => `- ${r.text}`).join('\n')}`
 }
