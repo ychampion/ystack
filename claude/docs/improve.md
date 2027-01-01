@@ -4,7 +4,7 @@ You type `/ystack-improve`. It reads your past Claude Code sessions, finds what 
 
 ## How it works
 
-1. **Look.** A script reads the transcripts on your machine, without a model: every time you followed up on Claude's work, stopped it, refused a call or explained the same job again, and every failure that came back in another session. It says what the rest will cost, and asks.
+1. **Look.** A script reads the transcripts on your machine, without a model: every time you followed up on Claude's work, stopped it, refused a call or explained the same job again, and every failure that came back in another session. Each kind is counted apart. Sessions that a program started (`claude -p`, the Agent SDK) are left out, since nobody typed those prompts; chats in an app built on the SDK count with `--apps`. It says what the rest will cost, and asks.
 2. **Split.** Moments that look alike are split by date. The earlier half may be read. The later half is sealed.
 3. **Name the causes and write the smallest fix** from the earlier half: correct a wrong line, a guard that refuses a command and says what to do instead, one line in CLAUDE.md, or a skill.
 4. **Test.**

@@ -27,7 +27,7 @@ export function makeLogs(spec, folder) {
     let at = Date.parse(session.date)
     let size = 18_000
     const rows = []
-    const base = () => ({ parentUuid: rows.at(-1)?.uuid ?? null, isSidechain: false, userType: 'external', entrypoint: 'cli', cwd: root, sessionId, version: '2.1.350', gitBranch: session.branch ?? 'main', uuid: id(), timestamp: new Date((at += 20_000)).toISOString() })
+    const base = () => ({ parentUuid: rows.at(-1)?.uuid ?? null, isSidechain: false, userType: 'external', entrypoint: session.entrypoint ?? 'cli', cwd: root, sessionId, version: '2.1.350', gitBranch: session.branch ?? 'main', uuid: id(), timestamp: new Date((at += 20_000)).toISOString() })
     const user = (content, more = {}) => rows.push({ ...base(), type: 'user', message: { role: 'user', content }, ...more })
     const assistant = (block, out) => rows.push({ ...base(), type: 'assistant', message: { id: `msg_${id()}`, model: session.model ?? spec.model ?? 'claude-opus-5-6', role: 'assistant', type: 'message', content: [block], stop_reason: block.type === 'text' ? 'end_turn' : 'tool_use', usage: { input_tokens: 3, cache_creation_input_tokens: 900, cache_read_input_tokens: (size += 900), output_tokens: out } } })
     const call = (name, input, out, isError) => {
@@ -36,7 +36,7 @@ export function makeLogs(spec, folder) {
       user([{ type: 'tool_result', tool_use_id: tool, content: out ?? '', ...(isError ? { is_error: true } : {}) }])
     }
     for (const turn of session.turns) {
-      user(turn.you, { origin: { kind: 'human' } })
+      user(turn.you, session.entrypoint ? { promptSource: 'sdk' } : { origin: { kind: 'human' } })
       for (const s of turn.steps ?? []) {
         if (s.say !== undefined) assistant({ type: 'text', text: s.say }, 160)
         else if (s.bash !== undefined) call('Bash', { command: s.bash }, s.out, s.error)
