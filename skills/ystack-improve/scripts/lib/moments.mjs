@@ -16,31 +16,71 @@ export function isAlike(a, b, share = 0.5) {
   return both >= 2 && both / Math.min(a.size, b.size) >= share && both / (a.size + b.size - both) >= 0.2
 }
 
-const STRONG =
-  /^\s*(?:no+|nope|wrong|stop|wait|undo|revert|hey)\b[\s,.!:-]|\b(?:i|we)(?:['’]ve| have)? (?:already |just |literally )?(?:said|told you|asked)\b|\bas i said\b|\byou (?:forgot|missed|didn['’]?t|did not|should(?:n['’]?t| not)? have|keep|were supposed|always|never|skipped|ignored)\b|\bwhy (?:did|are|do|would|didn['’]?t) (?:you|u)\b|\b(?:undo|revert|roll ?back|put (?:it|that|them) back)\b|\bthat['’]?s (?:not|wrong)\b|\bnot what i\b|\b(?:again|still)\b.*\b(?:wrong|broken|fail\w*|not)\b|\bhow many times\b|\bstop \w+ing\b/i
-const WEAK = /\b(?:instead(?: of)?|rather than|don['’]?t|do not|never|always|should(?:n['’]?t| not)?|must(?:n['’]?t| not)?|has to|have to|need(?:s)? to|supposed to|remember|not \w+|again|actually|we (?:use|run|keep|don['’]?t|never|always)|no longer|please (?:use|don['’]?t|stop|keep))\b/i
+const YOU = '(?:you|u|ya)'
+const STRONG = new RegExp(
+  [
+    String.raw`^\s*(?:no+|nope|wrong|undo|revert)\b[\s,.!:-]`,
+    String.raw`^\s*stop\b(?:[\s,.!]*$|\s*[,.!]|\s+(?:it|that|this)\b)`,
+    String.raw`\bstop \w+ing\b`,
+    String.raw`\b(?:i|we)(?:['’]ve| have)? (?:already |just |literally )?(?:said|told ${YOU}|asked)\b|\bas i said\b`,
+    String.raw`\b${YOU} (?:forgot|missed|didn['’]?t|did not|keep \w+ing|were supposed|skipped|ignored|should(?:n['’]?t| not)? have (?!access|a|an|the|it|them|all|enough|full|every\w*|no|some|any)\b)`,
+    String.raw`\bwhy (?:did|are|do|would|didn['’]?t) ${YOU}\b`,
+    String.raw`\b(?:undo|revert|roll ?back|put (?:it|that|them) back)\b`,
+    String.raw`\bthat['’]?s (?:not|wrong)\b|\bnot what i\b|\bhow many times\b`,
+    String.raw`\b(?:again|still)\b[^.\n]{0,25}\b(?:wrong|broken|fail\w*|not)\b`,
+  ].join('|'),
+  'i',
+)
+/** "Continue", "try now": the person gets Claude going again. That costs them, but it is no complaint about the work. */
+const RESUME = /^\W*(?:continue|carry on|keep going|go on|go ahead|resume|proceed)\b|\b(?:try (?:it |that |this )?(?:now|again)|continue|(?:it|that|this)(?:['’]?ll| will| should)? works? now|(?:it|that|this)(?:['’]?ll| will| should) work(?=\s*(?:$|[,.!]))|won['’]?t (?:get|be) blocked)\b/i
+const WEAK = /\b(?:instead(?: of)?|rather than|don['’]?t|do not|never|always|^\s*wait|should(?:n['’]?t| not)?|must(?:n['’]?t| not)?|has to|have to|need(?:s)? to|supposed to|remember|not \w+|again|actually|we (?:use|run|keep|don['’]?t|never|always)|no longer|please (?:use|don['’]?t|stop|keep))\b/i
 const TAKEN_BACK = /\b(?:never ?mind|my (?:bad|mistake)|sorry,? you(?:['’]re| are| were) right|scratch that|ignore (?:that|my last))\b/i
 
 const did = turn => turn.steps.some(s => s.k === 'do')
 const paths = turn => new Set(turn.steps.filter(s => s.path && /^(?:Edit|Write|MultiEdit|NotebookEdit)$/.test(s.tool)).map(s => s.path))
 
-/** How strongly a prompt reads as a correction of the turn before it: 2 and up when it says so, 0 for a plain follow-up. */
+/** How strongly a prompt reads as a correction of the turn before it: 2 and up when it says so, 1 when it may, under 1 for a plain follow-up. */
 export function correctionScore(turn, before) {
   const text = turn.own
-  const head = text.slice(0, 700)
-  let score = STRONG.test(head) ? 2 : WEAK.test(head) ? 1 : 0
-  if (before.isStopped) score += 2
+  // An objection comes first. Further down a long message, the same words belong to the next request.
+  const isStrong = STRONG.test(text.slice(0, 250))
+  let score = isStrong ? 2 : WEAK.test(text.slice(0, 700)) ? 1 : 0
+  if (before.isStopped && (isStrong || !isResumed(text))) score += 2
   // Short, and what follows goes back to the same files: a redo in any language.
   const files = paths(before)
-  if (text.length < 400 && [...paths(turn)].some(p => files.has(p))) score += 1
+  if (text.length < 400 && [...paths(turn)].some(p => files.has(p))) score += 0.5
   return score
+}
+/** With nothing else in it that reads as an objection: "go ahead, but don't touch the migrations" is one. */
+export function isResumed(text) {
+  const head = text.slice(0, 250)
+  return RESUME.test(head) && !STRONG.test(head) && !WEAK.test(head.replace(new RegExp(RESUME.source, 'gi'), ' '))
 }
 
 const sentences = text => text.split(/\r?\n|(?<=[.!?;])\s+/).map(s => s.replace(/^[\s\-*\d.)]+/, '').trim()).filter(s => s.length >= 12 && s.length <= 400)
 
+/**
+ * The ways Claude gets stuck that no program is to blame for. They cross programs, so each is one group. `what` is for the
+ * person. A tool says these in its own words, so the patterns are kept to what Claude Code prints.
+ */
+export const STUCK = [
+  { id: 'unchecked', what: "auto mode couldn't check a step, so it didn't run", is: /auto mode (?:could not|couldn't|was unable to) (?:check|review|evaluate)|NOT run\. Auto mode checks|it was not reviewed|classifier gave no verdict/i },
+  { id: 'blocked', what: 'auto mode or a permission blocked a step', is: /denied by the Claude Code auto mode|\bauto mode\b.{0,40}\b(?:block|den|refus)|\bcall was NOT run\b|^Permission (?:denied for \w+:|for this action was denied|to use \w+ .{0,80}denied)/i },
+  { id: 'timeout', what: 'a command ran into its time limit', is: /^(?:Exit code \d+\s+)?(?:Command )?timed out after \d|\bCommand timed out after \d|did not complete within its \d+ ?m?s timeout/i, always: true },
+  { id: 'syntax', what: "code never ran: a syntax error, or a name that was taken", is: /Syntax error, so nothing|^Nothing ran\b|Identifier '[^']+' has already been declared/i },
+  { id: 'missing', what: "Claude opened a file that isn't there", is: /^(?:<tool_use_error>)?File does not exist\b/i },
+  { id: 'unread', what: 'Claude edited a file before reading it', is: /File has (?:not been read yet|been modified since)/i },
+]
+const stuckOf = step => (step.out ? STUCK.find(x => (step.isError || x.always) && x.is.test(step.out.slice(0, 700))) : undefined)
+/** An error row that is news and no failure: the person pressed Esc, checks that are still running, a search without a hit. */
+const isNews = step => /^(?:Exit code \d+\s+)?(?:\[?Request interrupted|Interrupted\b)/i.test(step.out) || /\bgh (?:pr checks|run (?:watch|view))\b/.test(step.line) || (/^Exit code 1\b/.test(step.out) && /^(?:grep|rg|diff|test|\[)$/.test(programOf(step.line)))
+
 /** What the same command failing looks like: its first words, and the error without numbers and paths. */
 export function failureOf(step) {
-  if (step.k !== 'do' || !step.isError || !step.out || /^The user doesn't want|^<tool_use_error>File has/.test(step.out)) return undefined
+  if (step.k !== 'do' || !step.out || /^The user doesn't want/.test(step.out)) return undefined
+  const stuck = stuckOf(step)
+  if (stuck) return `${stuck.id} | ${stuck.what}`
+  if (!step.isError || isNews(step)) return undefined
   // "Exit code 1" says that it failed, not how.
   const lines = step.out.split('\n').map(l => l.trim()).filter(l => l !== '' && !/^(?:error: )?(?:command failed with )?exit(?:ed with)? (?:code|status):? \d+\.?$/i.test(l))
   const line = /^Traceback /m.test(step.out) ? lines.findLast(l => /^[\w.]+(?:Error|Exception|Exit|Interrupt)\b/.test(l)) : lines.find(l => /error|fail|not found|denied|cannot|refused|missing|no such|invalid|unknown/i.test(l)) ?? lines[0]
@@ -61,7 +101,12 @@ const programOf = line => {
   return (words.find(w => w !== '') ?? '').replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/\.exe$/i, '')
 }
 
+const minutes = (from, to) => (from && to ? Math.max(0, Math.min(30, (Date.parse(to) - Date.parse(from)) / 60_000)) : 0)
+
 const base = (s, i, kind) => ({ kind, session: s.id || s.path, t: s.turns[i].t, cwd: s.cwd, project: s.cwd.split('/').pop() })
+
+const isLastSteps = (turn, k) => turn.steps.slice(k + 1).filter(n => n.k === 'do').length < 3
+const isLeftStuck = turn => turn.steps.some((s, k) => s.k === 'do' && stuckOf(s) && isLastSteps(turn, k))
 
 /**
  * Every moment in the sessions. `turnAt` is the turn to replay (the one that went wrong), `key` what the person said about it
@@ -78,22 +123,35 @@ export function findMoments(sessions) {
       const next = s.turns[i + 1]
       const isTakenBack = TAKEN_BACK.test(turn.own) || (next && TAKEN_BACK.test(next.own))
       const score = before && turn.own.length > 3 ? correctionScore(turn, before) : 0
-      if (before?.you && before.steps.length > 0 && turn.own.length > 3 && !isTakenBack && (score > 0 || wordsOf(turn.own).size >= 3)) found.push({ ...base(s, i - 1, before.isStopped ? 'stopped' : score > 1 ? 'corrected' : 'followed'), key: turn.own, ask: before.you, turnAt: before, s, score, cost: before.tokens, calls: before.calls })
+      if (before?.you && before.steps.length > 0 && turn.own.length > 3 && !isTakenBack && (score > 0 || isResumed(turn.own) || wordsOf(turn.own).size >= 3)) found.push({ ...base(s, i - 1, score < 2 ? (isResumed(turn.own) && (before.isStopped || isLeftStuck(before)) ? 'resumed' : 'followed') : before.isStopped ? 'stopped' : 'corrected'), key: turn.own, minutes: score < 2 ? 0 : minutes(before.t, before.ended), ask: before.you, turnAt: before, s, score, cost: before.tokens, calls: before.calls })
       for (const d of turn.denied) if (d.why && turn.you) found.push({ ...base(s, i, 'refused'), key: d.why, about: clip(d.line, 200), ask: turn.you, turnAt: turn, s, score: 3, cost: 0, calls: 1 })
       turn.steps.forEach((step, k) => {
         const sig = failureOf(step)
         if (!sig || !turn.you) return
         const head = programOf(step.line)
         const fix = turn.steps.slice(k + 1).find(n => n.k === 'do' && !n.isError && n.tool === step.tool && n.line !== step.line && n.line.includes(head))
-        fails.set(sig, [...(fails.get(sig) ?? []), { ...base(s, i, 'failed'), key: `This failed: ${clip(step.line, 200)} -> ${clip(step.out.split('\n').slice(-3).join(' '), 200)}${fix ? `. What worked: ${clip(fix.line, 240)}` : ''}`, ask: turn.you, turnAt: turn, stepAt: k, s, score: 2, cost: 0, calls: fix ? turn.steps.slice(k, turn.steps.indexOf(fix)).filter(n => n.k === 'do').length : 1, sig }])
+        fails.set(sig, [...(fails.get(sig) ?? []), { ...base(s, i, 'failed'), key: `This failed: ${clip(step.line, 200)} -> ${clip(step.out.split('\n').slice(-3).join(' '), 200)}${fix ? `. What worked: ${clip(fix.line, 240)}` : ''}`, ask: turn.you, turnAt: turn, stepAt: k, s, score: 2, cost: 0, calls: fix ? turn.steps.slice(k, turn.steps.indexOf(fix)).filter(n => n.k === 'do').length : 1, sig, stuck: stuckOf(step)?.id, times: 1, from: step.t, until: fix?.t ?? step.ended, minutes: minutes(step.t, fix?.t ?? step.ended), pushes: next?.you && isLastSteps(turn, k) && (turn.isStopped || isResumed(next.own)) ? 1 : 0 }])
       })
       if (turn.own && turn.steps.length > 0) for (const text of sentences(turn.own)) said.push({ text, words: wordsOf(text), turn, i, s })
     })
   }
   // The same failure in one session is one failure; it counts when another session hit it too.
   for (const all of fails.values()) {
-    const first = [...new Map(all.map(m => [m.session, m]).reverse()).values()]
-    if (first.length >= 2) found.push(...first)
+    const first = new Map()
+    for (const m of all) {
+      const had = first.get(m.session)
+      if (!had) {
+        first.set(m.session, { ...m, pushed: new Set(m.pushes ? [m.turnAt] : []) })
+        continue
+      }
+      // Three tries in a row wait for the same fix, and the person steps in once for all of them.
+      had.times++
+      had.minutes += minutes(m.from > had.until ? m.from : had.until, m.until)
+      if (m.until > had.until) had.until = m.until
+      if (m.pushes) had.pushed.add(m.turnAt)
+      had.pushes = had.pushed.size
+    }
+    if (first.size >= 2) found.push(...first.values())
   }
   found.push(...repeated(said, new Set(found.map(m => m.key))))
   const jobs = procedures(sessions)
@@ -141,7 +199,11 @@ function procedures(sessions) {
   for (const x of long) for (const w of x.words) seen.set(w, (seen.get(w) ?? 0) + 1)
   const weight = w => Math.log(1 + long.length / seen.get(w))
   const size = new Map(long.map(x => [x, Math.sqrt([...x.words].reduce((n, w) => n + weight(w) ** 2, 0))]))
-  const same = (a, b) => [...a.words].filter(w => b.words.has(w)).reduce((n, w) => n + weight(w) ** 2, 0) / (size.get(a) * size.get(b))
+  // A few rare words in common are chance; a job has five.
+  const same = (a, b) => {
+    const both = [...a.words].filter(w => b.words.has(w))
+    return both.length < 5 ? 0 : both.reduce((n, w) => n + weight(w) ** 2, 0) / (size.get(a) * size.get(b))
+  }
   const left = new Set(long.slice(-1500))
   const out = []
   for (const x of left) {
@@ -159,7 +221,7 @@ export function cluster(moments) {
   const words = moments.map(m => (m.sig ? errorWords(m.sig.slice(m.sig.indexOf(' | '))) : wordsOf(m.key.slice(0, 500))))
   const program = m => m.sig?.slice(0, m.sig.indexOf(' | '))
   // Plain follow-ups ("good, commit it") share words without sharing a problem.
-  const isSameSort = (a, b) => (a.kind !== 'followed' || a.score > 0) && (b.kind !== 'followed' || b.score > 0) && program(a) === program(b) && a.procedure === b.procedure && (a.kind === 'opened') === (b.kind === 'opened')
+  const isSameSort = (a, b) => (a.kind !== 'followed' || a.score >= 1) && (b.kind !== 'followed' || b.score >= 1) && (a.kind === 'resumed') === (b.kind === 'resumed') && program(a) === program(b) && a.procedure === b.procedure && (a.kind === 'opened') === (b.kind === 'opened')
   const parent = moments.map((_, i) => i)
   const top = i => (parent[i] === i ? i : (parent[i] = top(parent[i])))
   const index = new Map()

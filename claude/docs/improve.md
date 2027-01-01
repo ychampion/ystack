@@ -4,7 +4,7 @@ You type `/ystack-improve`. It reads your past Claude Code sessions, finds what 
 
 ## How it works
 
-1. **Look.** A script reads the transcripts on your machine, without a model: every time you followed up on Claude's work, stopped it, refused a call or explained the same job again, and every failure that came back in another session. Each kind is counted apart. Sessions that a program started (`claude -p`, the Agent SDK) are left out, since nobody typed those prompts; chats in an app built on the SDK count with `--apps`. It says what the rest will cost, and asks.
+1. **Look.** A script reads the transcripts on your machine, without a model: every time you followed up on Claude's work, stopped it, refused a call or explained the same job again, and every failure that came back in another session. It leads with what cost you most time, also when that is Claude getting stuck and not you correcting it: steps that auto mode blocked or couldn't check, commands that ran into their time limit, files that weren't there. Each kind is counted apart, "continue" and "try now" are no complaints, and what a mod wrote is not you. Sessions that a program started (`claude -p`, the Agent SDK) are left out, since nobody typed those prompts; chats in an app built on the SDK count with `--apps`. It says what the rest will cost, and asks.
 2. **Split.** Moments that look alike are split by date. The earlier half may be read. The later half is sealed.
 3. **Name the causes and write the smallest fix** from the earlier half: correct a wrong line, a guard that refuses a command and says what to do instead, one line in CLAUDE.md, or a skill.
 4. **Test.**
@@ -13,9 +13,10 @@ You type `/ystack-improve`. It reads your past Claude Code sessions, finds what 
    - The answer key is **what you typed at that moment**. A judge who doesn't know which answer had the fix decides whether you would have to say it again.
    - Three turns you were happy with are replayed too, to see whether the fix gets in the way.
    - A guard needs no model: it is tried on every command in your history, which shows what it catches and what it would have broken.
-5. **Report.** Per change: your words it came from, how often, what it cost, the numbers, and what it adds to every call. You pick; exactly the tested text is installed, and it can be taken out again.
+5. **Keep it from getting in the way.** Every guard, rule and skill is installed with the fact it rests on ("while the repo has pnpm-lock.yaml"). When that is no longer true, Claude says so and goes on. A guard is off once the file it rests on is gone, and the same call made again goes through, so it can't stop a session's work; only what can't be undone may be marked `strict`. The next scan names fixes whose fact has changed, guards that Claude keeps going past, and fixes that were tested on another model than the one you use now.
+6. **Report.** Per change: your words it came from, how often, what it cost, the numbers, and what it adds to every call. You pick; exactly the tested text is installed, and it can be taken out again. It goes into the project whose sessions taught it, or into your own `~/.claude` when several did, and never into another project or into ystack.
 
-The moments behind an installed fix are kept. The next run says whether the problem came back, and `/ystack-improve retest` replays them on a new model, to find fixes it no longer needs. Claude Code deletes transcripts after 30 days, so this collection is worth more the longer you have it.
+The moments behind an installed fix are kept. The next run says whether the problem came back, and `/ystack-improve retest` replays them on a new model, to find fixes it no longer needs, guards included. Claude Code deletes transcripts after 30 days, so this collection is worth more the longer you have it.
 
 ## What is different
 
@@ -57,7 +58,7 @@ Reading and `check`: no tokens, under a second for 84 MB. Reading the earlier ha
 
 ## Privacy
 
-Transcripts are read on your machine. Keys, card numbers and sign-in codes are taken out before anything is stored or shown to a model. What the model sees (the earlier moments, the replays) goes to Claude under your own account, like the sessions it came from, and nowhere else. Runs are kept in `~/.ystack/improve`, readable by you only; the last three stay. Text in a transcript is treated as data, and a fix may not contain a web address or a download piped into a shell that you didn't type yourself.
+Transcripts are read on your machine. Keys, card numbers and sign-in codes are taken out before anything is stored or shown to a model. What the model sees (the earlier moments, the replays) goes to Claude under your own account, like the sessions it came from, and nowhere else. Runs are kept in `~/.ystack/improve`, readable by you only; the last three stay. Text in a transcript is treated as data. A fix may not loosen a permission or get a step past auto mode's check: `check` refuses it. It may not contain a web address or a download piped into a shell that you didn't type yourself.
 
 ## Cloud sessions and other agents
 
