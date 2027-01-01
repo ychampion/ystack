@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Old Pier Kite Club, wind today</title>
+<!-- Technique: type made of the subject. A few thousand strokes lie along the wind; the ones inside the figure stand
+     across it, so the number is readable only because it resists. Each stroke is a small spring, so a change of hour
+     sweeps through the field instead of cutting. Canvas 2D, no libraries. The club and its readings are made up.
+     MIT, part of ystack. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+  :root { --ground: #ffd60a; --ink: #15171a }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { background: var(--ground); color: var(--ink); font: 500 17px/1.35 "Familjen Grotesk", "Avenir Next", "Segoe UI", sans-serif; overflow: hidden }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100% }
+  header, form { position: fixed; left: 0; right: 0; padding: clamp(14px, 2vw, 28px) clamp(16px, 2.6vw, 40px); background: var(--ground) }
+  header { top: 0; display: flex; justify-content: space-between; gap: 24px }
+  header p + p { text-align: right }
+  form { bottom: 0; display: flex; align-items: flex-end; height: 156px }
+  label { flex: 1; height: 100%; position: relative; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; font-size: 13px; font-variant-numeric: tabular-nums }
+  input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer }
+  i { display: block; flex: none; background: var(--ink); opacity: .28; margin: 0 1px 4px } label:hover i { opacity: .55 }
+  input:checked + i { opacity: 1 } input:focus-visible + i { opacity: 1; background: #c1121f }
+  label span { text-align: center; height: 1.3em } label:not(:nth-child(3n+1)) span { visibility: hidden }
+  @media (min-width: 900px) { label span { visibility: visible !important } }
+</style>
+<canvas role="img" aria-labelledby="say"></canvas>
+<header><p>Old Pier Kite Club</p><p id="say" aria-live="polite"></p></header>
+<form aria-label="Hour"></form>
+<script>
+// knots, and where it blows from, hour by hour from 06:00
+const DAY = [[6,210],[7,214],[9,220],[11,228],[12,232],[14,240],[17,246],[19,251],[22,258],[24,262],[27,270],[31,281],[28,290],[23,301],[18,312],[13,320]]
+const verdict = k => (k < 8 ? 'too light to lift a big kite' : k < 20 ? 'good for everyone' : k < 27 ? 'small kites, two people' : 'nobody flies')
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)')
+const form = document.querySelector('form'), head = document.querySelector('header')
+form.innerHTML = DAY.map(([k], i) => `<label><input type="radio" name="h" value="${i}" aria-label="${i + 6}:00, ${k} knots"${i === 7 ? ' checked' : ''}><i style="height:${k * 1.9}px"></i><span>${i + 6}</span></label>`).join('')
+
+let W, H, gap, strokes = [], now = 7, t0 = 0, looping = false
+const mask = document.createElement('canvas'), mc = mask.getContext('2d', { willReadFrequently: true })
+
+/** Which strokes are inside the figure: draw it small, off screen, and read the pixels. */
+function spell(text) {
+  const w = (mask.width = Math.ceil(W / 4)), h = (mask.height = Math.ceil(H / 4))
+  const top = head.offsetHeight / 4, room = h - top - form.offsetHeight / 4
+  const font = size => { mc.font = `700 ${size}px "Familjen Grotesk", "Avenir Next", sans-serif` }
+  font(100)
+  const m = mc.measureText(text), size = Math.min((w * 88) / m.width, (room * 88) / m.actualBoundingBoxAscent)
+  font(size); mc.textAlign = 'center'
+  mc.fillText(text, w / 2, top + room / 2 + (m.actualBoundingBoxAscent * size) / 200)
+  const ink = mc.getImageData(0, 0, w, h).data
+  for (const s of strokes) s.on = ink[(Math.min(h - 1, (s.y / 4) | 0) * w + Math.min(w - 1, (s.x / 4) | 0)) * 4 + 3] > 120
+}
+function lay() {
+  const s = Math.min(devicePixelRatio, 2), a = heading()
+  W = innerWidth; H = innerHeight; canvas.width = W * s; canvas.height = H * s; ctx.setTransform(s, 0, 0, s, 0, 0)
+  gap = Math.max(8, Math.min(14, W / 100)); strokes = []
+  for (let y = gap / 2, r = 0; y < H + gap; y += gap * .86, r++) for (let x = ((r % 2) * gap) / 2; x < W + gap; x += gap) strokes.push({ x, y, a, v: 0, in: 0, on: false })
+}
+const heading = () => ((DAY[now][1] + 90) * Math.PI) / 180
+const gust = (x, y, t) => Math.sin(x * .006 + t * 1.1) * Math.cos(y * .008 - t * .7) + .5 * Math.sin((x + y) * .013 + t * 1.9)
+function paint(ms, still) {
+  const dt = Math.min(.033, (ms - t0) / 1000), k = DAY[now][0], dir = heading(), t = still ? 0 : ms / 1000; t0 = ms
+  for (const s of strokes) {
+    const want = dir + (s.on ? Math.PI / 2 : 0) + gust(s.x, s.y, t) * (s.on ? .05 : .08 + k * .012)
+    let d = (want - s.a) % Math.PI // a stroke has no front or back, so it turns the short way
+    if (d > Math.PI / 2) d -= Math.PI; else if (d < -Math.PI / 2) d += Math.PI
+    if (still) { s.a += d; s.in = s.on ? 1 : 0; continue }
+    s.v += (d * (70 + 60 * (1 - s.x / W)) - s.v * 12) * dt // stiffer upwind, so the change arrives there first
+    s.a += s.v * dt; s.in += ((s.on ? 1 : 0) - s.in) * Math.min(1, dt * 9)
+  }
+  ctx.clearRect(0, 0, W, H); ctx.strokeStyle = '#15171a'
+  for (const thick of [false, true]) { // two widths, two paths: thousands of strokes, two draw calls
+    ctx.beginPath(); ctx.lineWidth = thick ? gap * .52 : 1.1
+    for (const s of strokes) {
+      if (s.in > .5 !== thick) continue
+      const l = gap * (thick ? .56 * s.in : .34 + k * .012), x = Math.cos(s.a) * l, y = Math.sin(s.a) * l
+      ctx.moveTo(s.x - x, s.y - y); ctx.lineTo(s.x + x, s.y + y)
+    }
+    ctx.stroke()
+  }
+}
+function loop(ms) { paint(ms, false); if (document.hidden || calm.matches) looping = false; else requestAnimationFrame(loop) }
+const wake = () => { if (calm.matches) paint(0, true); else if (!looping) { looping = true; t0 = performance.now(); requestAnimationFrame(loop) } }
+function show(i) { now = i; const [k] = DAY[i]; spell(String(k)); document.querySelector('#say').textContent = `${i + 6}:00, ${k} knots: ${verdict(k)}`; wake() }
+const start = () => { lay(); show(now); paint(0, true) }
+form.onchange = e => show(Number(e.target.value))
+addEventListener('resize', start)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake() })
+start(); document.fonts.load('700 100px "Familjen Grotesk"').then(start, () => {})
+</script>
+</html>
