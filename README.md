@@ -40,7 +40,7 @@ On one heavy user's logs, 248,000 calls over two months, the median call went fr
 
 The same install makes Claude finish properly: `verify` sends it back when it says "done" without running a check, `push-guard` stops a push that carries an API key, and `package-bouncer` stops an install of a package that doesn't exist.
 
-There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity, Devin, Hermes, OpenClaw, Gemini CLI and [more](#other-agents) too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
+There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity, Devin, Hermes, OpenClaw, Grok Build and [more](#other-agents) too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
 
 > **Early version (0.4).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod [update themselves](#update). Issues and requests are welcome.
 
@@ -158,13 +158,13 @@ npx skills add ychampion/ystack
 
 Eleven to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd`, `taste` and `openbase` (browser work through OpenBase; `npx @afterfault/openbase connect <agent> --local` adds its tools).
 
-Setup installs every skill in `skills/` for each agent you have (Claude Code, Codex, OpenCode, Antigravity, Devin, Hermes, OpenClaw, Gemini CLI). For Antigravity it also installs the `ystack-guards` plugin into `~/.gemini/config/plugins`; quit the Antigravity app before updating or removing it, because the app keeps the folder open. For Devin (Devin Desktop and the `devin` CLI) it installs the same guards as a Devin plugin and registers it with `devin plugins install --local`, which needs the CLI logged in once (`devin auth login`); Desktop picks it up in its next session. Run it again to update them. Machine-specific values, including your git identity, thresholds, and paths, are settings you fill in at install.
+Setup installs every skill in `skills/` for each agent you have (Claude Code, Codex, OpenCode, Antigravity, Devin, Hermes, OpenClaw, Grok Build). For Antigravity it also installs the `ystack-guards` plugin into `~/.gemini/config/plugins`; quit the Antigravity app before updating or removing it, because the app keeps the folder open. For Devin (Devin Desktop and the `devin` CLI) it installs the same guards as a Devin plugin and registers it with `devin plugins install --local`, which needs the CLI logged in once (`devin auth login`); Desktop picks it up in its next session. Run it again to update them. Machine-specific values, including your git identity, thresholds, and paths, are settings you fill in at install.
 
 On macOS and Linux, skills are symlinks into the checkout, so `git pull` updates them. On Windows (Git Bash), they are copies: re-run `./setup` after each pull, or use `/ystack-upgrade`.
 
 | Flag | Does |
 | --- | --- |
-| `--host claude,codex,opencode,antigravity,devin,hermes,openclaw,gemini,shared` | Pick hosts (default: every host found on this machine; `all` for all but `shared`; `agy` is short for `antigravity`) |
+| `--host claude,codex,opencode,antigravity,devin,hermes,openclaw,grok,shared` | Pick hosts (default: every host found on this machine; `all` for all but `shared`; `agy` is short for `antigravity`) |
 | `--agents` | Also install the `opus-medium`, `opus-high`, and `haiku-max` subagent types into `~/.claude/agents` |
 | `--mods` | Print the commands that add the marketplace and a starter set of mods; add `--yes` to run them |
 | `--dry-run` | Show what would change without changing anything |
@@ -201,15 +201,15 @@ push-guard and package-bouncer, before every shell command OpenCode runs.
 
 ### Other agents
 
-`./setup` finds Hermes, OpenClaw and Gemini CLI by itself and installs the skills. The guards, push-guard and package-bouncer before every shell command, are one line each:
+`./setup` finds Hermes, OpenClaw and Grok Build by itself and installs the skills. The guards, push-guard and package-bouncer before every shell command, are one line each:
 
 | Agent | Guards |
 | --- | --- |
-| Hermes | `hermes plugins install ychampion/ystack/hermes/plugins/ystack-guards --enable` |
-| OpenClaw | `openclaw plugins install ~/ystack/openclaw/plugins/ystack-guards` |
-| Gemini CLI | `gemini extensions install ~/ystack/gemini/extensions/ystack-guards` |
+| Hermes | `hermes plugins install ychampion/ystack/shared/plugins/ystack-guards --enable` |
+| OpenClaw | `openclaw plugins install ~/ystack/shared/plugins/ystack-guards` |
+| Grok Build (Cursor's new name) | `grok plugin install 'ychampion/ystack#shared/plugins/ystack-guards' --trust` |
 
-Cursor, GitHub Copilot, Pi, Cline, Goose, Amp and many others read skills from `~/.agents/skills`: `./setup --host shared` puts them there. Codex, OpenCode, Gemini CLI and OpenClaw read that folder besides their own, so use it for the agents that have no name of their own here.
+GitHub Copilot, Pi, Cline, Goose, Amp and many others read skills from `~/.agents/skills`: `./setup --host shared` puts them there. Codex, OpenCode and OpenClaw read that folder besides their own, so use it for the agents that have no name of their own here.
 
 Orca and T3 Code run the agents you already have. They need nothing more: each agent in them brings its own skills and guards.
 
@@ -223,13 +223,13 @@ Orca and T3 Code run the agents you already have. They need nothing more: each a
 | [`devin/`](devin/plugins/ystack-guards/) | Devin (Devin Desktop and the `devin` CLI) | `ystack-guards` as a Devin plugin: the same three guards, as Devin hooks. `./setup --host devin` installs it with the skills and registers it with Devin |
 | [`codex/`](codex/) | Codex CLI and app | `ystack-guards` as a Codex plugin: the same three guards, as Codex hooks. Also a brief template for unattended `codex exec` runs; pairs with the `codex-ladder` mod |
 | [`opencode/`](opencode/plugins/ystack-guards/) | OpenCode | `ystack-guards` as an OpenCode plugin: push-guard and package-bouncer |
-| [`hermes/`](hermes/plugins/ystack-guards/), [`openclaw/`](openclaw/plugins/ystack-guards/), [`gemini/`](gemini/extensions/ystack-guards/) | Hermes, OpenClaw, Gemini CLI | `ystack-guards` for each: push-guard and package-bouncer |
+| [`shared/`](shared/plugins/ystack-guards/) | Hermes, OpenClaw, Grok Build | `ystack-guards`, one folder that is a plugin for all three: push-guard and package-bouncer |
 | [`evals/`](evals/) | Any agent, on Linux | Two finished examples of evals built to stay hard, with a runner that keeps the grader out of the agent's reach. The method is in the [`eval-loop`](skills/eval-loop/SKILL.md#evals-that-stay-hard) skill |
 | [`ops/`](ops/) | Any Linux server | `security-sweep`: a weekly scan of OS packages, repos, and containers that installs only restart-free security patches and reports the rest |
 
 Most agent stacks provide skills: written advice the model may or may not follow. ystack also has mods, which use hooks on tool calls, prompts, and subagent turns. Rules such as requiring a real check before reporting work done and checking for keys in pushed commits run as code every time, whether the model remembers them or not.
 
-Guards cover keys pushed to a remote, private repos made public, force-pushes over `main`, and hallucinated packages installed. Decisions that need your input go to an inbox while the agent continues with its recommended default. The same skills work across Claude Code, Codex, OpenCode, Antigravity and Devin; Codex, Antigravity and Devin also get three of the guards as hooks, OpenCode, Hermes, OpenClaw and Gemini CLI two, and Codex a brief template and an effort ladder.
+Guards cover keys pushed to a remote, private repos made public, force-pushes over `main`, and hallucinated packages installed. Decisions that need your input go to an inbox while the agent continues with its recommended default. The same skills work across Claude Code, Codex, OpenCode, Antigravity and Devin; Codex, Antigravity and Devin also get three of the guards as hooks, OpenCode, Hermes, OpenClaw and Grok Build two, and Codex a brief template and an effort ladder.
 
 ## What the logs show
 

@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^run_terminal_command$",
+        "hooks": [{ "type": "command", "command": "node \"${GROK_PLUGIN_ROOT}/scripts/ask.mjs\"", "timeout": 45 }]
+      }
+    ]
+  }
+}
