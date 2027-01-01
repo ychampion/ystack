@@ -5,7 +5,7 @@ import { SECURITY_SYSTEM, withSecurity } from './asking'
 import { answerAsking, registerExtras, securityFor, securityText } from './extras'
 import { BRIEF_SYSTEM, FRAMING, JUDGE_SYSTEM, cautionReason, isGiven, isInstructionWork, judgeInput, nudge, refusal, restraints, soundsHeldBack, WORK } from './look'
 import { lasting, limitIn } from './scope'
-import { addTyped, added, forgetTyped, history, loadTyped, typed } from './typed'
+import { addTyped, added, addedByShell, forgetTyped, history, loadTyped, typed } from './typed'
 
 // Claude's caution is useful once and expensive as a standing rule. Four parts, each with its own setting:
 // the write gate (tool.call), the framing line (prompt.submit), the fresh look at a stop (classic.Stop), and
@@ -166,14 +166,16 @@ export const register: Register = (on, options) => {
   registerExtras(on, options) // before the write gate: keepScope's answer, with the person's limit, is the better one
 
   on('tool.call', async ($, e, next) => {
-    if (!isGateOn || isInstructionTurn || (e.tool !== 'Write' && e.tool !== 'Edit')) return next(e)
-    const edit = await added($, e)
+    const isShell = e.tool === 'Bash' || e.tool === 'PowerShell'
+    if (!isGateOn || isInstructionTurn || (e.tool !== 'Write' && e.tool !== 'Edit' && !isShell)) return next(e)
+    const shell = isShell ? addedByShell(e.command) : undefined
+    const edit = shell ? await added($, { file_path: shell.path, content: shell.text }) : isShell ? undefined : await added($, e)
     if (edit === undefined) return next(e)
     await loadTyped($)
     // With keepScope, "don't touch auth for now" gives no rule without an end; a line that keeps a limit may lean on it.
     const forGood = options.keepScope === true ? lasting(typed) : typed
     const own = restraints(edit.text).filter(l => !isGiven(l, limitIn(l) === undefined ? forGood : typed))
-    return own.length === 0 ? next(e) : { deny: refusal(edit.path, own) }
+    return own.length === 0 ? next(e) : { deny: `${refusal(edit.path, own)}${isShell ? '\nNothing else in that command ran either.' : ''}` }
   }).catch(($, e, next) => next(e))
 
   on('classic.Stop', async ($, e, next) => {

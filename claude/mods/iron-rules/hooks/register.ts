@@ -199,7 +199,7 @@ export const register: Register = (on, options) => {
     if (stopped !== undefined) return { deny: stopped }
 
     const { command, notes } = corrected(e.command, rules, isIdentitySet)
-    if (command !== e.command) return { deny: `iron-rules: not run. The person's house rules: ${notes.join('; ')}. Send this instead:\n${command}` }
+    if (command !== e.command) return { deny: `iron-rules: not run. The person's house rules: ${notes.join('; ')}. Send this instead:\n${command}\nIf that can't run here, leave this step, finish the rest and say so in your report.` }
 
     const cleaned = rules.noAttribution ? await cleanMessageFiles($, e.command) : []
     const ran = await next(e)

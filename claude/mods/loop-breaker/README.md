@@ -2,7 +2,7 @@
 
 # loop-breaker
 
-Notices when the main session or a subagent goes in circles (the same failure with nothing changed in between, an edit undone and redone). First a note, then a second opinion from the same model with no history, then it stops the agent and leaves you a decision in the inbox. Repeating on purpose is fine: reruns after a change, a flaky test run many times, a stress loop. Only your own message lifts a stop, not one passed on by another session.
+Notices when the main session or a subagent goes in circles (the same failure with nothing changed in between, an edit undone and redone). First a note, then a second opinion from the same model with no history, then that one step is set aside until something changes and the agent finishes the rest. One that does nothing else is stopped, with a decision for you in the inbox. Repeating on purpose is fine: reruns after a change, a flaky test run many times, a stress loop. Your own message lifts a stop, and so does the next task of `night-shift`'s queue; a message passed on by another session doesn't.
 
 ```text
 /plugin install loop-breaker --marketplace ychampion/ystack
@@ -12,11 +12,11 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 ## What you will notice
 
-When an agent repeats the same failure with nothing changed in between, it adds a note, then gets a second opinion from the same model (one extra call), then stops the agent and leaves you a decision in the inbox. A stopped agent can still read and answer you; type anything in its session ("continue" is enough) to let it go on.
+When an agent repeats the same failure with nothing changed in between, it adds a note, then gets a second opinion from the same model (one extra call), then sets that one step aside until something changes, so the rest of the work gets done. An agent that does nothing else after that is stopped and leaves you a decision in the inbox. It can still read and answer you; type anything in its session ("continue" is enough) to let it go on.
 
 ## Examples
 
-- "Make the build pass." If the same error comes back with nothing changed in between, Claude is told so, and stopped if it goes on.
+- "Make the build pass." If the same error comes back with nothing changed in between, Claude is told so; if it goes on, that step is set aside and the rest of the work is finished.
 - "Run the flaky test 20 times and tell me how often it fails." That is repeating on purpose, and it goes through.
 - Type "continue" in a stopped session to let it go on.
 

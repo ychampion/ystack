@@ -1,6 +1,6 @@
 {
   "name": "iron-rules",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "House rules on shell calls, each off until you turn it on in /config: bun instead of npm, your git commit identity, no AI attribution in commits and PRs. Always blocks nested Windows shell deletes, whose quoting breaks. /iron-rules compile reads the \"never\" rules in your CLAUDE.md and AGENTS.md and proposes a block for each one a command or file path can be checked against; none is active until you approve it.",
   "author": {
     "name": "ychampion"

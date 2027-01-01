@@ -484,7 +484,7 @@ export function decide(input) {
   const notes = []
   const why = check(command, cwd, notes)
   for (const n of notes) log(GUARD, n)
-  if (why.length > 0) return { decision: 'deny', reason: `push-guard stopped this command.\n\n${why.join('\n\n')}` }
+  if (why.length > 0) return { decision: 'deny', reason: `push-guard stopped this command. The rest of your task goes on.\n\n${why.join('\n\n')}` }
   return ALLOW
 }
 
