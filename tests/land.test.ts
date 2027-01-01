@@ -5,6 +5,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFile
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 
+import { laneOf, readLanes, report } from '../skills/land/scripts/lanes.mjs'
+
 const ROOT = join(import.meta.dir, '..')
 const SKILL = join(ROOT, 'skills', 'land', 'scripts')
 const LAND = join(SKILL, 'land.mjs')
@@ -443,6 +445,229 @@ else console.log('2026-12-30T00:00:00Z bash: not found')
     // The second try is a new commit there, not another look at the failed run.
     Bun.sleepSync(1100)
     expect(land(w, ['go', '--skip', 'review', '--why', 'x'], gh('success')).text).toContain('Landed')
+  })
+})
+
+describe('lanes', () => {
+  const QUICK = { words: { paths: ['**/*.md'], run: 'node words.js' }, sum: { paths: ['sum*.js'], run: 'node sum.test.js' } }
+  const on = (more = {}, rules = {}) => ({ checks: { unit: 'node check.js' }, always: ['guard/**'], lanes: { quick: QUICK, person: ['money/**'], lines: 50, ...more }, ...rules })
+  /** Copies what it was told about the change, and refuses "numbres" in the files that changed. */
+  const WORDS = "const fs = require('fs')\nconst files = fs.readFileSync(process.env.LAND_FILES, 'utf8').trim().split('\\n')\nif (files.some(f => fs.existsSync(f) && /wrng/.test(fs.readFileSync(f, 'utf8')))) { console.log('a typo in ' + files); process.exit(1) }\n"
+  const SKIP = ['go', '--skip', 'review', '--why', 'x']
+  /** A repository where the full checks have passed on main once. */
+  function lanes(more = {}, rules = {}) {
+    setup(on(more, rules))
+    put(repo, { 'words.js': WORDS, 'use.js': "const { sum } = require('./sum')\nif (sum(2, 2) !== 4) { console.log('use.js: 2 and 2'); process.exit(1) }\n", 'check.js': `${RUNS}require('./use.js')\n` }, 'Use sum')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    const w = start('first')
+    put(w, { 'a.js': 'a\n' }, 'A')
+    const r = land(w, SKIP)
+    expect(r.text).toContain('Lane: full (no quick check covers a.js)')
+    expect(r.code).toBe(0)
+  }
+  const change = (name: string, files: Record<string, string>, text = name) => {
+    const w = start(name)
+    put(w, files, text)
+    return w
+  }
+
+  test('the rule: who decides, how big, what is covered, and whether main is known to be good', () => {
+    const { lanes: l } = readLanes(on().lanes)
+    const good = { isKnown: true, isRed: false, open: [] as { at: number }[] }
+    const now = Date.parse('2027-01-10T12:00:00Z')
+    const go = (paths: string[], more = {}, state = {}, given = {}) => {
+      const r = laneOf({ paths, lines: 5, asked: undefined, ...given }, { lanes: { ...l, ...more }, always: ['guard/**'] }, { ...good, ...state }, now)
+      return `${r.name}: ${r.why}`
+    }
+    const old = (n: number, hours: number) => ({ open: Array.from({ length: n }, () => ({ at: now - hours * 3_600_000 })) })
+    expect(go(['README.md'])).toBe('quick: words')
+    expect(go(['README.md', 'sum.js'])).toBe('quick: words, sum')
+    expect(go(['README.md', 'b.js'])).toBe('full: no quick check covers b.js')
+    expect(go(['guard/README.md'])).toBe('full: always: guard/README.md')
+    expect(go(['README.md', 'money/pay.js'])).toBe('person: money/pay.js')
+    expect(go(['README.md'], {}, {}, { lines: 51 })).toBe('full: 51 lines, more than 50')
+    expect(go(['README.md'], {}, {}, { asked: 'customers see it' })).toBe('full: asked for: customers see it')
+    expect(go(['README.md'], {}, { isKnown: false })).toBe('full: no full run has passed on main yet')
+    expect(go(['README.md'], {}, { isRed: true })).toBe('full: main fails its full checks')
+    expect(go(['README.md'], {}, { isSilent: true })).toBe('full: GitHub gives no answer on how main is doing')
+    expect(go(['README.md'], {}, old(9, 1))).toBe('quick: words')
+    expect(go(['README.md'], {}, old(10, 1))).toBe('full: 10 changes since the last full run')
+    expect(go(['README.md'], {}, old(1, 30))).toBe('full: last full run is 30 hours behind')
+    expect(go(['README.md'], { until: '2027-01-10' })).toBe('quick: words')
+    expect(go(['README.md'], { until: '2027-01-09' })).toBe('full: the trial ended on 2027-01-09')
+    expect(go(['README.md'], { level: 'critical' })).toBe('full: a critical project')
+    // Nothing holds up a throwaway project but money, guards and a main that fails.
+    expect(go(['b.js'], { level: 'throwaway' }, { isKnown: false, ...old(40, 200) }, { lines: 5000 })).toBe('quick: no check fits')
+    expect(go(['money/pay.js'], { level: 'throwaway' })).toBe('person: money/pay.js')
+    expect(go(['guard/x.js'], { level: 'throwaway' })).toBe('full: always: guard/x.js')
+  })
+  test('rules that can not be read stop it, and say what is wrong', () => {
+    for (const [given, words] of [[[], 'set of rules'], [{ fast: 1 }, "doesn't know fast"], [{ level: 'high' }, 'one of throwaway'], [{ quick: { a: { paths: [], run: 'x' } } }, 'paths'], [{ lines: 0 }, 'above 0'], [{ until: 'soon' }, 'a date']] as const)
+      expect(readLanes(given).bad).toContain(words)
+    setup(on({ quick: 1 }))
+    const w = change('x', { 'a.md': 'a\n' })
+    expect(land(w, ['go']).code).toBe(2)
+  })
+  test('without lanes nothing changes, and their commands say how to turn them on', () => {
+    const w = change('words', { 'README.md': '# Sum\n' })
+    expect(land(w, SKIP).text).not.toContain('Lane')
+    expect(message()).not.toContain('Land-Lane')
+    for (const c of ['lane', 'sweep', 'undo', 'report']) expect(land(w, [c])).toEqual({ code: 2, text: expect.stringContaining('Lanes are off here') })
+  })
+  test('a small change goes in on its own quick check, still reviewed, and the commit says so', () => {
+    lanes()
+    const w = change('words', { 'README.md': '# Sum\n\nAdds two wrng numbers.\n' })
+    expect(land(w, ['lane']).text).toBe('quick: words')
+    expect(land(w, ['go']).code).toBe(3) // the review
+    const bad = land(w, SKIP)
+    expect(bad.text).toContain('a typo in README.md')
+    expect(bad.code).toBe(1)
+    put(w, { 'README.md': '# Sum\n\nAdds two numbers.\n' }, 'Spell it')
+    expect(land(w, SKIP).code).toBe(0)
+    expect(message()).toMatch(/Land-Checks: quick-words\nLand-Lane: quick \(words\), \d+ s\nLand-Skipped: review \(x\)$/)
+    expect(runs(w)).toBe(0)
+  })
+  test('a quick check that fails for good has a way past it', () => {
+    lanes()
+    const broken = () => change(`w${at++}`, { [`w${at}.md`]: 'wrng\n' })
+    const a = broken()
+    expect(land(a, SKIP).text).toContain('If it is the quick check that is out of date, --full')
+    expect(land(a, SKIP).code).toBe(1)
+    expect(land(a, SKIP).text).toContain('Both tries are used up')
+    expect(land(a, [...SKIP, '--full', 'words.js looks for an old typo']).code).toBe(0)
+    expect(message()).toContain('Land-Lane: full (asked for: words.js looks for an old typo)')
+    const b = broken()
+    put(b, { '2.md': 'wrng\n' }, 'two')
+    land(b, SKIP)
+    land(b, SKIP)
+    expect(land(b, ['go', '--skip', 'review,quick-words', '--why', 'it is a name']).code).toBe(0)
+  })
+  test("a person's paths are not landed, whatever is asked", () => {
+    lanes()
+    const was = main()
+    const w = change('pay', { 'money/pay.js': 'p\n' })
+    const r = land(w, ['go', '--skip', 'all', '--why', 'x'])
+    expect(r.code).toBe(1)
+    expect(r.text).toContain('open a pull request')
+    expect(main()).toBe(was)
+  })
+  test('a quick change that broke main is found among the others, undone, and its work kept', () => {
+    lanes()
+    for (const [n, files] of [['one', { '1.md': '1\n' }], ['breaks', { 'sum.js': 'exports.sum = (a, b) => (a === 2 && b === 2 ? 5 : a + b)\n', 'sum.test.js': TESTS.replace('sum(2, 2), 4', 'sum(2, 3), 5') }], ['three', { '3.md': '3\n' }]] as const) {
+      const r = land(change(n, files), SKIP)
+      expect(r.text).toContain('Lane: quick')
+      expect(r.code).toBe(0)
+    }
+    const culprit = git(origin, 'rev-parse', 'main~1')
+    expect(land(repo, ['sweep']).text).toContain('worktree of its own')
+    const s = start('sweep')
+    expect(land(s, ['undo']).text).toContain('land sweep has to find the change first')
+    const found = land(s, ['sweep'])
+    expect(found.code).toBe(1)
+    expect(found.text).toContain(`since ${culprit.slice(0, 9)} breaks`)
+    expect(found.text).toContain('use.js: 2 and 2')
+    expect(git(s, 'symbolic-ref', '--short', 'HEAD')).toBe('sweep')
+    // Nothing else goes in on a quick check until main is whole again.
+    const w = change('later', { '4.md': '4\n' })
+    expect(land(w, ['lane']).text).toBe('full: main fails its full checks')
+    const r = land(w, SKIP)
+    expect(r.text).toContain('3 changes went into main since its last full run, so this may not be yours')
+
+    // Stopped halfway, by a file left lying around or a killed process, both can be run again.
+    writeFileSync(join(s, 'left.txt'), '')
+    expect(land(s, ['undo']).text).toContain('untracked')
+    rmSync(join(s, 'left.txt'))
+    git(s, 'checkout', '-q', '--detach', 'HEAD~1')
+    expect(land(repo, ['status']).text).not.toContain('undefined')
+    const undone = land(s, ['undo'])
+    expect(undone.text).toContain('Landed on main')
+    expect(undone.code).toBe(0)
+    expect(main('sum.js')).toBe(SUM.trim())
+    expect(main('sum.test.js')).toContain('sum(2, 2), 4')
+    expect(main('3.md')).toBe('3')
+    expect(message()).toContain(`Land-Undoes: ${culprit}`)
+    expect(land(s, ['undo']).code).toBe(2)
+    expect(land(s, ['sweep']).text).toContain('Nothing to check')
+    expect(land(w, ['lane']).text).toBe('quick: words')
+    const told = land(repo, ['report']).text
+    expect(told).toContain('Quick changes that broke main: 1 of 3.')
+    expect(told).toContain(`${culprit.slice(0, 9)} breaks: undone after`)
+    expect(told).toContain('Too early to judge: 3 quick changes')
+  })
+  test('a check that fails once and then passes undoes nothing', () => {
+    lanes()
+    expect(land(change('one', { '1.md': '1\n' }), SKIP).code).toBe(0)
+    const flag = join(dir, 'flag')
+    const flaky = change('flaky', { 'check.js': `const fs = require('fs')\nif (fs.existsSync(${JSON.stringify(flag)})) { fs.rmSync(${JSON.stringify(flag)}); console.log('the network'); process.exit(1) }\n${RUNS}` })
+    git(flaky, 'push', '-q', 'origin', 'HEAD:main')
+    writeFileSync(flag, '')
+    const s = start('sweep')
+    const r = land(s, ['sweep'])
+    expect(r.code).toBe(0)
+    expect(r.text).toContain('unit is flaky')
+    expect(land(s, ['sweep']).text).toContain('Nothing to check')
+    expect(land(repo, ['tidy']).text).toContain('Removed 3 worktrees') // first, one and sweep; flaky never landed
+    expect(existsSync(s)).toBe(false)
+  })
+  test('what a person put in is never taken out', () => {
+    lanes()
+    put(repo, { 'x.md': 'x\n' }, 'Base')
+    const p = change('person', { 'use.js': "console.log('by hand')\nprocess.exit(1)\n" })
+    git(p, 'push', '-q', 'origin', 'HEAD:main')
+    const s = start('sweep')
+    expect(land(s, ['sweep']).text).toContain("isn't yours to take out")
+    const was = main()
+    expect(land(s, ['undo']).code).toBe(1)
+    expect(main()).toBe(was)
+    // A fix says what it repairs, and opens the quick lane again.
+    const f = change('fix', { 'use.js': "require('./sum')\n" })
+    expect(land(f, [...SKIP, '--fixes', was.slice(0, 9)]).code).toBe(0)
+    expect(message()).toContain(`Land-Fixes: ${was}`)
+    expect(land(s, ['undo']).text).toContain("isn't known to fail")
+  })
+  test('the report says when the numbers mean little', () => {
+    const quick = Array.from({ length: 30 }, (_, i) => ({ sha: `q${i}`.padEnd(40, '0'), at: i, subject: 's', checks: 'quick-words', lane: 'quick (words), 10 s', undoes: '', fixes: '' }))
+    const full = { ...quick[0]!, sha: 'f'.repeat(40), checks: 'test.yml', lane: 'full (212 lines, more than 200)' }
+    const run = { sha: full.sha, branch: 'land/x', conclusion: 'success', took: 420 }
+    const told = (more: object[], runs = [run]) => report({ commits: [...more, full, ...quick], runs, open: [], days: 21 })
+    expect(told([])).toContain('quick: 30, 10 s each (median)\nfull:  1, 7 min each (median). Why: lines 1')
+    expect(told([])).toContain("the full set never failed either")
+    expect(told([], [run, { ...run, sha: 'x', conclusion: 'failure' }])).toContain('Holding')
+    const undo = (i: number) => ({ ...full, sha: `u${i}`.padEnd(40, '0'), at: 3_600_000, undoes: quick[i]!.sha })
+    expect(told([undo(1), undo(2)])).toContain('More than 1 in 20 broke main')
+  })
+  test.skipIf(process.platform === 'win32')('with the full set on GitHub: what ran on main counts, and a sweep runs there', () => {
+    setup(on({}, { checks: {}, ci: 'test.yml' }))
+    const bin = join(dir, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'gh'), `#!${NODE}
+const fs = require('fs'), path = process.argv[3], [results, seen] = ${JSON.stringify([join(dir, 'results.json'), join(dir, 'gh.log')])}
+fs.appendFileSync(seen, process.argv.slice(3).join(' ') + '\\n')
+const all = JSON.parse(fs.readFileSync(results, 'utf8')), one = /head_sha=(\\w+)/.exec(path)?.[1]
+const show = ([sha, conclusion], id) => ({ id, head_sha: sha, head_branch: 'main', status: 'completed', conclusion, run_attempt: 2, html_url: 'url', created_at: '2027-01-01T00:00:00Z', updated_at: '2027-01-01T00:07:00Z' })
+if (path.includes('/runs?')) console.log(JSON.stringify({ workflow_runs: one ? [show([one, 'cancelled'], 8), show([one, all[one] ?? 'failure'], 7)] : Object.entries(all).map(show) }))
+else if (path.includes('/jobs?')) console.log('{"jobs":[]}')
+`)
+    chmodSync(join(bin, 'gh'), 0o755)
+    const more = { ...withPath(bin), LAND_REPO: 'o/r', LAND_POLL_MS: '20' }
+    const say = (o: object) => writeFileSync(join(dir, 'results.json'), JSON.stringify(o))
+    const base = main()
+    say({})
+    const w = change('words', { 'README.md': '# Sum\n' })
+    put(w, { 'words.js': '\n' }, 'W')
+    git(w, 'push', '-q', 'origin', 'HEAD:main')
+    const v = change('more', { 'b.md': 'b\n' })
+    expect(land(v, ['lane'], more).text).toBe('full: no full run has passed on main yet')
+    say({ [base]: 'success' })
+    expect(land(v, ['lane'], more).text).toBe('quick: words')
+    expect(land(v, ['lane'], { LAND_REPO: 'o/r', [PATH]: withPath(bin)[PATH]!.slice(bin.length + 1), GH_TOKEN: '', GITHUB_TOKEN: '', GH_HOST: 'localhost' }).text).toStartWith('full: ')
+    say({ [base]: 'success', [main()]: 'failure' })
+    expect(land(v, ['lane'], more).text).toBe('full: main fails its full checks')
+    const r = land(start('sweep'), ['sweep'], more)
+    expect(r.code).toBe(1)
+    expect(r.text).toContain(`since ${git(origin, 'rev-parse', 'main~1').slice(0, 9)} words`) // the stand-in says every commit it isn't told about fails
+    expect(readFileSync(join(dir, 'gh.log'), 'utf8')).toContain('actions/runs/7/rerun-failed-jobs -X POST')
+    expect(git(origin, 'branch', '--list', 'land/*')).toBe('')
   })
 })
 

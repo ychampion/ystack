@@ -226,5 +226,17 @@
     "status": "tested",
     "measured": "38 example stops we wrote ourselves, some of them used to tune it: the judge agreed with us on all 38 in one run; keep-going without factory mode on 24. Questions that name publishing, pushing, deleting or paying are left to you without asking the judge. How much sooner real work finishes was not measured.",
     "changelog": "keep-going 0.2.0 adds factory mode (off): Claude no longer stops for technical choices, the next phase of agreed work or a local commit, nor opens a question dialog for them. It takes the option it recommends and lists it under \"Decisions I made\"."
+  },
+  {
+    "id": "land-lanes",
+    "mod": "skills/land",
+    "option": null,
+    "value": null,
+    "title": "A pull request and a long test run only where a change needs them",
+    "line": "Small changes go in on the checks that fit them; the full set runs on main later and takes out what broke it.",
+    "cost": "Nothing until main's .land.json has \"lanes\"; then one full run covers up to 10 changes",
+    "status": "experimental",
+    "measured": "On a copy of ystack: four small changes in 2 to 3 s each, against 36 s with the full checks; one of them broke a test its quick check didn't cover, and the sweep named it in 83 s, among four. Replayed over 50 real commits of ystack: 12 would have gone quick, 31 touch paths that always get everything.",
+    "changelog": "land: lanes (off). .land.json can sort changes into quick, full and person; land sweep finds the change that broke main, land undo takes it out, land report says whether it pays off."
   }
 ]

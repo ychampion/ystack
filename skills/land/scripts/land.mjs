@@ -7,10 +7,16 @@
 //        --skip <review|check|ci|all>[,...] --why "<reason>"    what this change doesn't need; goes into the commit
 //        --answer "<what you did about each finding>"           after a review that found something
 //        --reviewer <who>  --message "<subject>"                for this change only
+//        --full "<why>"      every check before main, where a lane would let it in sooner
+//        --fixes <commit>    this repairs what that commit broke
 //   land park "<note>" [--local]       stop, and keep the branch for later (pushed as parked/<name>)
 //   land drop "<why>"                  stop, and leave it
 //   land tidy                          remove the worktrees of changes that are done
 //   land reviewer [<who>]              show or set who reviews: same (default), neon, claude:<model>, codex:<model> ...
+//   land lane                          how much checking the branch you are on will get, and why
+//   land sweep                         run the full checks on main; if they fail, find the change that did it
+//   land undo                          take out the change that the sweep found
+//   land report [days]                 whether the lanes pay off: waiting, and what broke
 //   land status | land log [n]         what is under way here | what landed, and what it skipped
 //
 // Exit codes: 0 done, 1 sent back to you, 2 not set up or wrongly called, 3 waiting for the review.
@@ -24,6 +30,7 @@ import { parseArgs } from 'node:util'
 
 import { candidates, isExplained, PROGRAM, readDiff } from './context.mjs'
 import { CONFIG_FILE, isTest, judge } from './detect.mjs'
+import { laneOf, matches, readLanes, report } from './lanes.mjs'
 import { secretsIn } from './residue.mjs'
 import { auditSettings, brief, parse, review, sendable } from './review.mjs'
 
@@ -109,17 +116,19 @@ class Repo {
     } catch (e) {
       throw new Stop(`${RULES} on ${this.main} is not valid JSON: ${e.message}`, 2)
     }
-    const { checks = {}, ci = '', always = [], minutes = 30, ...other } = c
+    const { checks = {}, ci = '', always = [], minutes = 30, lanes: given, ...other } = c
+    const { lanes, bad: wrong } = readLanes(given)
     const bad =
       Object.keys(other).length > 0 ? `it doesn't know ${Object.keys(other).join(', ')}`
-      : Object.entries(checks).some(([k, v]) => !/^[\w-]+$/.test(k) || ['review', 'ci', 'all'].includes(k) || typeof v !== 'string') ? 'checks is a list of names and commands'
+      : Object.entries(checks).some(([k, v]) => !/^[\w-]+$/.test(k) || /^(?:review|ci|all|quick-.*)$/.test(k) || typeof v !== 'string') ? 'checks is a list of names and commands'
       : typeof ci !== 'string' || (ci !== '' && !/^[\w.-]+\.ya?ml$/.test(ci)) ? 'ci is the file name of a workflow'
       : !Array.isArray(always) || always.some(a => typeof a !== 'string') ? 'always is a list of paths'
       : !(minutes > 0) ? 'minutes is a number'
+      : wrong ? wrong
       : ci === '' && Object.keys(checks).length === 0 ? 'it names no checks and no ci, so nothing would be tested'
       : ''
     if (bad) throw new Stop(`${RULES} on ${this.main} can't be used: ${bad}.`, 2)
-    return { checks, ci, always, minutes }
+    return { checks, ci, always, minutes, lanes }
   }
 }
 
@@ -145,12 +154,6 @@ class Change {
 }
 
 // ---- what a change may not do ----
-
-/** `src/**`, `*.sql`, `setup`: a folder's name covers what is in it. */
-export function matches(glob, path) {
-  const re = glob.replace(/^\.?\//, '').replace(/\/$/, '').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?|\*|\?/g, m => (m === '**/' ? '(?:.*/)?' : m === '**' ? '.*' : m === '*' ? '[^/]*' : '[^/]'))
-  return new RegExp(`^${glob.includes('/') ? '' : '(?:.*/)?'}${re}(?:/.*)?$`).test(path)
-}
 
 async function filesIn(repo, base, head) {
   const parts = (await repo.git('diff', '--name-status', '-M', '-z', '--no-relative', base, head)).split('\0').filter(Boolean)
@@ -187,13 +190,13 @@ async function weaker(repo, base, head, files) {
 }
 
 /** Free and quick, so it runs before the review and again on what main made of the change. */
-async function gate(repo, rules, base, head, skip) {
+async function gate(repo, rules, base, head, skip, isUndo) {
   const files = await filesIn(repo, base, head)
   if (files.length === 0) throw new Stop(`Nothing to land: ${repo.branch} holds nothing that ${repo.main} doesn't have.`)
   const paths = [...new Set(files.flatMap(f => [f.path, f.was]))]
   const own = paths.filter(p => p === RULES || (rules.ci !== '' && p === `.github/workflows/${rules.ci}`))
   if (own.length > 0) throw new Stop(`Not landed: this changes ${own.join(' and ')}, the checks it would have to pass. That goes in by the person's hand. Take it out of this change, or park it and tell them.`)
-  const weak = await weaker(repo, base, head, files)
+  const weak = isUndo ? [] : await weaker(repo, base, head, files) // an undo takes the tests of the change out with it
   if (weak.length > 0) throw new Stop(`Not landed: tests check less than on ${repo.main}.\n${weak.slice(0, 8).map(w => `- ${w}`).join('\n')}\nPut them back and fix the code. If a test itself is wrong, park the change and tell the person which one and why: only they can put it in.`)
   const added = (await repo.git('diff', '-U0', ...PLAIN, base, head)).split('\n').filter(l => /^\+(?!\+\+ )/.test(l)).join('\n')
   const keys = [...new Set(secretsIn(added).map(s => s.kind))]
@@ -350,13 +353,13 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]])
 
 const tail = (text, n = 40) => text.trimEnd().split(/\r?\n/).slice(-n).map(l => l.slice(0, 400)).join('\n')
 
-async function check(repo, change, name, command, minutes) {
+async function check(repo, change, name, command, minutes, env) {
   const file = change.path(`${name}.log`)
   const log = openSync(file, 'w')
   const t0 = Date.now()
   let isLate = false
   const code = await new Promise(done => {
-    const p = spawn(command, { cwd: repo.top, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', log, log] })
+    const p = spawn(command, { cwd: repo.top, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', log, log], env: { ...process.env, ...env } })
     running.add(p)
     const timer = setTimeout(() => ((isLate = true), kill(p)), minutes * 60_000)
     const end = c => (clearTimeout(timer), running.delete(p), done(c))
@@ -369,12 +372,21 @@ async function check(repo, change, name, command, minutes) {
   return code === 0 ? undefined : { name, text: `${tail(text)}\nAll of it: ${file}` }
 }
 
-/** Runs the workflow on exactly this commit, on a branch of its own, and waits. */
-async function ci(repo, rules, sha, change) {
+/** `gh api` for the repository on GitHub that origin is. */
+async function github(repo) {
   const url = await repo.git('remote', 'get-url', 'origin')
   const name = /github\.com[:/]+([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url)?.[1] ?? process.env.LAND_REPO
   if (!name) throw new Stop(`"ci" in ${RULES} needs a repository on GitHub; origin is ${url.replace(/\/\/[^@/]*@/, '//')}.`, 2)
-  const api = path => run('gh', ['api', `repos/${name}/${path}`], { cwd: repo.top })
+  return (path, ...more) => run('gh', ['api', `repos/${name}/${path}`, ...more], { cwd: repo.top })
+}
+
+/** Runs the workflow on exactly this commit, on a branch of its own, and waits. */
+async function ci(repo, rules, sha, change, again) {
+  const api = await github(repo)
+  if (again) {
+    const r = await api(`actions/runs/${again}/rerun-failed-jobs`, '-X', 'POST')
+    if (r.code !== 0) throw new Stop(`GitHub didn't run it a second time: ${line(r.err).slice(-300)}`)
+  }
   const ref = `refs/heads/land/${change.slug}-${sha.slice(0, 8)}`
   await repo.git('push', '--quiet', 'origin', `${sha}:${ref}`)
   try {
@@ -383,7 +395,7 @@ async function ci(repo, rules, sha, change) {
     let misses = 0
     for (;;) {
       const r = await api(`actions/workflows/${rules.ci}/runs?head_sha=${sha}&event=push`)
-      const found = r.code === 0 ? JSON.parse(r.out).workflow_runs?.[0] : undefined
+      const found = r.code === 0 ? JSON.parse(r.out).workflow_runs?.find(w => w.conclusion !== 'skipped' && !(w.conclusion === 'cancelled' && w.head_branch !== ref.slice(11)) && (!again || w.run_attempt > 1)) : undefined
       misses = r.code === 0 ? 0 : misses + 1
       const waited = (Date.now() - t0) / 60_000
       if (misses >= 8) throw new Stop(`GitHub didn't answer: ${line(r.err).slice(-300)}\nNothing was counted against the change. Run it again later, or park it.`)
@@ -395,7 +407,7 @@ async function ci(repo, rules, sha, change) {
         say(`${rules.ci}: failed (${took})`)
         const jobs = JSON.parse((await api(`actions/runs/${found.id}/jobs?per_page=100`)).out || '{}').jobs?.filter(j => j.conclusion === 'failure') ?? []
         const log = jobs.length > 0 ? tail((await api(`actions/jobs/${jobs[0].id}/logs`)).out.replace(/^\S+Z /gm, '')) : ''
-        return { name: 'ci', text: `${jobs.map(j => j.name).join(', ')}\n${log}\nAll of it: ${found.html_url}` }
+        return { name: 'ci', id: found.id, text: `${jobs.map(j => j.name).join(', ')}\n${log}\nAll of it: ${found.html_url}` }
       }
       if (!found && waited > 4) throw new Stop(`${rules.ci} didn't start on GitHub. It has to run on push to land/**, and be on ${repo.main} that way. Nothing was counted against the change.`)
       if (waited > rules.minutes + 30) throw new Stop(`${rules.ci} is still not done after ${Math.round(waited)} minutes: ${found?.html_url ?? ''}. Run it again later.`)
@@ -453,23 +465,34 @@ async function go(repo, o) {
   await repo.fetch()
   let rules = await repo.rules()
   const change = new Change(repo)
-  const known = () => ['review', ...Object.keys(rules.checks), ...(rules.ci ? ['ci'] : [])]
+  const t0 = Date.now()
+  const every = () => [...Object.keys(rules.checks), ...(rules.ci ? ['ci'] : [])]
+  const pick = async from => (rules.lanes ? pickLane(repo, rules, from, o.undo ? 'an undo' : o.full && line(o.full)) : undefined)
+  const base = await repo.git('merge-base', repo.target, 'HEAD')
+  let lane = await pick(base)
+  const known = () => ['review', ...(lane?.name === 'quick' ? lane.checks.map(c => `quick-${c}`) : every())]
   const named = (o.skip ?? '').split(',').map(s => s.trim()).filter(Boolean)
-  const wrong = named.filter(s => s !== 'all' && !known().includes(s))
+  const wrong = named.filter(s => s !== 'all' && !known().includes(s) && !every().includes(s) && !(s.startsWith('quick-') && rules.lanes?.quick[s.slice(6)]))
   if (wrong.length > 0) throw new Stop(`There is no check called ${wrong.join(', ')}. There are: ${known().join(', ')}.`, 2)
-  const skip = new Set(named.includes('all') ? known() : named)
+  const skipped = () => new Set(named.includes('all') ? known() : named)
+  let skip = skipped()
   const why = line(o.why ?? '')
   if (skip.size > 0 && why === '') throw new Stop('Say in one line why it can be skipped: --why "...". It goes into the commit.', 2)
+  const fixes = o.fixes && (await repo.git('rev-parse', '--verify', '--quiet', '--end-of-options', `${o.fixes}^{commit}`))
   const { fails, failed } = change.is
-  if (fails >= TRIES && !failed.every(f => skip.has(f)))
+  // A check that isn't run any more (the change has moved to another lane) holds nothing up.
+  if (fails >= TRIES && !failed.every(f => skip.has(f) || !known().includes(f)))
     throw new Stop(`Both tries are used up; the last failure was ${failed.join(', ')}. Don't start a third. Decide now:\n- land park "<what is left>" keeps it for later\n- land drop "<why>" leaves it\n- the failure has nothing to do with this change (it fails on ${repo.main} too): --skip ${failed.join(',')} --why "<how you know>"`)
 
-  const base = await repo.git('merge-base', repo.target, 'HEAD')
-  await gate(repo, rules, base, 'HEAD', skip)
+  await gate(repo, rules, base, 'HEAD', skip, o.undo)
+  const isPersons = () => lane?.name === 'person' && !o.undo
+  const hand = () => new Stop(`Not landed: a person decides on ${lane.why} (lanes.person in ${RULES}). Push it with land park "<what it does and how you tested it>", and open a pull request from that branch.`)
+  if (isPersons()) throw hand()
+  if (lane) say(`Lane: ${lane.name} (${lane.why})`)
   let head = await repo.git('rev-parse', 'HEAD')
   const setting = o.reviewer ?? (existsSync(USER) ? readJson(USER).reviewer : undefined) ?? 'same'
   // What a review already found has to be answered, whatever is skipped.
-  const verdict = await reviewed(repo, change, base, head, { setting, answer: o.answer, isSkipped: skip.has('review') })
+  const verdict = await reviewed(repo, change, base, head, { setting, answer: o.answer, isSkipped: skip.has('review') || o.undo !== undefined || (lane?.name === 'quick' && rules.lanes.level === 'throwaway') })
 
   const leave = await queue(repo, change.slug)
   try {
@@ -485,19 +508,27 @@ async function go(repo, o) {
           throw new Stop(both ? `${repo.main} changed the same lines: ${both.split('\n').join(', ')}. Run git merge origin/${repo.main}, settle them, commit, and run this again.` : `Merging ${repo.main} failed: ${line(m.err || m.out).slice(-300)}`)
         }
       }
-      await gate(repo, rules, repo.target, 'HEAD', skip)
+      lane = await pick(repo.target) // main may have gone red, or its rules have changed, while this waited
+      if (isPersons()) throw hand()
+      skip = skipped()
+      await gate(repo, rules, repo.target, 'HEAD', skip, o.undo)
       head = await repo.git('rev-parse', 'HEAD')
       const tree = await repo.git('rev-parse', 'HEAD^{tree}')
       const ran = known().filter(k => k !== 'review' && !skip.has(k))
       const fail = f => {
+        if (o.undo) throw new Stop(`Undoing ${o.undo.slice(0, 9)} doesn't make the checks pass: ${f.name} failed.\n${f.text}\nNothing went in. Tell the person: what fails, since which change, and what you tried.`)
         const n = change.is.fails + 1
         change.save({ fails: n, failed: [f.name], passed: change.is.passed })
         const next = n < TRIES ? `One try left. If your change broke it, fix it, commit, and run this again. If it has nothing to do with your change, add --skip ${f.name} --why "<how you know>".` : `That was the last try. Run land park "<what is left>" or land drop "<why>", or, if it fails on ${repo.main} too, --skip ${f.name} --why "<how you know>".`
-        throw new Stop(`Not landed: ${f.name} failed.\n${f.text}\n${next} Don't change a test to get past it.`)
+        const open = lane?.open ?? 0
+        const maybe = open > 0 && lane.name === 'full' ? `${plural(open, 'change')} went into ${repo.main} since its last full run, so this may not be yours: land sweep tells.\n` : lane?.name === 'quick' ? 'If it is the quick check that is out of date, --full "<why>" runs the full ones instead.\n' : ''
+        throw new Stop(`Not landed: ${f.name} failed.\n${f.text}\n${maybe}${next} Don't change a test to get past it.`)
       }
       for (const name of ran.filter(n => n !== 'ci')) {
         if (change.is.passed[name] === tree) continue // the same files passed it before
-        const bad = await check(repo, change, name, rules.checks[name], rules.minutes)
+        const quick = lane?.name === 'quick' ? rules.lanes.quick[name.slice(6)] : undefined
+        if (quick) writeFileSync(change.path('files.txt'), `${lane.paths.join('\n')}\n`)
+        const bad = await check(repo, change, name, quick?.run ?? rules.checks[name], rules.minutes, quick && { LAND_FILES: change.path('files.txt') })
         if (bad) fail(bad)
         change.save({ passed: { ...change.is.passed, [name]: tree } })
       }
@@ -505,6 +536,9 @@ async function go(repo, o) {
       const notes = [
         ...(verdict ? [`Land-Review: ${verdict}`] : []),
         `Land-Checks: ${ran.length > 0 ? ran.map(k => (k === 'ci' ? rules.ci : k)).join(', ') : 'none'}`,
+        ...(lane ? [`Land-Lane: ${lane.name} (${lane.why})${lane.name === 'quick' ? `, ${Math.round((Date.now() - t0) / 1000)} s` : ''}`] : []),
+        ...(o.undo ? [`Land-Undoes: ${o.undo}`] : []),
+        ...(fixes ? [`Land-Fixes: ${fixes}`] : []),
         ...(skip.size > 0 ? [`Land-Skipped: ${[...skip].join(', ')} (${why})`] : []),
       ]
       const sha = await commit(repo, change, { message: o.message && line(o.message), notes })
@@ -532,6 +566,158 @@ async function go(repo, o) {
   } finally {
     leave()
   }
+}
+
+// ---- lanes: quick changes go in on a few checks, and the full set looks at main later ----
+
+const LOOK = 100
+/** Main's commits back to the newest one the full checks passed on. `open` has the ones after it, newest first. */
+async function mainState(repo, rules) {
+  const want = [...Object.keys(rules.checks), ...(rules.ci ? [rules.ci] : [])]
+  const swept = existsSync(join(repo.store, 'sweep.result')) ? readJson(join(repo.store, 'sweep.result')) : {}
+  const log = (await repo.git('log', '--first-parent', `-${LOOK}`, '--format=%H%x1f%ct%x1f%s%x1f%(trailers:key=Land-Checks,valueonly,separator=%x2C)%x1e', repo.target)).split('\x1e').map(r => r.trim()).filter(Boolean)
+  const runs = {}
+  let isSilent = false
+  if (rules.ci) {
+    const r = await (await github(repo))(`actions/workflows/${rules.ci}/runs?per_page=100&status=completed`)
+    isSilent = r.code !== 0
+    for (const w of r.code === 0 ? (JSON.parse(r.out).workflow_runs ?? []) : []) if (['success', 'failure', 'timed_out'].includes(w.conclusion)) runs[w.head_sha] ??= w.conclusion === 'success'
+  }
+  const isGreen = (sha, checks) => {
+    const ran = checks.split(',').map(s => s.trim())
+    if (want.every(w => ran.includes(w)) || swept.good === sha) return true
+    return Object.keys(rules.checks).length === 0 ? runs[sha] : runs[sha] === false ? false : undefined
+  }
+  const open = []
+  let isRed
+  for (const r of log) {
+    const [sha, at, subject, checks] = r.split('\x1f')
+    const green = swept.culprit && swept.tip === sha ? false : isGreen(sha, checks)
+    isRed ??= green === undefined ? undefined : !green
+    if (green) return { open, isRed, isKnown: true, isSilent: isSilent && open.length > 0, good: sha }
+    open.push({ sha, at: Number(at) * 1000, subject, isBad: green === false, isLanded: checks !== '' })
+  }
+  return { open, isRed, isKnown: false, isSilent }
+}
+
+async function pickLane(repo, rules, base, asked) {
+  const files = await filesIn(repo, base, 'HEAD')
+  const paths = [...new Set(files.flatMap(f => [f.path, f.was]))]
+  const lines = (await repo.git('diff', '--numstat', ...PLAIN, base, 'HEAD')).split('\n').reduce((n, l) => n + l.split('\t').slice(0, 2).reduce((m, x) => m + (Number(x) || 0), 0), 0)
+  const state = await mainState(repo, rules)
+  return { ...laneOf({ paths, lines, asked }, rules, state), paths, open: state.open.length }
+}
+
+async function showLane(repo, rules) {
+  const lane = await pickLane(repo, rules, await repo.git('merge-base', repo.target, 'HEAD'))
+  say(`${lane.name}: ${lane.why}`)
+}
+
+const UNDO = 'Undo '
+/** Sweep and undo switch commits, so they stay out of the folder a person works in. */
+async function ownFolder(repo) {
+  const note = join(repo.store, 'sweep.folder') // which worktree and branch, for one that was stopped halfway
+  const was = existsSync(note) ? readJson(note) : {}
+  if (repo.branch === '' && was.top === repo.top) {
+    await repo.git('checkout', '-q', '-f', was.branch)
+    repo.branch = was.branch
+  }
+  const isLinked = lstatSync(join(repo.top, '.git')).isFile()
+  const own = (await repo.git('log', '--format=%s', `${repo.target}..HEAD`)).split('\n').filter(s => s && !(was.top === repo.top && s.startsWith(UNDO)))
+  if (isLinked && repo.branch !== '' && own.length === 0 && !(await isDirty(repo, '--untracked-files=no'))) writeFileSync(note, JSON.stringify({ top: repo.top, branch: repo.branch }))
+  else
+    throw new Stop('Run this in a worktree of its own that holds no work: land start sweep, install what the project needs, and run it there.', 2)
+}
+
+async function sweep(repo, rules) {
+  await ownFolder(repo)
+  const file = join(repo.store, 'sweep.result')
+  const state = await mainState(repo, rules)
+  if (state.open.length === 0) return say(`Nothing to check: the full set has passed on ${state.good.slice(0, 9)}, the newest commit.`)
+  const change = { slug: 'sweep', path: n => join(repo.store, `sweep.${n}`), save() {} }
+  const full = async (sha, again, only) => {
+    for (const [name, command] of Object.entries(rules.checks)) {
+      if (only && only !== name) continue
+      await repo.git('checkout', '-q', '-f', '--detach', sha)
+      const bad = await check(repo, change, name, command, rules.minutes)
+      if (bad) return bad
+    }
+    return rules.ci && (!only || only === 'ci') ? ci(repo, rules, sha, change, again) : undefined
+  }
+  const list = state.open
+  const tip = list[0]
+  const name = c => `${c.sha.slice(0, 9)} ${c.subject}`
+  let culprit
+  let first
+  try {
+    say(`Full checks on ${name(tip)}, which has ${plural(list.length, 'change')} that none has covered ...`)
+    first = await full(tip.sha)
+    const second = first && (await full(tip.sha, first.id)) // once more, so that a flaky test undoes nobody's work
+    if (!second) {
+      writeFileSync(file, JSON.stringify({ good: tip.sha }))
+      new Change(repo).save({ landed: await repo.git('rev-parse', repo.branch) }) // done with: land tidy takes the worktree
+      return say(first ? `Passed the second time. ${first.name} is flaky, which hides real failures: the flaky-test skill is for that.\n${first.text}` : `Passed: ${plural(list.length, 'change')} covered.`)
+    }
+    first = second
+    let [bad, good] = [0, list.length]
+    if (!state.isKnown) {
+      if (list.length > 1 ? await full(list.at(-1).sha, undefined, first.name) : true) throw new Stop(`${repo.main} fails, and no commit is known that passed: it failed already at ${name(list.at(-1))}. Nothing to undo. Fix it, or tell the person.\n${first.text}`)
+      good = list.length - 1
+    }
+    while (good - bad > 1) {
+      const mid = (bad + good) >> 1
+      if (list[mid].isBad || (await full(list[mid].sha, undefined, first.name))) bad = mid
+      else good = mid
+    }
+    culprit = list[bad]
+  } finally {
+    await repo.git('checkout', '-q', '-f', repo.branch)
+  }
+  writeFileSync(file, JSON.stringify({ tip: tip.sha, culprit: culprit.sha, subject: culprit.subject, failed: first.name, isLanded: culprit.isLanded }))
+  throw new Stop(`${repo.main} fails its full checks since ${name(culprit)}.\n${first.text}\nUntil this is settled, every change gets the full checks.\n- You see the cause and it is small: fix it on a branch of its own and land it with --fixes ${culprit.sha.slice(0, 9)}. One try.\n- ${culprit.isLanded ? 'Otherwise: land undo, here. The work stays in its commit.' : "Otherwise tell the person. It didn't come in through land, so it isn't yours to take out."}`)
+}
+
+async function undo(repo, rules) {
+  const file = join(repo.store, 'sweep.result')
+  const { culprit, subject, failed, isLanded } = existsSync(file) ? readJson(file) : {}
+  if (!culprit) throw new Stop('Nothing to undo: land sweep has to find the change first.', 2)
+  if (!(await mainState(repo, rules)).isRed) throw new Stop(`${repo.main} has changed since that sweep and isn't known to fail. Run land sweep again.`)
+  if (!isLanded) throw new Stop(`${culprit.slice(0, 9)} didn't come in through land, so a person put it there. Tell them; it isn't yours to take out.`)
+  await ownFolder(repo)
+  await repo.git('reset', '-q', '--hard', repo.target)
+  if ((await repo.tryGit('revert', '--no-commit', culprit)).code !== 0) {
+    await repo.tryGit('revert', '--abort')
+    await repo.git('reset', '-q', '--hard', repo.target)
+    throw new Stop(`${culprit.slice(0, 9)} can't be taken out by itself: later changes build on it. Fix it with --fixes ${culprit.slice(0, 9)}, or tell the person.`)
+  }
+  await repo.git('commit', '-q', '--no-verify', '-m', `${UNDO}"${subject}"\n\nThe full checks fail since it went in: ${failed}.`)
+  try {
+    await go(repo, { undo: culprit })
+  } catch (e) {
+    await repo.tryGit('reset', '-q', '--hard', repo.target) // so that it can simply be run again
+    throw e
+  }
+  rmSync(file, { force: true })
+  say(`Its work is still in ${culprit.slice(0, 9)}. Tell the person in one line what was undone and why.`)
+}
+
+async function showReport(repo, rules, days) {
+  if (!(days > 0)) throw new Stop('land report [days]', 2)
+  const log = (await repo.git('log', '--first-parent', `--since=${Math.ceil(days)} days ago`, `--format=%H%x1f%ct%x1f%s${['Checks', 'Lane', 'Undoes', 'Fixes'].map(k => `%x1f%(trailers:key=Land-${k},valueonly,separator=%x2C)`).join('')}%x1e`, repo.target)).split('\x1e').map(r => r.trim()).filter(Boolean)
+  const commits = log.map(r => r.split('\x1f').map(s => s.trim())).map(([sha, at, subject, checks, lane, undoes, fixes]) => ({ sha, at: Number(at) * 1000, subject, checks, lane, undoes, fixes }))
+  const runs = []
+  if (rules.ci) {
+    const api = await github(repo)
+    const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+    for (let page = 1; page <= 10; page++) {
+      const r = await api(`actions/workflows/${rules.ci}/runs?per_page=100&page=${page}&status=completed&created=%3E%3D${since}`)
+      const got = r.code === 0 ? (JSON.parse(r.out).workflow_runs ?? []) : []
+      runs.push(...got.map(w => ({ sha: w.head_sha, branch: w.head_branch ?? '', conclusion: w.conclusion, took: (Date.parse(w.updated_at) - Date.parse(w.run_started_at ?? w.created_at)) / 1000 })))
+      if (got.length < 100) break
+    }
+  }
+  const { open, isKnown } = await mainState(repo, rules)
+  say(report({ commits, runs, open: isKnown ? open : [], days }))
 }
 
 // ---- the rest ----
@@ -641,12 +827,12 @@ export async function main(argv) {
   const { values: o, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { skip: { type: 'string' }, why: { type: 'string' }, answer: { type: 'string' }, reviewer: { type: 'string' }, message: { type: 'string', short: 'm' }, from: { type: 'string' }, local: { type: 'boolean' } },
+    options: { skip: { type: 'string' }, why: { type: 'string' }, answer: { type: 'string' }, reviewer: { type: 'string' }, message: { type: 'string', short: 'm' }, from: { type: 'string' }, local: { type: 'boolean' }, full: { type: 'string' }, fixes: { type: 'string' } },
   })
   const [what, ...words] = positionals
   const text = words.join(' ')
   if (what === 'reviewer') return setReviewer(text)
-  if (!['start', 'go', 'park', 'drop', 'tidy', 'status', 'log'].includes(what)) {
+  if (!['start', 'go', 'park', 'drop', 'tidy', 'status', 'log', 'lane', 'sweep', 'undo', 'report'].includes(what)) {
     const own = readFileSync(fileURLToPath(import.meta.url), 'utf8').split(/\r?\n/).slice(1)
     say(own.slice(0, own.findIndex(l => !l.startsWith('//'))).map(l => l.slice(3)).join('\n'))
     throw new Stop('', what === undefined ? 0 : 2)
@@ -656,6 +842,12 @@ export async function main(argv) {
   if (what === 'go') return go(repo, o)
   if (what === 'tidy') return tidy(repo)
   if (what === 'status') return status(repo)
+  if (['lane', 'sweep', 'undo', 'report'].includes(what)) {
+    await repo.fetch()
+    const rules = await repo.rules()
+    if (!rules.lanes) throw new Stop(`Lanes are off here: ${RULES} on ${repo.main} has no "lanes", so every change gets the full checks. references/lanes.md in the land skill says how the person turns them on.`, 2)
+    return what === 'lane' ? showLane(repo, rules) : what === 'sweep' ? sweep(repo, rules) : what === 'undo' ? undo(repo, rules) : showReport(repo, rules, Number(text || 21))
+  }
   if (what === 'log') {
     await repo.fetch()
     const n = Number(text || 20)

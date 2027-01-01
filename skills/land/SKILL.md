@@ -25,6 +25,24 @@ It works only where the main branch has a `.land.json`. No file there: use the r
    with `--answer "<what you did about each>"`. Say why when you reject one.
 5. "Landed" is done. From the main checkout, `land tidy` removes the worktree.
 
+## Lanes
+
+Only where `.land.json` has `"lanes"`; otherwise every change gets every check. `land lane` says which one a branch is
+in and why.
+
+- **quick:** the checks picked by what changed, run here in seconds, and the review. The full set looks at main later.
+- **full:** every check before main.
+- **person:** `land` refuses it. Park it and open a pull request from the parked branch.
+
+The paths and the size decide, and you can only ask for more: `--full "<why>"` when a mistake would be noticed late, or
+is hard to take back once people use it (a data format, a public interface, a price, a promise to a customer).
+
+`land sweep`, in a worktree of its own, runs the full set on main. When it fails it finds the change that did it. Fix that
+one if the cause is plain and small, one try, landed with `--fixes <commit>`; otherwise `land undo` takes it out. Tell the
+person only what was undone, or that neither worked.
+
+Setting them up, running the sweep on a schedule and reading `land report`: `references/lanes.md`.
+
 ## What to skip
 
 You know what you built, so you decide. `--skip <names> --why "<one line>"`; the reason goes into the commit.
@@ -46,6 +64,8 @@ You have two runs. Read the output and choose:
 - **Your change broke it:** fix the cause, run that one check yourself until it passes, then the second `land go`.
 - **It has nothing to do with your change:** it fails on main too, or the machine was at fault. `--skip <check> --why
   "<how you know>"`, and tell the person.
+- **The check is out of date:** it asks for a file, a tool or a version that is gone. A quick one: `--full "<why>"`. Else
+  `--skip <check> --why "<what changed>"`, go on with your work, and land the repaired check as its own change.
 - **You can't fix it now:** `land park "<what is left>"`. It is pushed as `parked/<name>` for someone to go on with.
 - **It isn't worth it:** `land drop "<why>"`.
 

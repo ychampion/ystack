@@ -5,6 +5,7 @@
 ### Off until you turn it on
 
 - **`context-meter` 0.6.0: `pace`.** When the weekly plan limit runs well ahead of the week (at least 30% used and 15 points ahead), you get a notification and Claude gets one note: keep the task whole, but start fewer agents and add no rounds you didn't ask for. It speaks again every 15 points and never stops work. Until now the only sign was a short message at 90%, which nobody sees during an unattended run. In a replay of a real week that ended at 99% on day 5, it would have spoken 26 hours in. Turn it on with `/ystack on plan-pace`.
+- **`land`: lanes, an experiment.** With `"lanes"` in `.land.json` on main, the paths and the size of a change decide how it gets in: `quick` (a review and the checks that fit what changed, in seconds), `full` (every check first, as now) or `person` (parked for a pull request). `land sweep` runs the full set on main, and when it fails finds the change that did it; that change is fixed in one try or taken out with `land undo`, its work kept. The quick lane closes by itself while main fails, after 10 changes or 24 hours without a full run, and on the day you set as the end of the trial. `level` fits it to the project: `throwaway`, `normal` or `critical`. `land report` says what was saved and what broke. How to choose the rules: [skills/land/references/lanes.md](skills/land/references/lanes.md). Without `"lanes"` nothing changes.
 
 ### New skill
 
