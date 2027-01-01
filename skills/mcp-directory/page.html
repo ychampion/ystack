@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ystack MCP directory</title>
+<meta name="claude:search" content="A directory of MCP servers for coding agents. You pick what your agent can't see, such as production errors or the real database, and get the official servers that show it, what each can change, whether it can be limited to reading, its context cost and the command to connect it. White page with black redaction bars and a yellow highlighter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#111,#f2f2ee);--soft:light-dark(#595959,#a9a9a3);--line:light-dark(#dcdcdc,#333);--fill:light-dark(#f3f3f1,#1e1e1d);--mark:#ffe23d;--on-mark:#111;--bar:light-dark(#111,#f2f2ee)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",Helvetica,Arial,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1180px;margin:0 auto;padding-inline:clamp(18px,4vw,44px)}
+header{display:flex;justify-content:space-between;gap:16px;padding-block:20px;font-weight:600}
+header span{color:var(--soft);font-weight:400}
+a{color:inherit;text-underline-offset:3px}
+a:hover,a:focus-visible{background:var(--mark);color:var(--on-mark);outline:0}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:clamp(34px,5.4vw,64px);line-height:1.06;font-weight:600;letter-spacing:-.025em;padding-top:clamp(20px,4vw,48px)}
+fieldset{border:0;padding:0;margin:0}
+legend{padding:0}
+.views{display:flex;flex-wrap:wrap;gap:4px 6px;margin:22px 0 30px -12px}
+.views label,.agents label{cursor:pointer;position:relative}
+.views input,.agents input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.views span{display:block;padding:7px 12px;font-size:clamp(19px,2.1vw,25px);line-height:1.25;font-weight:500;color:var(--soft)}
+.views span:hover{color:var(--ink)}
+.views input:checked+span{background:var(--mark);color:var(--on-mark)}
+.views input:focus-visible+span,.agents input:focus-visible+span{text-decoration:underline;text-underline-offset:4px}
+.said{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--fill)}
+.said div{padding:22px clamp(18px,2.6vw,30px) 26px}
+.said div+div{border-left:1px solid var(--line)}
+.said h2{font-size:15px;font-weight:500;color:var(--soft);margin-bottom:8px}
+.said p{font-size:clamp(18px,1.9vw,22px);line-height:1.4}
+.bar{background:var(--bar);color:transparent;user-select:none;border-radius:1px}
+mark{background:var(--mark);color:var(--on-mark);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:.06em 0}
+.sample{font-size:14px;color:var(--soft);margin-top:10px}
+.agents{margin:44px 0 22px}
+.agents legend{font-weight:500;margin-bottom:6px}
+#agents{display:flex;flex-wrap:wrap;gap:2px 4px;margin-left:-12px}
+.agents span{display:block;padding:10px 12px;color:var(--soft)}
+.agents input:checked+span{background:var(--ink);color:var(--bg)}
+article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:18px clamp(24px,5vw,72px);padding:34px 0 38px;border-top:1px solid var(--line)}
+article h3{font-size:clamp(25px,2.6vw,32px);line-height:1.15;font-weight:600;letter-spacing:-.015em}
+.by{color:var(--soft)}
+.gives{margin-top:12px}
+dl{display:grid;grid-template-columns:118px minmax(0,1fr);gap:9px 16px;margin-bottom:20px}
+dt{color:var(--soft)}
+.meter{display:block;height:8px;background:var(--fill);margin-top:7px;max-width:300px}
+.meter i{display:block;height:100%;background:var(--ink)}
+.cmd{background:var(--fill)}
+pre{margin:0;padding:14px 16px 10px;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+button{display:block;margin-left:auto;min-height:44px;padding:0 18px;border:0;background:var(--ink);color:var(--bg);font:500 15px "Instrument Sans",Helvetica,Arial,sans-serif;cursor:pointer}
+button:hover,button:focus-visible{background:var(--mark);color:var(--on-mark);outline:0}
+.skip{margin-top:12px;color:var(--soft)}
+.first{background:var(--mark);color:var(--on-mark);padding:12px 16px;margin-bottom:12px}
+.links{margin-top:12px;color:var(--soft)}
+footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(28px,6vw,80px);border-top:1px solid var(--line);margin-top:30px;padding-block:44px 64px}
+footer h2{font-size:25px;line-height:1.2;font-weight:600;margin-bottom:12px}
+footer li{margin-bottom:10px}
+footer ul{padding-left:18px}
+footer p+p{margin-top:12px}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+@media(max-width:760px){.said,article,footer{grid-template-columns:minmax(0,1fr)}.said div+div{border-left:0;border-top:1px solid var(--line)}dl{grid-template-columns:96px minmax(0,1fr)}.views span{padding-block:9px}header{padding-block:16px}}
+</style>
+</head>
+<body>
+<header>ystack MCP directory<span id="date"></span></header>
+<main>
+<form>
+<fieldset><legend><h1>My agent can't see</h1></legend><div class="views" id="views"></div></fieldset>
+<section class="said" aria-live="polite"><div><h2>What it says now</h2><p id="before"></p></div><div><h2>What it says once it can look</h2><p id="after"></p></div></section>
+<p class="sample">Made-up example.</p>
+<fieldset class="agents"><legend>Commands for</legend><div id="agents"></div></fieldset>
+</form>
+<div id="list"></div>
+</main>
+<footer>
+<section><h2>Let your agent choose</h2><p>The <code>mcp-directory</code> skill reads your project, suggests the few servers it points at with the reason for each, or says that you need none. You connect them yourself.</p><p><code>npx skills add ychampion/ystack</code></p></section>
+<section><h2>How a server gets in</h2><p>Its maker runs it and links to it from their own docs. The address, the sign-in, the read-only setting and the command were read there on the date shown. That is a check of who made it and what it can do, not an audit of its code.</p></section>
+<section style="grid-column:1/-1"><h2>Official, and left out</h2><ul id="out"></ul></section>
+</footer>
+<script>
+{
+const D=/*DATA*/null
+const $=id=>document.getElementById(id)
+const esc=t=>String(t).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)
+const most=Math.max(...D.servers.map(s=>s.cost.tokens||0))
+const nf=new Intl.NumberFormat('en-US')
+const all={id:'all',says:'show all '+D.servers.length,servers:D.servers.map(s=>s.id)}
+const views=[...D.views,all]
+let agent=Object.keys(D.agents)[0]
+try{const a=localStorage.getItem('agent');if(D.agents[a])agent=a}catch{}
+const fromHash=()=>views.find(v=>'#'+v.id===location.hash)||views[0]
+let view=fromHash()
+const cost=s=>s.cost.tokens?`about ${nf.format(s.cost.tokens)} tokens, ${s.cost.tools} tools<span class="meter"><i style="width:${Math.max(1.5,100*s.cost.tokens/most)}%"></i></span>`:`${s.cost.tools} ${s.cost.tools===1?'tool':'tools'}`
+const row=s=>{const c=s.connects[agent],first=s.cli&&s.cli.first
+return `<article><div><h3>${esc(s.name)}</h3>${s.by===s.name?'':`<p class="by">by ${esc(s.by)}</p>`}<p class="gives">${esc(s.gives)}</p>${s.cli&&!first?`<p class="skip">Or skip it: ${esc(s.cli.note)}</p>`:''}<p class="links"><a href="${esc(s.docs)}">${esc(s.name)} docs</a></p></div><div>
+${first?`<p class="first">Try this first: ${esc(s.cli.note)}</p>`:''}
+<dl><dt>Reading only</dt><dd>${s.readOnly?(s.readOnly.url?'Yes, the command below does it. ':'')+esc(s.readOnly.note||''):'No such setting in its docs'}</dd>
+<dt>Can change</dt><dd>${esc(s.writes)}</dd><dt>Sign-in</dt><dd>${esc(s.signIn)}</dd>${s.cost.tools?`<dt>Context</dt><dd>${cost(s)}</dd>`:''}${s.warning?`<dt>Careful</dt><dd>${esc(s.warning)}</dd>`:''}</dl>
+${c.command?`<div class="cmd"><pre>${esc(c.command)}</pre><button type="button" data-id="${esc(s.id)}">Copy</button></div>`:`<p>${esc(c.notes[0])}</p>`}
+${s.narrow?`<p class="skip">${esc(s.narrow)}</p>`:''}</div></article>`}
+const draw=()=>{
+document.querySelector('.said').hidden=document.querySelector('.sample').hidden=view===all
+document.querySelector('.said').style.display=view===all?'none':''
+if(view!==all){$('before').innerHTML=esc(view.before[0])+`<span class="bar" aria-label="unknown">${esc(view.before[1])}</span>.`;$('after').innerHTML=`<mark>${esc(view.after)}</mark>`}
+$('list').innerHTML=view.servers.map(id=>row(D.servers.find(s=>s.id===id))).join('')}
+const radios=(box,name,items,now,set)=>{$(box).innerHTML=items.map(([id,says])=>`<label><input type="radio" name="${name}" id="${name}-${id}" value="${id}"${id===now?' checked':''}><span>${esc(says)}</span></label>`).join('');$(box).addEventListener('change',e=>set(e.target.value))}
+radios('views','view',views.map(v=>[v.id,v.says]),view.id,id=>{view=views.find(v=>v.id===id);try{history.replaceState(null,'','#'+id)}catch{}draw()})
+radios('agents','agent',Object.entries(D.agents),agent,id=>{agent=id;try{localStorage.setItem('agent',id)}catch{}draw()})
+addEventListener('hashchange',()=>{view=fromHash();$('view-'+view.id).checked=true;draw()})
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=D.servers.find(s=>s.id===b.dataset.id).connects[agent].command;const done=x=>{b.textContent=x;setTimeout(()=>{b.textContent='Copy'},1600)};navigator.clipboard.writeText(t).then(()=>done('Copied'),()=>{getSelection().selectAllChildren(b.previousElementSibling);done('Selected')})})
+$('out').innerHTML=D.leftOut.map(x=>`<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join('')
+const checked=D.servers.map(s=>s.checked).sort()[0]
+$('date').textContent='Checked '+new Date(checked+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})
+draw()
+}
+</script>
+</body>
+</html>

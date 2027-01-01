@@ -33,6 +33,12 @@ Install them all with `./setup` from the root of this repo; it finds every folde
 | --- | --- | --- |
 | `openbase` | Browser work through [OpenBase](https://github.com/afterfault/openbase) first: opening pages, testing a localhost app or a UI change, forms, console and network, screenshots, signed-in sites (with a hand-off to you for logins), proof for a PR. Falls back to another browser tool, and says why, when OpenBase fails. | the OpenBase MCP server or CLI: `npx @afterfault/openbase connect <agent> --local` |
 
+## Connections
+
+| Skill | What it does | Needs |
+| --- | --- | --- |
+| `mcp-directory` | Which MCP server would help in this project, or that none would. A list of 24, each read at its maker's own docs: who runs it, how you sign in, its read-only setting, what it can change, what its tools cost in context where that could be measured, and when a command line does the same. A script reads the project's own files, names at most three with the evidence, and prints the command for your agent (any of the eight ystack installs into), reading only where the maker offers that. You run it and sign in; nothing is connected for you. `mcp.mjs page` writes the list as a page to browse. | Node 18+ |
+
 ## Engineering workflow
 
 | Skill | What it does |
