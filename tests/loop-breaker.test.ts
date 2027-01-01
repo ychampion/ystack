@@ -9,6 +9,7 @@ mock.module('claude-code', () => ({
   atom: (_: unknown, initial: unknown) => ({ value: initial }),
   read: async (_: unknown, a: { value: unknown }) => a.value,
   update: async (_: unknown, a: { value: unknown }, f: (v: unknown) => unknown) => void (a.value = f(a.value)),
+  memberOf: () => undefined, // tests/stops loads every mod in the same process
 }))
 const jsx = () => null
 mock.module('react/jsx-dev-runtime', () => ({ jsxDEV: jsx, Fragment: null }))
@@ -25,7 +26,7 @@ async function session() {
   const { register } = (await import(`${MOD}/hooks/register.tsx?${++loads}`)) as { register: (on: unknown, options: unknown) => void }
   const hooks: { event: string; run: (...a: unknown[]) => unknown }[] = []
   const files = new Map<string, string>()
-  const inbox: { question: string; context: string; options: string[] }[] = []
+  const inbox: { question: string; context: string; options: string[]; isBlocking: boolean }[] = []
   let opinions = 0
   let aborts = 0
   let step = 0
@@ -167,7 +168,7 @@ async function play(steps: Step[]) {
   let at = 0
   const seen = (r: Result) => {
     notes += r.context?.length ?? 0
-    return r.deny !== undefined || (r.context ?? []).some(c => c.includes('you have been stopped'))
+    return r.deny !== undefined || (r.context ?? []).some(c => c.includes('leave this step for now'))
   }
   for (const x of steps) {
     at++
@@ -196,23 +197,112 @@ if (process.env.LOOP_BREAKER_TABLE) {
 for (const [name, steps] of Object.entries({ ...ON_PURPOSE, ...LATER_ON_PURPOSE })) test(`not stopped: ${name}`, async () => expect((await play(steps)).stop).toBe(0))
 for (const [name, steps] of Object.entries({ ...LOOPS, ...LATER_LOOPS })) test(`stopped: ${name}`, async () => expect((await play(steps)).stop).toBeGreaterThan(0))
 
-/** A session stopped for running one failing command again and again. */
-async function stoppedSession() {
+const FAIL = { text: `Exit code 1\n${DB}`, isError: true }
+/** A session that ran one failing command until that step was set aside. */
+async function parkedSession() {
   const s = await session()
   await s.turn()
   let last: Result = {}
-  for (let i = 0; i < 5; i++) last = await s.bash('bun test db', { text: `Exit code 1\n${DB}`, isError: true })
+  for (let i = 0; i < 5; i++) last = await s.bash('bun test db', FAIL)
   return { ...s, last: (last.context ?? []).join('\n') }
 }
+/** One that did nothing else after that, and was stopped. */
+async function stoppedSession() {
+  const s = await parkedSession()
+  await s.bash('bun test db', FAIL)
+  return { ...s, last: (await s.bash('bun test db', FAIL)).deny ?? '' }
+}
+
+test('one step that repeats is set aside, and the rest of the work goes on', async () => {
+  const s = await parkedSession()
+  expect(s.last).toContain('leave this step for now, because the command "bun test db" has failed 5 times the same way')
+  expect(s.last).toContain('Finish the rest of your task without it')
+  expect(s.inbox).toMatchObject([{ isBlocking: false }])
+  expect((await s.bash('bun test db', FAIL)).deny).toBe(s.last)
+  for (const call of [{ tool: 'Bash', command: 'bun test cart' }, { tool: 'Agent', prompt: 'x' }, { tool: 'Write', file_path: 'src/cart.ts', content: 'v1' }]) expect((await s.act([call]))[0]!.deny).toBeUndefined()
+  // The edit may have been the fix, so the step can be tried again.
+  expect((await s.bash('bun test db')).deny).toBeUndefined()
+})
+
+test('an agent that does other work in between is never stopped, whatever it has to leave', async () => {
+  const s = await session()
+  for (let i = 0; i < 12; i++) {
+    for (let n = 0; n < 5; n++) await s.bash(`./step-${i}.sh`, { text: `Exit code 1\nerror: no service ${'abcdefghijkl'[i]}`, isError: true })
+    expect((await s.bash(`./step-${i}.sh`)).deny).toContain('leave this step')
+    expect((await s.act([{ tool: 'Write', file_path: `src/${i}.ts`, content: 'x' }]))[0]!.deny).toBeUndefined()
+  }
+})
+
+test('an edit made and undone again and again is set aside for that file only', async () => {
+  const s = await session()
+  const write = async (file_path: string, content: string) => (await s.act([{ tool: 'Write', file_path, content }]))[0]!
+  let last: Result = {}
+  for (let i = 0; i < 5; i++) last = await write('src/cart.ts', i % 2 ? 'B' : 'A')
+  expect(last.context?.join()).toContain('Edits to cart.ts are refused')
+  expect((await write('src/cart.ts', 'C')).deny).toBeDefined()
+  expect((await write('src/tax.ts', 'C')).deny).toBeUndefined()
+  expect((await write('src/cart.ts', 'C')).deny).toBeUndefined()
+})
+
+test("the night queue's next task starts without the stop of the one before; a note about the same task lifts nothing", async () => {
+  const s = await stoppedSession()
+  const night = { kind: 'plugin', name: 'night-shift' }
+  await s.say(night, 'night-shift: task #1 passed its soft budget ($41.00, 3.1h). Finish the slice you are in.')
+  expect((await s.bash('ls')).deny).toBeDefined()
+  expect((await s.say(night, 'Night-shift task 2/3 (unattended: the owner is away).')).context?.join()).toContain('the stop was for the task before this one')
+  expect((await s.bash('ls')).deny).toBeUndefined()
+})
+
+test('what may have fixed a parked step opens it again, whatever kind of work that was', async () => {
+  for (const call of [
+    { tool: 'Bash', command: 'npm run dev > /tmp/dev.log 2>&1 &' },
+    { tool: 'Bash', command: 'make db-up' },
+    { tool: 'Bash', command: 'docker-compose up -d' },
+    { tool: 'NotebookEdit', notebook_path: 'a.ipynb' },
+  ]) {
+    const s = await parkedSession()
+    await s.act([call])
+    expect([call, (await s.bash('bun test db')).deny]).toEqual([call, undefined])
+  }
+  // Looking around is no reason to try again, nor is the same work done twice.
+  const s = await session()
+  for (let i = 0; i < 5; i++) await s.act([{ tool: 'Bash', command: 'npm install' }]), await s.bash('bun test db', FAIL)
+  for (const command of ['npm install', 'git status', 'cat src/db.ts']) await s.bash(command)
+  expect((await s.bash('bun test db')).deny).toContain('leave this step')
+})
+
+test('an agent that gets on with the rest is not stopped for a look at the parked step now and then', async () => {
+  const s = await parkedSession()
+  for (let i = 0; i < 6; i++) {
+    for (let n = 0; n < 3; n++) expect((await s.bash(`git commit -qm "part ${i}.${n}"`)).deny).toBeUndefined()
+    expect((await s.bash('bun test db', FAIL)).context?.join() ?? '').not.toContain('you have been stopped')
+  }
+  expect((await s.bash('ls')).deny).toBeUndefined()
+})
+
+test('several calls of one request count once, so the agent reads that it should leave the step before it is stopped', async () => {
+  const s = await session()
+  const down = () => ({ text: 'Exit code 7\ncurl: (7) connection refused', isError: true })
+  for (const c of 'abcd') await s.act([{ tool: 'Bash', command: `curl ${c}.local` }], down)
+  await s.act(['e', 'a', 'b', 'c'].map(c => ({ tool: 'Bash', command: `curl ${c}.local` })), down)
+  expect((await s.bash('ls')).deny).toBeUndefined()
+})
+
+test("a parked step does not close off the decision inbox's own code", async () => {
+  const s = await parkedSession()
+  expect((await s.bash('bun test claude/mods/decision-inbox')).deny).toBeUndefined()
+  expect((await s.bash("sed -i s/open/answered/ /home/t/.claude/decision-inbox/D-1.json")).deny).toContain('Only the owner answers')
+})
 
 test('a stop says what it counted and how to resume, and leaves the agent its turn to answer', async () => {
   const s = await stoppedSession()
   expect(s.last).toContain('"bun test db" has failed 5 times the same way with nothing changed in between')
   expect(s.last).toContain('cannot connect to the database')
   expect(s.last).toContain('by typing any message in this session ("continue" is enough)')
-  expect(s.inbox).toHaveLength(1)
-  expect(s.inbox[0]!.question).toContain('failed 5 times')
-  expect(s.inbox[0]!.options).toContain('Carry on, the repeats were on purpose')
+  expect(s.inbox).toHaveLength(2)
+  expect(s.inbox[1]).toMatchObject({ isBlocking: true })
+  expect(s.inbox[1]!.question).toContain('failed 5 times')
+  expect(s.inbox[1]!.options).toContain('Carry on, the repeats were on purpose')
   expect(s.counts().aborts).toBe(0)
   // an agent that keeps trying to work is cut off
   for (let i = 0; i < 3; i++) expect((await s.bash('bun test db')).deny).toContain('Only the owner can resume you')
@@ -253,8 +343,8 @@ test('after a resume the same loop gets its full count again', async () => {
   const s = await stoppedSession()
   await s.say({ kind: 'composer' })
   const fail = { text: `Exit code 1\n${DB}`, isError: true }
-  for (let i = 0; i < 4; i++) expect((await s.bash('bun test db', fail)).context?.join() ?? '').not.toContain('you have been stopped')
-  expect((await s.bash('bun test db', fail)).context?.join()).toContain('you have been stopped')
+  for (let i = 0; i < 4; i++) expect((await s.bash('bun test db', fail)).context?.join() ?? '').not.toContain('leave this step')
+  expect((await s.bash('bun test db', fail)).context?.join()).toContain('leave this step')
 })
 
 test('attempts that all fail after a change each are nudged twice, and a real loop after them is still warned first', async () => {
@@ -265,9 +355,9 @@ test('attempts that all fail after a change each are nudged twice, and a real lo
     said.push(...((await s.bash('bun test cart', { text: `Exit code 1\n${CART}`, isError: true })).context ?? []))
   }
   expect(said).toHaveLength(2)
-  expect(said.join()).not.toContain('is stopped')
+  expect(said.join()).not.toContain('is set aside')
   for (let i = 0; i < 2; i++) said.push(...((await s.bash('bun test cart', { text: `Exit code 1\n${CART}`, isError: true })).context ?? []))
-  expect(said[2]).toContain('If it keeps repeating, this run is stopped and the owner is asked.')
+  expect(said[2]).toContain('If it keeps repeating, this step is set aside and you go on with the rest.')
 })
 
 test("a helper's fix is a change for the session that reruns the test", async () => {
@@ -282,8 +372,9 @@ test("a helper's fix is a change for the session that reruns the test", async ()
 test('a stopped helper is told to hand back, and its session goes on', async () => {
   const s = await session()
   let last: Result = {}
-  for (let i = 0; i < 5; i++) last = await s.bash('bun test db', { text: `Exit code 1\n${DB}`, isError: true }, 'helper')
-  expect(last.context?.join()).toContain('Hand back now')
+  for (let i = 0; i < 7; i++) last = await s.bash('bun test db', { text: `Exit code 1\n${DB}`, isError: true }, 'helper')
+  expect(last.deny).toContain('Hand back now')
+  expect((await s.bash('ls', {}, 'helper')).deny).toBeDefined()
   expect((await s.bash('ls')).deny).toBeUndefined()
 })
 

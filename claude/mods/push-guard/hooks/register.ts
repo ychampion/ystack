@@ -411,7 +411,7 @@ export const register: Register = (on, options) => {
         why.push(...(await check($, w, placed, cfg, notes)))
       }
     }
-    if (why.length > 0 && cfg.mode === 'block') return { deny: `push-guard stopped this command.\n\n${[...new Set(why)].join('\n\n')}` }
+    if (why.length > 0 && cfg.mode === 'block') return { deny: `push-guard stopped this command. The rest of your task goes on.\n\n${[...new Set(why)].join('\n\n')}` }
     if (why.length > 0) {
       notes.unshift(`push-guard is in warn mode, so this command ran, but it would have stopped it. Check the result, and tell the user if any of this went wrong:\n\n${[...new Set(why)].join('\n\n')}`)
     }

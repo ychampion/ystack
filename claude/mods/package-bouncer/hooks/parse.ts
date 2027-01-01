@@ -18,6 +18,8 @@ export type Spec = {
   /** The argument as it appeared in the command. */
   raw: string
   source: SourceKind
+  /** Set for `npx` and its like, which run the project's own copy when there is one. */
+  isRun?: true
 }
 
 export type ParseResult = {
@@ -471,6 +473,8 @@ function npmInstall(args: string[], flagsWithValues = NPM_VALUE_FLAGS): { specs:
   return { specs, otherRegistry }
 }
 
+const ran = (specs: Spec[]): Spec[] => specs.map(s => ({ ...s, isRun: true as const }))
+
 /** npx / bunx / pnpm dlx / yarn dlx / npm exec: `-p pkg` names packages, else the first positional is one. */
 function npxLike(args: string[]): Spec[] {
   const pkgs: string[] = []
@@ -535,7 +539,7 @@ function parseNpm(args: string[]): Spec[] {
   if (sub === undefined) return []
   const rest = args.slice(args.indexOf(sub) + 1)
   if (NPM_INSTALL_SUBS.has(sub)) return npmInstall(rest).specs
-  if (sub === 'exec' || sub === 'x') return npxLike(rest)
+  if (sub === 'exec' || sub === 'x') return ran(npxLike(rest))
   if (sub === 'create' || sub === 'init' || sub === 'innit') return npmCreate(rest)
   return []
 }
@@ -545,7 +549,7 @@ function parseBun(args: string[]): Spec[] {
   if (sub === undefined) return []
   const rest = args.slice(args.indexOf(sub) + 1)
   if (sub === 'add' || sub === 'a' || sub === 'install' || sub === 'i') return npmInstall(rest).specs
-  if (sub === 'x') return npxLike(rest)
+  if (sub === 'x') return ran(npxLike(rest))
   if (sub === 'create' || sub === 'c' || sub === 'init') return sub === 'init' ? [] : npmCreate(rest)
   return []
 }
@@ -958,9 +962,9 @@ function parseSegment(words: string[], shell: Shell, acc: ParseResult, depth: nu
   }
 
   if (base === 'npm') acc.specs.push(...parseNpm(args))
-  else if (base === 'npx') acc.specs.push(...npxLike(args))
+  else if (base === 'npx') acc.specs.push(...ran(npxLike(args)))
   else if (base === 'bun') acc.specs.push(...parseBun(args))
-  else if (base === 'bunx') acc.specs.push(...npxLike(args))
+  else if (base === 'bunx') acc.specs.push(...ran(npxLike(args)))
   else if (base === 'pnpm') acc.specs.push(...parsePnpm(args))
   else if (base === 'pnpx') acc.specs.push(...npxLike(args))
   else if (base === 'yarn') acc.specs.push(...parseYarn(args))
@@ -985,7 +989,7 @@ export function parseInstalls(command: string, shell: Shell): ParseResult {
   collect(command, shell, acc, 0)
   const seen = new Set<string>()
   acc.specs = acc.specs.filter(s => {
-    const k = `${s.ecosystem}|${s.source}|${s.name}|${s.version ?? ''}`
+    const k = `${s.ecosystem}|${s.source}|${s.name}|${s.version ?? ''}|${s.isRun ?? ''}`
     if (seen.has(k)) return false
     seen.add(k)
     return true

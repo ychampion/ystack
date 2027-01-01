@@ -11,9 +11,11 @@ import {
   evidencePack,
   firstNote,
   hashText,
+  isWork,
   mayChange,
   newLoop,
   normCommand,
+  parkedCommands,
   observeCommand,
   observeFile,
 } from './signals.ts'
@@ -28,6 +30,18 @@ const steps = new Map<string, number>() // how many model requests each loop has
 const stopped = new Map<string, { text: string; refused: number }>() // what a stopped loop is told, and how often it was
 let mainTurn: string | undefined
 
+// Work that got somewhere: an edit, a helper started, or a command that isn't only looking and succeeded, each once.
+// Any of it may have been what a parked step needed.
+let moves = 0
+const moved = new Set<string>()
+
+/** One step that is set aside while the rest of the work goes on. It opens again with the next move. */
+type Parked = { text: string; sig: Signal; at: number; commands: string[]; file?: string }
+const parked = new Map<string, Parked[]>()
+/** Requests in a row, with no move between them, that parked a step or tried a parked one: at STRIKES the agent is stopped. */
+const strikes = new Map<string, { at: number; count: number; step?: number }>()
+const STRIKES = 3
+
 // Changes by any loop: a subagent's fix is a change for the session that reruns the test. The same command run
 // again (an install, a sed) is not a new change.
 let changes = 0
@@ -36,6 +50,14 @@ const changed = new Set<string>()
 /** What a stop refuses: running, editing, and handing the work to another agent. Reading and answering stay possible. */
 const WORK = new Set(['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task'])
 const INBOX = 'decision-inbox'
+const isNightTask = (o: { kind: string; name?: string }, text: string) => o.kind === 'plugin' && o.name === 'night-shift' && /^Night-shift task \d/.test(text)
+
+const parkText = (sig: Signal): string =>
+  [
+    `loop-breaker: leave this step for now, because ${describe(sig)}${sig.error && sig.kind === 'command' ? ` (last error: ${sig.error})` : ''}.`,
+    `${sig.kind === 'revert' ? `Edits to ${sig.what} are` : sig.kind === 'error' ? 'The commands that ran into it are' : 'It is'} refused until something has changed that could give another result.`,
+    `Finish the rest of your task without it. Then say what you left, what you tried and what you believe the cause is. If everything else needs it, say so now.`,
+  ].join(' ')
 
 const stopText = (loop: string, sig: Signal): string =>
   [
@@ -81,7 +103,26 @@ async function secondOpinion($: EngineInterface, loop: string, s: LoopState, sig
     .catch(() => undefined)
   if (!r || !r.isAnswered)
     return `${firstNote(sig)} (A second opinion was asked for but did not come back${r ? `: ${r.reason}` : ''}.)`
-  return `loop-breaker: ${describe(sig)}.\nSECOND OPINION (a fresh look by the same model, ${m.model}, which saw none of your conversation):\n${r.text.trim()}\n\nWeigh this, write down what you now believe the cause is, then try something different.${sig.cap ? '' : ' If it keeps repeating, this run is stopped and the owner is asked.'}`
+  return `loop-breaker: ${describe(sig)}.\nSECOND OPINION (a fresh look by the same model, ${m.model}, which saw none of your conversation):\n${r.text.trim()}\n\nWeigh this, write down what you now believe the cause is, then try something different.${sig.cap ? '' : ' If it keeps repeating, this step is set aside and you go on with the rest.'}`
+}
+
+function strike(loop: string): boolean {
+  const was = strikes.get(loop)
+  const step = steps.get(loop)
+  if (was?.at === moves && step !== undefined && was.step === step) return false // it hasn't read the first answer yet
+  const count = (was?.at === moves ? was.count : 0) + 1
+  strikes.set(loop, { at: moves, count, ...(step === undefined ? {} : { step }) })
+  return count >= STRIKES
+}
+
+/** The step goes, the work stays: one thing that repeats is no reason to end a night's work. */
+async function park($: EngineInterface, loop: string, sig: Signal, s: LoopState): Promise<string> {
+  if (strike(loop)) return stopLoop($, loop, sig)
+  const text = parkText(sig)
+  const file = sig.kind === 'revert' ? sig.key?.slice('file '.length) : undefined
+  parked.set(loop, [...(parked.get(loop) ?? []).filter(p => p.sig.key !== sig.key), { text, sig, at: moves, commands: parkedCommands(s, sig), ...(file ? { file } : {}) }])
+  await tellOwner($, loop, sig, true).catch(() => undefined)
+  return text
 }
 
 async function stopLoop($: EngineInterface, loop: string, sig: Signal): Promise<string> {
@@ -100,18 +141,18 @@ function refuse($: EngineInterface, loop: string, stop: { text: string; refused:
   return { deny: stop.text }
 }
 
-async function tellOwner($: EngineInterface, loop: string, sig: Signal) {
+async function tellOwner($: EngineInterface, loop: string, sig: Signal, isParked = false) {
   const who = whoOf(loop)
   const home = ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')
   const now = await $.clock.now()
   const folder = (await $.session.root()).replace(/^.*[\\/]/, '')
   const decision = {
     id: `D-${now.toString(36).slice(-5)}`,
-    question: `${who} kept going in circles (${describe(sig)}) and was stopped. How should it go on?`,
+    question: `${who} kept going in circles (${describe(sig)}) and ${isParked ? 'left that step; it goes on with the rest' : 'was stopped'}. How should it go on?`,
     options: ['I will look at it myself', 'Try a different approach', 'Carry on, the repeats were on purpose', 'Drop this task'],
     recommended: 'I will look at it myself',
-    context: `It repeated the same thing several times, got a note to change course${loopOf(loop).level >= 2 ? ' and a second opinion' : ''}, and still did not move forward, so it was stopped to save time and cost. Nothing more happens until you decide.`,
-    isBlocking: true,
+    context: `It repeated the same thing several times, got a note to change course${loopOf(loop).level >= 2 ? ' and a second opinion' : ''}, and still did not move forward, so ${isParked ? 'that step is set aside until something changes. The rest of the work goes on, and nothing waits for you' : 'it was stopped to save time and cost. Nothing more happens until you decide'}.`,
+    isBlocking: !isParked,
     sessionId: await $.session.id(),
     ...(loop === 'main' ? {} : { agentId: loop }),
     from: loop === 'main' ? `${folder} (main)` : (names.get(loop) ?? 'subagent'),
@@ -119,6 +160,7 @@ async function tellOwner($: EngineInterface, loop: string, sig: Signal) {
     status: 'open',
   }
   if (home) await $.fs.write(`${home}/.claude/decision-inbox/${decision.id}.json`, JSON.stringify(decision)).catch(() => undefined)
+  if (isParked) return $.ui.toast(`loop-breaker: ${who} leaves ${bandWhat(sig)} and goes on with the rest`, { timeoutMs: 8000 })
   void $.ui.notify(`${who} kept going in circles and was stopped. Your call is in the inbox.`, { title: 'loop-breaker' }).catch(() => undefined)
   $.ui.toast(`loop-breaker: stopped ${who} (see /inbox)`, { timeoutMs: 8000 })
 }
@@ -134,13 +176,18 @@ export const register: Register = (on, options) => {
   // quoted go-ahead included, and nothing here can check it.
   on('prompt.submit', async ($, e, next) => {
     const o = e.origin
-    if (o.kind === 'composer' || o.kind === 'bridge' || (o.kind === 'sdk' && !e.isMeta) || (o.kind === 'plugin' && o.name === INBOX)) {
+    // The night queue starts its next task: the stop belonged to the one before. Its other notes are about the same task.
+    const isNextTask = isNightTask(o, e.text)
+    if (isNextTask || o.kind === 'composer' || o.kind === 'bridge' || (o.kind === 'sdk' && !e.isMeta) || (o.kind === 'plugin' && o.name === INBOX)) {
       const wasStopped = stopped.has('main')
       loops.clear()
       stopped.clear()
       changed.clear()
+      moved.clear()
+      parked.clear()
+      strikes.clear()
       await clearFlags($, () => false)
-      if (wasStopped) return next({ ...e, context: [...(e.context ?? []), 'loop-breaker: this message from the owner lifted the stop. All tools work again and every count starts at zero.'] })
+      if (wasStopped) return next({ ...e, context: [...(e.context ?? []), `loop-breaker: ${isNextTask ? 'the stop was for the task before this one' : 'this message from the owner lifted the stop'}. All tools work again and every count starts at zero.`] })
     }
     return next(e)
   })
@@ -180,6 +227,8 @@ export const register: Register = (on, options) => {
       loops.delete(id)
       steps.delete(id)
       stopped.delete(id)
+      parked.delete(id)
+      strikes.delete(id)
       await clearFlags($, f => f.loop !== id).catch(() => undefined)
     }
     return next(e)
@@ -191,9 +240,18 @@ export const register: Register = (on, options) => {
     if (stop && WORK.has(e.tool)) return refuse($, loop, stop)
     const isCmd = e.tool === 'Bash' || e.tool === 'PowerShell'
     const isEdit = e.tool === 'Edit' || e.tool === 'Write'
-    if (!isCmd && !isEdit) return next(e)
+    if (!isCmd && !isEdit) {
+      const ran = await next(e)
+      if (WORK.has(e.tool as string) && ran.deny === undefined && ran.isError !== true) moves++
+      return ran
+    }
     // The owner's answer is a file any process can write: while something is stopped, no agent touches that folder.
-    if (stopped.size > 0 && (isCmd ? e.command : e.file_path).includes(INBOX)) return { deny: 'loop-breaker: an agent is stopped and waits for the owner. Only the owner answers in the decision inbox.' }
+    const reaches = isCmd ? e.command : e.file_path
+    if (stopped.size > 0 ? reaches.includes(INBOX) : [...parked.values()].some(p => p.length > 0) && /\.claude[\\/]+decision-inbox/.test(reaches)) return { deny: 'loop-breaker: a question there is for the owner. Only the owner answers in the decision inbox.' }
+
+    const aside = (parked.get(loop) ?? []).find(p => (isCmd ? p.commands.includes(normCommand(e.command)) : p.file === e.file_path))
+    if (aside?.at === moves) return { deny: strike(loop) ? await stopLoop($, loop, aside.sig) : aside.text }
+    if (aside) parked.set(loop, parked.get(loop)!.filter(p => p !== aside))
 
     const stepNo = steps.get(loop) // undefined until the loop's first model request is heard
     const before = e.tool === 'Edit' ? await hashOf($, e.file_path) : undefined
@@ -209,6 +267,10 @@ export const register: Register = (on, options) => {
       }
       const text = ran.text ?? ''
       const isOk = ran.isError !== true && !/^Exit code [1-9]/.test(text)
+      if (isOk && isWork(e.command) && !moved.has(id)) {
+        moved.add(id)
+        moves++
+      }
       const run = { cmd: e.command, isOk, output: text, changes, ...(stepNo !== undefined ? { step: stepNo } : {}) }
       observed = observeCommand(loopOf(loop), run, repeats)
     } else {
@@ -217,7 +279,10 @@ export const register: Register = (on, options) => {
       const after = e.tool === 'Write' ? hashText(e.content) : await hashOf($, path)
       if (after === undefined) return ran
       observed = observeFile(loopOf(loop), path, after, before)
-      if (observed.isChange) changes++
+      if (observed.isChange) {
+        changes++
+        moves++
+      }
     }
     loops.set(loop, observed.state)
     if (observed.isProgress) await clearFlags($, f => f.loop !== loop)
@@ -231,7 +296,7 @@ export const register: Register = (on, options) => {
     let note: string
     if (step.action === 'note') note = firstNote(sig)
     else if (step.action === 'second-opinion') note = await secondOpinion($, loop, step.state, sig)
-    else note = await stopLoop($, loop, sig)
+    else note = await park($, loop, sig, step.state)
     return { ...ran, context: [...(ran.context ?? []), note] }
   }).catch(($, e, next) => next(e))
 
