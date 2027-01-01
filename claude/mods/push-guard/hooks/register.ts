@@ -355,7 +355,8 @@ const RELEVANT = /\b(git|gh|curl|invoke-restmethod|invoke-webrequest|irm|iwr)\b/
 
 export const register: Register = (on, options) => {
   const cfg = configFrom(options)
-  if (options.devServer === true) registerDevServer(on)
+  const keepsServersLocal = options.devServer !== false
+  if (keepsServersLocal) registerDevServer(on, cfg.mode === 'warn')
   if (options.strayFiles === true) registerStray(on)
 
   on('session.start', async ($, e, next) => {
@@ -374,7 +375,7 @@ export const register: Register = (on, options) => {
     const words = e.args.trim().split(/\s+/).filter(Boolean)
     if (words.length === 0) return { text: statusText(cfg) }
     const [verb, what, target] = words
-    if (verb === 'servers' && words.length === 1 && options.devServer === true) return { text: await serversText($) }
+    if (verb === 'servers' && words.length === 1 && keepsServersLocal) return { text: await serversText($) }
     if (verb !== 'allow' || what === undefined || !ALLOW_VERBS.has(what) || !target) {
       return { text: 'Usage: /push-guard, /push-guard allow public <owner/name>, /push-guard allow delete <target>, or /push-guard allow api <owner/name>.' }
     }

@@ -74,7 +74,7 @@ This installs all 43 mods plus the `self-learning` plugin, and on the first star
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 
-Anything new that changes how Claude works ships switched off, except [`test-guard`](claude/mods/test-guard/README.md), which is on. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
+Anything new that changes how Claude works ships switched off, except [`test-guard`](claude/mods/test-guard/README.md) and [`push-guard`](claude/mods/push-guard/README.md)'s check on dev servers, which are on. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
 
 Then run `/ystack-stats` to see what ystack would have saved on your last two weeks of logs, and `/ystack-setup` to walk through the recommended settings. Nothing changes until you Apply.
 

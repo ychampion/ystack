@@ -1,19 +1,23 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { agentServers, localForm, openServer, parseListeners, parseLsof, programOf } from '../hooks/servers.ts'
+import { agentServers, isElsewhere, localForm, openServer, parseListeners, parseLsof, programOf } from '../hooks/servers.ts'
 import { isAutoMerge, strays } from '../hooks/stray.ts'
 
-const ON = { options: { devServer: true } }
+const OFF = { options: { devServer: false } }
+const WARN = { options: { mode: 'warn' } }
 const refusal = (r: { deny?: string; text?: string; isError?: true }) => r.deny ?? (r.isError ? r.text : undefined)
 
-function shell(on: On): string[] {
+/** A laptop, unless `env` or `files` say otherwise. */
+function shell(on: On, env: Record<string, string> = {}, files: string[] = []): string[] {
   const seen: string[] = []
+  const vars: Record<string, string> = { OS: 'Windows_NT', ...env }
   on('session.cwd', async () => ({ value: 'C:/work' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', async (_, e) => ({ value: { command: e.name } }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('env.get', async () => ({ value: 'Windows_NT' as never }))
+  on('env.get', async (_, e) => ({ value: vars[e.name] as never }))
+  on('fs.exists' as never, ((_: unknown, e: { path: string }) => ({ value: files.includes(e.path) })) as never)
   on('tool.call', async (_, e) => {
     if (e.tool === 'Bash' || e.tool === 'PowerShell') seen.push(e.command)
     return { result: 'ok' }
@@ -64,23 +68,53 @@ test('a folder called build, and a proxy to localhost, do not make a server loca
   expect(openServer('npx http-server dist --proxy http://localhost:3000', 'bash')).toBe('http-server')
 })
 
-test('refused once with the local form; the second try runs', ON, async ($, on) => {
+test('on by default: refused once with the local form and the ways out; the second try runs', async ($, on) => {
   const seen = shell(on)
   const why = refusal(await $.tool.call({ tool: 'Bash', command: 'npx vite --host 0.0.0.0' })) ?? ''
   expect(why).toContain('npx vite --host 127.0.0.1')
   expect(why).toContain('CVE-2026-140097')
+  expect(why).toContain('run your command again')
+  expect(why).toContain('`devServer` under push-guard')
   expect(seen).toEqual([])
   await $.tool.call({ tool: 'Bash', command: 'npx vite --host 0.0.0.0' })
   expect(seen.length).toBe(1)
 })
 
-test('off, or asked for by the person, it runs', async ($, on) => {
+test('set to off, it runs', OFF, async ($, on) => {
   const seen = shell(on)
   await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })
   expect(seen.length).toBe(1)
 })
 
-test('the person wants to open it on a phone', ON, async ($, on) => {
+test('warn mode: it runs, and Claude hears once that it is open', WARN, async ($, on) => {
+  const seen = shell(on)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })).context?.join()).toContain('every machine on the network')
+  expect((await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })).context ?? []).toEqual([])
+  expect(seen.length).toBe(2)
+})
+
+test('in Codespaces it runs', async ($, on) => {
+  const seen = shell(on, { CODESPACES: 'true' })
+  await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })
+  expect(seen.length).toBe(1)
+})
+
+test('in a container it runs', async ($, on) => {
+  const seen = shell(on, {}, ['/.dockerenv'])
+  await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })
+  expect(seen.length).toBe(1)
+})
+
+test('which machines count as somewhere else', async () => {
+  const at = (values: (string | undefined)[], files: string[] = []) => isElsewhere(values.map(async v => v), async f => files.includes(f))
+  for (const v of ['true', '10.0.0.2 51000 10.0.0.1 22', 'Ubuntu', 'podman']) expect([v, await at([undefined, v])]).toEqual([v, true])
+  expect(await at([], ['/run/.containerenv'])).toBe(true)
+  expect(await at([undefined, 'false', '', '0'])).toBe(false)
+  // What can't be read never makes a laptop look like a server.
+  expect(await isElsewhere([Promise.reject(new Error('no'))], () => Promise.reject(new Error('no')))).toBe(false)
+})
+
+test('the person wants to open it on a phone', async ($, on) => {
   const seen = shell(on)
   await $.prompt.submit({ text: 'start it so I can open it on my phone' } as Parameters<typeof $.prompt.submit>[0])
   await $.tool.call({ tool: 'Bash', command: 'npx vite --host' })

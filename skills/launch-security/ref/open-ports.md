@@ -72,5 +72,5 @@ Vite, Astro and Django stay local by themselves. These don't, so add the flag:
 | `http-server` | `-a 127.0.0.1` |
 | `parcel` | `--host 127.0.0.1` |
 
-To show a phone, open it for that session and close it after. In Claude Code, ystack's `push-guard` stops an open one
-when its `devServer` setting is on.
+To show a phone, open it for that session and close it after. In Claude Code, ystack's `push-guard` stops one nobody
+asked to open, once; the same command again goes through.
