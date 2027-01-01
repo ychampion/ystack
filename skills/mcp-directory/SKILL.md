@@ -37,7 +37,7 @@ this project, whether it can be limited to reading, what it could change, and it
 
 ## Connect
 
-`mcp connect <id> --agent <claude-code|codex|opencode|antigravity|devin|hermes|openclaw|gemini>` prints the command.
+`mcp connect <id> --agent <claude-code|codex|opencode|antigravity|devin|hermes|openclaw|grok>` prints the command.
 Where the maker has a read-only address, that is the one it prints. Limit it to one project where the entry says how:
 `--param project_ref=<id>` puts that in the address.
 

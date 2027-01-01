@@ -1350,19 +1350,19 @@
   "leftOut": [
     {
       "name": "Clerk",
-      "why": "Official, but it can't be limited to reading: the sign-in grants everything, and one of its tools creates a production instance for good."
+      "why": "It can't be limited to reading: the sign-in grants everything, and one of its tools creates a production instance for good."
     },
     {
       "name": "Resend",
-      "why": "Official, but it sends real email, lists well over a hundred tools and has no read-only way in."
+      "why": "It sends real email, lists well over a hundred tools and has no read-only way in."
     },
     {
       "name": "Prisma",
-      "why": "Official, but it manages Prisma's own hosting, not your database, and can't be limited to reading."
+      "why": "It manages Prisma's own hosting, not your database, and can't be limited to reading."
     },
     {
       "name": "AWS",
-      "why": "Official, but its script tool can make any call your account allows; the aws command line with a read-only profile does the same with less."
+      "why": "Its script tool can make any call your account allows; the aws command line with a read-only profile does the same with less."
     },
     {
       "name": "Shopify",
