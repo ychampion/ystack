@@ -18,6 +18,8 @@ numbers.
 - A regression: it got slower between two versions (for that, bisect it with the benchmark as the
   test; see step 2).
 
+Slow CI, and it isn't clear what to cut? `../packs/packs/ci/PACK.md` has a script that shows which job everybody waits for.
+
 Skip it for code that runs once and already finishes in a time nobody minds.
 
 ## Procedure

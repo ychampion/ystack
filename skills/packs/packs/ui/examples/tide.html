@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crossing to Skerrow</title>
+<!-- Technique: one height map, drawn as an engraving by a fragment shader. The water level is a number, so the
+     coastline, the sand, the lines along the shore and the headline all move with the one control.
+     No libraries and no image files. Skerrow is made up. MIT, part of ystack. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&display=swap">
+<style>
+  :root { --ink: #0c2b3d; --sea: #c9dfe3; --land: #fbfdfb; --sand: #f3d27a; }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { font: 400 17px/1.45 "Schibsted Grotesk", "Avenir Next", "Segoe UI", sans-serif; color: var(--ink); background: var(--sea); overflow: hidden }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100% }
+  main { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 3.2vw, 48px); pointer-events: none }
+  h1 { font-weight: 600; font-size: clamp(34px, 5.6vw, 88px); line-height: .98; letter-spacing: -.035em; max-width: 11ch; text-wrap: balance }
+  @media (min-width: 900px) { h1 { margin-left: 24vw; max-width: 12ch } }
+  .day { pointer-events: auto; background: var(--land); padding: 18px 22px 14px; width: min(560px, 100%) }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px }
+  output { font-weight: 600 }
+  svg { display: block; width: 100%; height: 72px; margin: 10px 0 0; overflow: visible }
+  input { display: block; width: 100%; height: 44px; margin: -22px 0 0; appearance: none; background: none; cursor: ew-resize }
+  input::-webkit-slider-thumb { appearance: none; width: 12px; height: 34px; background: var(--ink) }
+  input::-moz-range-thumb { border: 0; border-radius: 0; width: 12px; height: 34px; background: var(--ink) }
+  input:focus-visible { outline: none } input:focus-visible::-webkit-slider-thumb { background: #b3261e } input:focus-visible::-moz-range-thumb { background: #b3261e }
+</style>
+<canvas aria-hidden="true"></canvas>
+<main>
+  <h1 aria-live="polite">The causeway opens twice a day</h1>
+  <div class="day">
+    <div class="row"><label for="t">Time of day</label><output id="read" for="t"></output></div>
+    <svg viewBox="0 0 240 72" preserveAspectRatio="none" aria-hidden="true"><g id="open" fill="#f3d27a"></g><path id="curve" fill="none" stroke="#0c2b3d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    <input id="t" type="range" min="0" max="23.99" step="0.05" value="9.5">
+  </div>
+</main>
+<script>
+// ---- This subject only. Everything on the page is worked out from these three numbers and the clock.
+const ROAD = 2.1, HIGH = 3.4, RANGE = 2.2 // metres: height of the causeway; hour of high water; half the tide's range
+const level = t => 2.6 + RANGE * Math.cos((2 * Math.PI * (t - HIGH)) / 12.42)
+const isDry = t => level(t) < ROAD
+const clock = t => `${String(Math.floor(t) % 24).padStart(2, '0')}:${String(Math.floor((t % 1) * 60)).padStart(2, '0')}`
+const until = (t, want) => { for (let d = 0; d < 13; d += 1 / 60) if (isDry(t + d) === want) return d }
+const span = h => { const m = Math.max(1, Math.round(h * 60)); return m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} h ${m % 60} min` }
+
+const $ = s => document.querySelector(s)
+const slider = $('#t'), calm = matchMedia('(prefers-reduced-motion: reduce)')
+$('#curve').setAttribute('d', 'M' + Array.from({ length: 241 }, (_, x) => `${x} ${(66 - level(x / 10) * 12.5).toFixed(1)}`).join('L'))
+for (let x = 0, from; x <= 240; x++) { // one block for each time the road is dry
+  if (x < 240 && isDry(x / 10)) from ??= x
+  else if (from !== undefined) { $('#open').innerHTML += `<rect x="${from}" width="${x - from}" height="72"/>`; from = undefined }
+}
+
+function say(t) {
+  const h = isDry(t) ? `Walk to Skerrow for the next ${span(until(t, false))}` : `The causeway is under water for ${span(until(t, true))}`
+  if ($('h1').textContent !== h) $('h1').textContent = h
+  $('#read').textContent = `${clock(t)}, water at ${level(t).toFixed(1)} m`
+  slider.setAttribute('aria-valuetext', `${clock(t)}. ${h}`)
+}
+
+// ---- To reuse: the shader's line(), light and hatching, and the loop at the end that draws only on change.
+const canvas = $('canvas'), gl = canvas.getContext('webgl2', { antialias: false })
+const TOP = (2.6 + RANGE).toFixed(1) // high water
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 size; uniform float scale, tide, wide; uniform vec2 sun; out vec4 color;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }
+// ---- This subject only: metres above the chart's zero. Swap this function for a texture read and the rest works on any picture.
+float land(vec2 p) {
+  float n = fbm(p * 2.6 + 7.), fine = fbm(p * 9.);
+  float h = -9. + n * 9.;
+  vec2 q = (p - vec2(.62, .10)) / vec2(.50, .36);
+  q += .55 * (vec2(fbm(p * 3.1 + 2.), fbm(p * 3.1 + 19.)) - .5);
+  h += (30. + 22. * fine) * exp(-dot(q, q) * (1.3 + 1.5 * n));
+  h += 46. * smoothstep(-1.02, -2.0, p.x + .5 * n - .18 * p.y);
+  float x = clamp(p.x, -1.5, .42), bend = -.16 + .17 * sin(x * 2.3 + .5) + .05 * fine;
+  float d = length(vec2(p.x - x, p.y - bend));
+  return max(h, ${ROAD.toFixed(1)} + .25 - 1100. * d * d * d - 22. * d + (fine - .5) * .5);
+}
+// A line of constant width on screen, wherever v crosses a whole number. Where lines would crowd closer than about
+// three pixels it fades to the flat tone they add up to, or steep slopes would shimmer.
+float line(float v, float w) { float f = max(fwidth(v), 1e-4);
+  return mix(1. - smoothstep(w - .6, w + .6, abs(fract(v - .5) - .5) / f), min(1., 2. * w * f), smoothstep(.3, .6, f)); }
+void main() {
+  vec2 px = gl_FragCoord.xy / scale;
+  vec2 p = (gl_FragCoord.xy - size * (wide > 1. ? vec2(.56, .50) : vec2(.40, .46))) / size.y * (wide > 1. ? 2. : 2.9);
+  float h = land(p), e = .004, over = h - tide;
+  vec3 n = normalize(vec3(land(p - vec2(e, 0)) - land(p + vec2(e, 0)), land(p - vec2(0, e)) - land(p + vec2(0, e)), e * 300.));
+  float light = clamp(dot(n, normalize(vec3(sun, .75))), 0., 1.);
+  vec3 INK = vec3(.047, .169, .239), SEA = vec3(.788, .875, .890), LAND = vec3(.984, .992, .984), SAND = vec3(.953, .824, .478);
+  float ink = 0.; vec3 c;
+  if (over > 0.) {
+    c = mix(SAND, LAND, smoothstep(${TOP} - .15, ${TOP} + .15, h));       // wet at high water: sand
+    if (h > ${TOP}) {
+      ink = max(line(h / 6., .55), line(h / 30., 1.2));                   // contours
+      float cut = (px.x + px.y) / 5.2, dark = .68 * smoothstep(.80, .15, light); // slopes away from the sun: cut lines, thicker where darker
+      ink = max(ink, step(.02, dark) * (1. - smoothstep(dark * .5 - .12, dark * .5 + .12, abs(fract(cut) - .5))));
+    } else { vec2 g = fract(px / 6.) - .5; ink = .55 * (1. - smoothstep(.10, .22, length(g))) * smoothstep(0., .8, over); } // stipple
+  } else {
+    c = SEA; float deep = sqrt(-over);                                    // lines follow the shore and thin out to sea
+    ink = line(deep * 4.2, .5) * smoothstep(2.9, .2, deep) * .85;
+  }
+  ink = max(ink, 1. - smoothstep(.6, 1.9, abs(over) / max(fwidth(over), 1e-4))); // the waterline itself
+  color = vec4(mix(c, INK, clamp(ink, 0., 1.)), 1);
+}`
+let draw = () => {}
+if (gl) {
+  const prog = gl.createProgram()
+  for (const [type, src] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,0,1);}'], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(prog, s)
+  }
+  gl.linkProgram(prog); gl.useProgram(prog)
+  const u = n => gl.getUniformLocation(prog, n), U = { size: u('size'), scale: u('scale'), tide: u('tide'), sun: u('sun'), wide: u('wide') }
+  draw = t => {
+    const s = Math.min(devicePixelRatio, 2), w = Math.round(innerWidth * s), h = Math.round(innerHeight * s)
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h) }
+    const a = Math.PI * (1 - (t - 5) / 15) // the light goes round with the hour
+    gl.uniform2f(U.size, w, h); gl.uniform1f(U.scale, s); gl.uniform1f(U.tide, level(t)); gl.uniform1f(U.wide, w / h); gl.uniform2f(U.sun, Math.cos(a), .55)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+}
+// It draws only when something changed: nothing runs while nobody touches it.
+let shown = Number(slider.value), goal = shown, frame = 0, last = 0
+const step = ms => {
+  shown += (goal - shown) * (calm.matches ? 1 : 1 - Math.exp(-(ms - last) / 110)) // by time, so a slow screen arrives just as soon
+  last = ms
+  if (Math.abs(goal - shown) < .002) shown = goal
+  draw(shown); say(shown); frame = shown === goal ? 0 : requestAnimationFrame(step)
+}
+const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(step) } }
+slider.oninput = () => { goal = Number(slider.value); wake() }
+addEventListener('resize', wake)
+if (!calm.matches) shown = 6.2 // arrive on a falling tide
+wake()
+</script>
+</html>

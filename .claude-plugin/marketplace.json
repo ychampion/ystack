@@ -142,6 +142,10 @@
       "source": "./claude/mods/user-voice"
     },
     {
+      "name": "packs",
+      "source": "./claude/mods/packs"
+    },
+    {
       "name": "twins",
       "source": "./claude/mods/twins"
     },
