@@ -4,6 +4,7 @@
 //   - names the skill when the wording is clear (about 50 tokens),
 //   - shows Claude the short index once per session when a message may be real work (about 400 tokens),
 //   - says nothing for answers, small edits, commands and quick questions.
+//   - lists the reference packs when the person writes #packs or "refer to packs" (about 300 tokens), never otherwise.
 // While Claude works it also watches for three moments that call for a skill whatever was asked (see `midTask`).
 // It also lets Claude read the plugin's own library without a permission prompt. Any error says nothing.
 import fs from 'node:fs'
@@ -11,6 +12,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { asked, note } from '../library/packs/scripts/lib.mjs'
+import { find } from '../library/packs/scripts/packs.mjs'
 import { isWork, pick, TRIGGERS } from './triggers.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -72,6 +75,22 @@ export function advise(prompt, state, known = []) {
   return { state }
 }
 
+/** What Claude is told when the person asks for packs; undefined when they don't, or when the `packs` mod answers on this computer. */
+export function packsAsked(prompt, cwd, env = process.env) {
+  const text = typed(prompt)
+  if (!/pack/i.test(text) || /^\s*\//.test(text)) return undefined
+  if (env.CLAUDE_CODE_REMOTE !== 'true') {
+    try {
+      if (fs.readFileSync(path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'plugins', 'installed_plugins.json'), 'utf8').includes('"packs@ystack"')) return undefined
+    } catch {
+      // no plugins installed there
+    }
+  }
+  const packs = find({ cwd: cwd || process.cwd() })
+  const want = asked(text, packs)
+  return want && note(packs, want.names)
+}
+
 const CHECK = /\b(?:test|tests|vitest|jest|pytest|tsc|typecheck|lint|clippy|build|cargo (?:check|run)|go vet|playwright|rspec|phpunit|gradlew?|mvn|xcodebuild|ctest)\b/i
 const TEST = /test|spec|jest|playwright/i
 const MIGRATION = /(?:^|[\\/])(?:migrations?|migrate|alembic[\\/]versions)[\\/][^\\/]+\.(?:sql|py|rb|ts|js|php|go|kt)$/i
@@ -130,8 +149,11 @@ export function handle(input, env = process.env) {
   const before = load(file)
   const known = listed(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'))
   let said
-  if (event === 'UserPromptSubmit') said = advise(input.prompt, before, known)
-  else if (event === 'PostToolUse' || event === 'PostToolUseFailure') said = midTask(input, before, known)
+  if (event === 'UserPromptSubmit') {
+    // They said where to look, so the skill index can wait for another message.
+    const packs = packsAsked(input.prompt, input.cwd, env)
+    said = packs ? { text: packs, state: before } : advise(input.prompt, before, known)
+  } else if (event === 'PostToolUse' || event === 'PostToolUseFailure') said = midTask(input, before, known)
   else return {}
   if (JSON.stringify(said.state) !== JSON.stringify(before)) save(file, said.state)
   return said.text ? { hookSpecificOutput: { hookEventName: event, additionalContext: said.text } } : {}

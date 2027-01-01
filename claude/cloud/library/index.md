@@ -42,6 +42,7 @@ Only when the person asks for one by name:
 - diagnosing-bugs
 - grilling
 - improve-codebase-architecture
+- packs
 - retro
 - teach
 - to-questionnaire
