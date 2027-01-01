@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { type Io } from '../claude/mods/ystack-setup/hooks/autoupdate.ts'
+import { mcpLine } from '../claude/mods/ystack-setup/hooks/mcps.ts'
 import { AGENTS, connect, connected, load, packages, page, stale, suggest, tickets } from '../skills/mcp-directory/scripts/mcp.mjs'
 
 const root = join(import.meta.dir, '..')
@@ -208,4 +210,45 @@ test('the page holds every server and cannot be broken out of', () => {
   expect(html).not.toContain('</script><b>')
   expect(html).not.toContain('/*DATA*/null')
   expect(html).toContain('$& x')
+})
+
+describe('the line in ystack-setup', () => {
+  const io = (kept: Map<string, unknown>, out = '', ran: string[] = []): Io => ({ // a machine with ystack in /home/u/ystack
+    run: async (argv, init) => {
+      if (argv[0] === 'node') return (ran.push(argv.join(' ')), { exitCode: 0, stdout: out, stderr: '' }) as never
+      const repo = init!.cwd!.replace(/-tree$/, '')
+      return (repo === '/work/none' ? { exitCode: 128, stdout: '', stderr: '' } : { exitCode: 0, stdout: `${init!.cwd}\n${repo}/.git\n`, stderr: '' }) as never
+    },
+    exists: async () => true,
+    read: async p => (p.endsWith('marketplace.json') ? '{"name": "ystack"}' : undefined),
+    list: async () => [],
+    realPath: async () => undefined,
+    env: async () => '/home/u',
+    isWindows: false,
+    get: async k => kept.get(k),
+    set: async (k, v) => void kept.set(k, v),
+    now: async () => 0,
+    pause: async () => undefined,
+  })
+
+  test('once per project, with the names; silent when nothing fits', async () => {
+    const kept = new Map<string, unknown>()
+    const ran: string[] = []
+    const found = JSON.stringify({ picks: [{ name: 'Sentry' }, { name: 'Neon' }] })
+    expect(await mcpLine(io(kept, found, ran), '/work/a')).toContain('This project uses Sentry and Neon,')
+    expect(await mcpLine(io(kept, found, ran), '/work/a')).toBeUndefined()
+    expect(ran.length).toBe(1)
+    // Another worktree of it, a folder that is no repo, and the home folder kept in git: nothing is even looked at.
+    for (const dir of ['/work/a-tree', '/work/none', '/home/u']) expect([dir, await mcpLine(io(kept, found, ran), dir)]).toEqual([dir, undefined])
+    expect(ran.length).toBe(1)
+    expect(await mcpLine(io(kept, '{"picks":[]}', ran), '/work/b')).toBeUndefined()
+    expect(kept.get('mcpSeen')).toEqual(['/work/a/.git', '/work/b/.git'])
+  })
+
+  test('reads what the script prints', () => {
+    const dir = project({ 'package.json': pkg({ '@sentry/node': '1' }) })
+    const out = execFileSync(process.execPath, [SCRIPT, 'suggest', dir, '--json'], { encoding: 'utf8', env: { ...process.env, HOME: box, USERPROFILE: box } })
+    expect(JSON.parse(out).picks).toEqual([{ id: 'sentry', name: 'Sentry', why: ['@sentry/node in package.json'] }])
+    expect(readFileSync(join(root, 'claude/mods/ystack-setup/hooks/register.tsx'), 'utf8')).toContain('opts.mcpLine === true')
+  })
 })
