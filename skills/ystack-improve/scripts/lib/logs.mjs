@@ -17,6 +17,11 @@ export const clip = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`)
 const flat = s => (typeof s === 'string' ? s : JSON.stringify(s) ?? '').replace(/\s+/g, ' ').trim()
 /** Keys go out before text is cut, or half a key would stay. The first cut only keeps huge texts cheap. */
 const safe = (s, n) => clip(redact(clip(s, n * 3 + 2000)), n)
+/** The start and the end of an output: a traceback names its error last. */
+function ends(s, n) {
+  const text = redact(s.length > 30_000 ? `${s.slice(0, 15_000)}\n${s.slice(-15_000)}` : s)
+  return text.length <= n ? text : `${text.slice(0, n / 2)}\n…\n${text.slice(-n / 2)}`
+}
 
 /** Transcript files, newest first. `roots` keeps one project, its worktrees and the folders under them; without it, every project. */
 export function transcripts({ logs, roots, days, now = Date.now() }) {
@@ -58,6 +63,9 @@ const NOT_TYPED = /^(?:<(?!pasted_content)|\[Request interrupted|Caveat: |This s
 const DENIED = /^The user doesn't want to (?:proceed with this tool use|take this action)/
 const SAID_WHY = /the user said:\s*([\s\S]+)$/i
 
+/** How Claude Code was started when a program sent the prompts: `claude -p`, the Agent SDK, the GitHub action. */
+const PROGRAM = /^(?:sdk-|mcp$|claude-code-github-action)/
+
 const textOf = c => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '')
 
 const pathOf = input => [input?.file_path, input?.notebook_path].find(p => typeof p === 'string') ?? ''
@@ -79,7 +87,8 @@ export function callLine(tool, given) {
  * { k: 'do', tool, line, input, isError, out } or { k: 'say', text }.
  */
 export async function readSession(file, { roots, seen } = {}) {
-  const s = { id: '', path: file.path, isAgent: file.isAgent, cwd: '', branch: '', model: '', start: '', turns: [], calls: 0, skills: new Set() }
+  const s = { id: '', path: file.path, isAgent: file.isAgent, isProgram: false, cwd: '', branch: '', model: '', start: '', turns: [], calls: 0, skills: new Set() }
+  let isByHand = false
   const open = new Map()
   const counted = new Set()
   let turn
@@ -110,6 +119,7 @@ export async function readSession(file, { roots, seen } = {}) {
     s.id ||= j.sessionId ?? ''
     s.start ||= j.timestamp ?? ''
     s.branch ||= j.gitBranch ?? ''
+    if (PROGRAM.test(j.entrypoint ?? '')) s.isProgram = true
     const content = j.message.content
     if (j.type === 'assistant') {
       const m = j.message
@@ -137,7 +147,7 @@ export async function readSession(file, { roots, seen } = {}) {
     for (const r of results) {
       const step = open.get(r.tool_use_id)
       const out = textOf(r.content)
-      if (step) Object.assign(step, { isError: r.is_error === true, out: safe(out.trim(), 700) })
+      if (step) Object.assign(step, { isError: r.is_error === true, out: r.is_error === true ? ends(out.trim(), 700) : safe(out.trim(), 700) })
       if (turn && DENIED.test(out)) turn.denied.push({ line: step?.line ?? '', why: safe(SAID_WHY.exec(out)?.[1]?.trim() ?? '', 600) })
     }
     if (results.length > 0) continue
@@ -146,9 +156,31 @@ export async function readSession(file, { roots, seen } = {}) {
     const name = /<command-name>\/?([^<]+)<\/command-name>/.exec(text)?.[1]
     if (name) s.skills.add(name.trim())
     if (!text || j.isMeta || j.isCompactSummary || (j.origin?.kind !== undefined && !PERSON.has(j.origin.kind)) || NOT_TYPED.test(text)) continue
+    if (j.origin?.kind === 'human') isByHand = true
     begin(safe(text, 6000), safe(ownWords(text), 4000), j)
   }
+  // An app built on the SDK can say that a person typed it.
+  if (isByHand) s.isProgram = false
   return s.turns.length > 0 ? s : undefined
+}
+
+/**
+ * Which sessions count. The ones a program started are not the person's words, so they stay out; but a chat in an app built
+ * on the Agent SDK looks the same from outside, so those that went on with prompts of their own are counted apart.
+ * `also` is 'apps' to keep those chats, 'scripted' to keep everything.
+ */
+export function byHand(sessions, also) {
+  const mine = sessions.filter(s => !s.isAgent)
+  const programs = mine.filter(s => s.isProgram)
+  const shape = t => t.you.slice(0, 200).toLowerCase().replace(/[\d\s]+/g, ' ')
+  const later = s => s.turns.filter(t => t.you).slice(1)
+  // The same follow-up in three sessions is a script's too.
+  const sent = new Map()
+  for (const s of programs) for (const text of new Set(later(s).map(shape))) sent.set(text, (sent.get(text) ?? 0) + 1)
+  const chats = programs.filter(s => later(s).some(t => sent.get(shape(t)) < 3))
+  const kept = new Set(also === 'scripted' ? programs : also === 'apps' ? chats : [])
+  const ids = new Set(mine.filter(s => !s.isProgram || kept.has(s)).map(s => s.id))
+  return { sessions: sessions.filter(s => !s.isProgram || kept.has(s) || (s.isAgent && ids.has(s.id))), left: programs.length - kept.size, chats: chats.filter(s => !kept.has(s)).length }
 }
 
 export function isInside(cwd, root) {
