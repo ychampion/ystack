@@ -19,7 +19,8 @@ export function pick(changed, tests, read) {
     return parts[0] === 'skills' || parts[0] === 'ops' ? [parts.slice(0, 2)] : parts[0] === 'claude' ? [parts.slice(0, 3)] : []
   }).map(parts => parts.join('/')))]
   return tests.filter(t => {
-    if (!SLOW.includes(t.replace(/\.test\.ts$/, '')) || changed.includes(`tests/${t}`)) return true
+    const name = t.replace(/\.test\.ts$/, '')
+    if (!SLOW.includes(name) || changed.some(p => p === `tests/${t}` || p.startsWith(`tests/${name}/`))) return true // its helpers are in tests/<name>/
     const text = read(t)
     return names.some(n => text.includes(n) || text.includes(n.split('/').map(s => `'${s}'`).join(', ')))
   })
