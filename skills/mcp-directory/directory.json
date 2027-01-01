@@ -1,0 +1,1372 @@
+{
+  "about": "MCP servers checked by hand at their makers' own docs. \"Checked\" means the maker, address, sign-in, read-only way in and install command were read there on that date. Nobody has audited the code.",
+  "views": [
+    {
+      "id": "errors",
+      "says": "production errors",
+      "before": [
+        "Checkout probably fails because ",
+        "the price is missing"
+      ],
+      "after": "TypeError in applyDiscount, line 42. First seen in release 4.2, 214 people so far.",
+      "servers": [
+        "sentry",
+        "datadog",
+        "grafana"
+      ]
+    },
+    {
+      "id": "database",
+      "says": "the real database",
+      "before": [
+        "I assume the column is called ",
+        "user_id"
+      ],
+      "after": "orders.customer_id, a uuid with no index. The slow query scans 1.2 million rows.",
+      "servers": [
+        "supabase",
+        "neon",
+        "mongodb",
+        "planetscale",
+        "firebase",
+        "bigquery"
+      ]
+    },
+    {
+      "id": "tickets",
+      "says": "the ticket",
+      "before": [
+        "ENG-214 seems to be about ",
+        "the export button"
+      ],
+      "after": "ENG-214: exports over 10 MB time out. The last comment says to stream them.",
+      "servers": [
+        "linear",
+        "atlassian"
+      ]
+    },
+    {
+      "id": "specs",
+      "says": "the spec",
+      "before": [
+        "The spec likely wants ",
+        "one step"
+      ],
+      "after": "The spec has two steps, and step one is skipped for invited people.",
+      "servers": [
+        "notion",
+        "atlassian"
+      ]
+    },
+    {
+      "id": "deploys",
+      "says": "why the deploy failed",
+      "before": [
+        "The build may be missing ",
+        "a package"
+      ],
+      "after": "Build stopped after 38 seconds: DATABASE_URL is not set for preview deploys.",
+      "servers": [
+        "vercel",
+        "cloudflare",
+        "railway"
+      ]
+    },
+    {
+      "id": "people",
+      "says": "what people do",
+      "before": [
+        "Most people should finish ",
+        "the signup"
+      ],
+      "after": "4 in 10 leave at the phone number. Before last week it was 1 in 10.",
+      "servers": [
+        "posthog"
+      ]
+    },
+    {
+      "id": "payments",
+      "says": "the payments",
+      "before": [
+        "The webhook should arrive as ",
+        "paid"
+      ],
+      "after": "The test event is invoice.payment_failed, and it was retried three times.",
+      "servers": [
+        "stripe"
+      ]
+    },
+    {
+      "id": "design",
+      "says": "the design",
+      "before": [
+        "The gap looks like about ",
+        "16 pixels"
+      ],
+      "after": "Gap 20, radius 6, and the colour is the surface-2 variable.",
+      "servers": [
+        "figma"
+      ]
+    },
+    {
+      "id": "browser",
+      "says": "its own page running",
+      "before": [
+        "The button should now ",
+        "open the menu"
+      ],
+      "after": "The click throws in the console, and the menu sits behind the header at 375 pixels.",
+      "servers": [
+        "openbase",
+        "playwright",
+        "chrome-devtools"
+      ]
+    },
+    {
+      "id": "library-docs",
+      "says": "the current docs",
+      "before": [
+        "This option used to be called ",
+        "revalidate"
+      ],
+      "after": "That option was renamed two versions ago. Here is the new one, with an example.",
+      "servers": [
+        "context7"
+      ]
+    },
+    {
+      "id": "chat",
+      "says": "the conversation",
+      "before": [
+        "I think you agreed on ",
+        "the first idea"
+      ],
+      "after": "On Tuesday the team chose the second option, because of the refund rule.",
+      "servers": [
+        "slack"
+      ]
+    },
+    {
+      "id": "pull-requests",
+      "says": "the pull request",
+      "before": [
+        "The review probably asks for ",
+        "more tests"
+      ],
+      "after": "Two comments are open: one on the lock, one on the missing test for it.",
+      "servers": [
+        "github"
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "by": "Sentry",
+      "gives": "Production errors with their stack traces, releases and who they hit, without anyone pasting them in.",
+      "docs": "https://mcp.sentry.dev/",
+      "registry": "io.github.getsentry/sentry-mcp",
+      "url": "https://mcp.sentry.dev/mcp",
+      "signIn": "Sentry account, in the browser",
+      "readOnly": {
+        "url": "https://mcp.sentry.dev/mcp?access=inspect",
+        "note": "Sentry's docs describe it for sign-in with a token, so check on the sign-in page that it says reading only."
+      },
+      "narrow": "One project: put /{organization}/{project} after /mcp in the address.",
+      "writes": "Resolves and assigns issues; changes projects, alert rules and dashboards.",
+      "cost": {
+        "tools": 56,
+        "tokens": null,
+        "how": "counted in Sentry's source for the read-only set; 86 in all"
+      },
+      "cli": {
+        "bin": "sentry",
+        "note": "The Sentry CLI covers much of the same ground."
+      },
+      "signs": {
+        "says": "\\bSentry\\b",
+        "deps": [
+          "@sentry/*",
+          "sentry-sdk",
+          "sentry_sdk",
+          "sentry-ruby",
+          "sentry-rails",
+          "github.com/getsentry/sentry-go",
+          "sentry",
+          "sentry/sentry-laravel",
+          "sentry_flutter",
+          "io.sentry",
+          "sentry-cocoa"
+        ],
+        "files": [
+          ".sentryclirc",
+          "sentry.properties",
+          "sentry.client.config.*",
+          "sentry.server.config.*"
+        ],
+        "env": [
+          "SENTRY_"
+        ]
+      },
+      "needs": [
+        "error",
+        "errors",
+        "exception",
+        "crash",
+        "stack trace",
+        "stacktrace",
+        "sentry",
+        "production bug"
+      ],
+      "also": [
+        "@sentry/mcp-server"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "by": "Supabase",
+      "gives": "The real schema, query results, logs and security advice of your project, instead of guesses from migration files.",
+      "docs": "https://supabase.com/docs/guides/ai-tools/mcp",
+      "registry": "com.supabase/mcp",
+      "url": "https://mcp.supabase.com/mcp",
+      "signIn": "Supabase account, in the browser",
+      "readOnly": {
+        "url": "https://mcp.supabase.com/mcp?read_only=true",
+        "note": null
+      },
+      "narrow": "Put project_ref=<project id> in the address for one project, features=database,docs for fewer tools.",
+      "writes": "Runs SQL and migrations, deploys functions, creates, pauses and restores projects.",
+      "warning": "Supabase advises connecting to production only when the task needs production evidence.",
+      "cost": {
+        "tools": 17,
+        "tokens": 3500,
+        "how": "measured on @supabase/mcp-server-supabase 0.23.0, read-only and one project; 37 tools and 7,700 tokens with everything on"
+      },
+      "cli": {
+        "bin": "supabase",
+        "note": "The Supabase CLI covers migrations, types and the local database."
+      },
+      "signs": {
+        "says": "\\bSupabase\\b",
+        "deps": [
+          "@supabase/supabase-js",
+          "@supabase/ssr",
+          "@supabase/auth-helpers-*",
+          "supabase",
+          "supabase_flutter"
+        ],
+        "files": [
+          "supabase/config.toml"
+        ],
+        "env": [
+          "SUPABASE_",
+          "NEXT_PUBLIC_SUPABASE_",
+          "VITE_SUPABASE_",
+          "EXPO_PUBLIC_SUPABASE_"
+        ]
+      },
+      "needs": [
+        "database",
+        "schema",
+        "sql",
+        "query",
+        "postgres",
+        "supabase",
+        "rows",
+        "table"
+      ],
+      "also": [
+        "@supabase/mcp-server-supabase"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "neon",
+      "name": "Neon",
+      "by": "Neon",
+      "gives": "Schema, query results and slow queries of your Neon database, on the branch you choose.",
+      "docs": "https://neon.com/docs/ai/neon-mcp-server",
+      "registry": "com.neon/mcp",
+      "url": "https://mcp.neon.tech/mcp",
+      "signIn": "Neon account, in the browser",
+      "readOnly": {
+        "url": "https://mcp.neon.tech/mcp?readonly=true",
+        "note": null
+      },
+      "narrow": "Put projectId=<project id> in the address for one project.",
+      "writes": "Creates and deletes projects and branches, runs any SQL, changes roles and spending limits.",
+      "warning": "Neon does not recommend it for production: development and testing only.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "Neon says well over a hundred tools with everything on"
+      },
+      "cli": {
+        "bin": "neon",
+        "note": "The Neon CLI covers branches and connection strings."
+      },
+      "signs": {
+        "says": "\\bNeon\\W{1,3}(?:Postgres|PostgreSQL|database|serverless|DB)|(?:Postgres|PostgreSQL|database) (?:on|via|with|in)? ?\\(?Neon\\b|neon\\.tech",
+        "deps": [
+          "@neondatabase/serverless",
+          "@neondatabase/api-client"
+        ],
+        "files": [
+          ".neon"
+        ],
+        "env": [
+          "NEON_"
+        ],
+        "hosts": [
+          "neon.tech"
+        ]
+      },
+      "needs": [
+        "database",
+        "schema",
+        "sql",
+        "query",
+        "postgres",
+        "neon",
+        "rows",
+        "table"
+      ],
+      "also": [
+        "@neondatabase/mcp-server-neon"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB",
+      "by": "MongoDB",
+      "gives": "Collections, their real document shapes, indexes and query plans.",
+      "docs": "https://www.mongodb.com/docs/mcp-server/get-started/",
+      "registry": "io.github.mongodb-js/mongodb-mcp-server",
+      "npm": {
+        "name": "mongodb-mcp-server",
+        "version": "3.6.0",
+        "args": [],
+        "readOnlyArgs": [
+          "--readOnly"
+        ],
+        "env": [
+          "MDB_MCP_CONNECTION_STRING"
+        ]
+      },
+      "signIn": "A connection string you put in your own environment as MDB_MCP_CONNECTION_STRING; use a database user that can only read",
+      "readOnly": {
+        "note": "The --readOnly flag."
+      },
+      "narrow": "Turn tools off by name or kind: --disabledTools atlas",
+      "writes": "Inserts, updates and deletes documents, drops collections, creates Atlas clusters.",
+      "warning": "For Atlas, MongoDB now points to its hosted server first; an organisation owner has to switch that on. See the docs.",
+      "cost": {
+        "tools": 18,
+        "tokens": 11700,
+        "how": "measured on mongodb-mcp-server 3.6.0, read-only; 27 tools and 16,200 tokens without the flag"
+      },
+      "cli": {
+        "bin": "mongosh",
+        "note": "mongosh runs the same reads from a shell."
+      },
+      "signs": {
+        "deps": [
+          "mongoose",
+          "mongoid",
+          "beanie",
+          "mongoengine"
+        ],
+        "hints": [
+          "mongodb",
+          "pymongo",
+          "motor",
+          "go.mongodb.org/mongo-driver",
+          "go.mongodb.org/mongo-driver/v2"
+        ],
+        "files": [],
+        "env": [
+          "MONGODB_",
+          "MONGO_"
+        ],
+        "hosts": [
+          "mongodb.net"
+        ]
+      },
+      "needs": [
+        "database",
+        "schema",
+        "query",
+        "mongo",
+        "mongodb",
+        "collection",
+        "documents"
+      ],
+      "also": [
+        "//mcp.mongodb.com",
+        "mongodb-atlas-mcp-remote"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "planetscale",
+      "name": "PlanetScale",
+      "by": "PlanetScale",
+      "gives": "Schema, read queries and query insights of your PlanetScale database.",
+      "docs": "https://planetscale.com/docs/mcp-server",
+      "registry": "io.github.planetscale/mcp-server",
+      "url": "https://mcp.pscale.dev/mcp/planetscale",
+      "signIn": "PlanetScale account, in the browser",
+      "readOnly": {
+        "note": "Choose read-only on the sign-in page, per database."
+      },
+      "narrow": "No queries at all, only insights: https://mcp.pscale.dev/mcp/planetscale-insights-only",
+      "writes": "Runs INSERT, UPDATE, DELETE and schema changes; changes billing details.",
+      "warning": "PlanetScale advises caution with write access to a production database.",
+      "cost": {
+        "tools": 45,
+        "tokens": null,
+        "how": "the list in its docs"
+      },
+      "cli": {
+        "bin": "pscale",
+        "note": "pscale covers branches and deploy requests."
+      },
+      "signs": {
+        "says": "\\bPlanetScale\\b",
+        "deps": [
+          "@planetscale/database",
+          "drizzle-orm/planetscale-serverless"
+        ],
+        "files": [
+          ".pscale.yml"
+        ],
+        "env": [
+          "PLANETSCALE_"
+        ],
+        "hosts": [
+          "psdb.cloud"
+        ]
+      },
+      "needs": [
+        "database",
+        "schema",
+        "sql",
+        "query",
+        "mysql",
+        "planetscale",
+        "rows",
+        "table"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "bigquery",
+      "name": "BigQuery",
+      "by": "Google Cloud",
+      "gives": "Datasets, table schemas and query results from your warehouse.",
+      "docs": "https://docs.cloud.google.com/bigquery/docs/use-bigquery-mcp",
+      "registry": null,
+      "url": "https://bigquery.googleapis.com/mcp",
+      "signIn": "A Google OAuth client you register yourself, plus three IAM roles",
+      "readOnly": {
+        "note": "Give the signed-in account only the BigQuery Data Viewer and Job User roles."
+      },
+      "narrow": "Grant those roles on single datasets.",
+      "writes": "execute_sql can change data if the account may.",
+      "warning": "Queries are billed to your project.",
+      "cost": {
+        "tools": 6,
+        "tokens": null,
+        "how": "the list in Google's guide"
+      },
+      "cli": {
+        "bin": "bq",
+        "first": true,
+        "note": "bq query and bq show do the same with the sign-in you already have, and need no OAuth client."
+      },
+      "manual": "Register an OAuth client first; Google's guide has the steps for each agent.",
+      "signs": {
+        "says": "\\bBigQuery\\b",
+        "deps": [
+          "@google-cloud/bigquery",
+          "google-cloud-bigquery",
+          "dbt-bigquery",
+          "cloud.google.com/go/bigquery"
+        ],
+        "files": [],
+        "env": [
+          "BIGQUERY_"
+        ]
+      },
+      "needs": [
+        "warehouse",
+        "bigquery",
+        "analytics tables",
+        "dataset"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "firebase",
+      "name": "Firebase",
+      "by": "Google",
+      "gives": "Firestore data, rules checks, auth users and crash reports of your Firebase project.",
+      "docs": "https://firebase.google.com/docs/ai-assistance/mcp-server",
+      "registry": "io.github.firebase/firebase-mcp",
+      "npm": {
+        "name": "firebase-tools",
+        "version": "16.0.1",
+        "args": [
+          "mcp"
+        ],
+        "readOnlyArgs": null
+      },
+      "signIn": "The sign-in of the Firebase CLI (firebase login)",
+      "readOnly": null,
+      "narrow": null,
+      "writes": "Creates projects, deploys, edits and deletes documents, sends push messages.",
+      "cost": {
+        "tools": 19,
+        "tokens": 4900,
+        "how": "measured on firebase-tools 16.0.1, signed out; it adds tools for what the project uses"
+      },
+      "cli": {
+        "bin": "firebase",
+        "note": "Same package, same sign-in. Deploys and rules tests work without the connection."
+      },
+      "signs": {
+        "deps": [
+          "firebase-admin",
+          "firebase-functions",
+          "firebase_core"
+        ],
+        "files": [
+          "firebase.json",
+          ".firebaserc"
+        ],
+        "env": [
+          "FIREBASE_",
+          "NEXT_PUBLIC_FIREBASE_",
+          "VITE_FIREBASE_"
+        ]
+      },
+      "needs": [
+        "firestore",
+        "firebase",
+        "crashlytics",
+        "database"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "by": "Vercel",
+      "gives": "Deployments, build logs and runtime logs, so a failed deploy can be read and fixed in one go.",
+      "docs": "https://vercel.com/docs/agent-resources/vercel-mcp",
+      "registry": "com.vercel/vercel-mcp",
+      "url": "https://mcp.vercel.com",
+      "signIn": "Vercel account, in the browser; you choose the teams",
+      "readOnly": null,
+      "narrow": "Choose only the team you need when you sign in.",
+      "writes": "Manages projects and deployments with the same access as your account.",
+      "warning": "Vercel advises keeping human confirmation on.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": {
+        "bin": "vercel",
+        "note": "vercel logs and vercel inspect show the same deployments."
+      },
+      "signs": {
+        "says": "(?:deploy\\w*|host\\w*) (?:\\w+ ){0,3}Vercel\\b|\\bVercel\\b.{0,40}\\b(?:[Hh]osting|[Dd]eploy)",
+        "deps": [],
+        "files": [
+          ".vercel/project.json"
+        ],
+        "hintFiles": [
+          "vercel.json",
+          "vercel.ts"
+        ],
+        "env": [
+          "VERCEL_"
+        ]
+      },
+      "needs": [
+        "deploy",
+        "deployment",
+        "build log",
+        "build logs",
+        "hosting",
+        "vercel",
+        "runtime logs"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "by": "Cloudflare",
+      "gives": "Workers, D1, R2, KV, DNS and logs of your account through four tools, docs included.",
+      "docs": "https://github.com/cloudflare/mcp",
+      "registry": null,
+      "url": "https://mcp.cloudflare.com/mcp",
+      "signIn": "Cloudflare account, in the browser; you choose the permissions",
+      "readOnly": {
+        "note": "Tick only the read permissions on the sign-in page."
+      },
+      "narrow": "Docs only, no account: https://docs.mcp.cloudflare.com/mcp",
+      "writes": "Any Cloudflare API call the permissions you grant allow.",
+      "cost": {
+        "tools": 4,
+        "tokens": null,
+        "how": "the table in its README"
+      },
+      "cli": {
+        "bin": "wrangler",
+        "note": "wrangler covers deploys, tail, D1 and secrets for Workers."
+      },
+      "signs": {
+        "deps": [],
+        "files": [
+          "wrangler.toml",
+          "wrangler.json",
+          "wrangler.jsonc"
+        ],
+        "env": [
+          "CLOUDFLARE_",
+          "CF_API_"
+        ]
+      },
+      "needs": [
+        "deploy",
+        "deployment",
+        "workers",
+        "dns",
+        "cloudflare",
+        "hosting",
+        "runtime logs"
+      ],
+      "also": [
+        "//observability.mcp.cloudflare.com",
+        "//bindings.mcp.cloudflare.com"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "railway",
+      "name": "Railway",
+      "by": "Railway",
+      "gives": "Services, deploys and their logs.",
+      "docs": "https://docs.railway.com/ai/mcp-server",
+      "registry": "com.railway/mcp",
+      "url": "https://mcp.railway.com",
+      "signIn": "Railway account, in the browser; you choose the projects",
+      "readOnly": null,
+      "narrow": "Choose only the project you need when you sign in.",
+      "writes": "Creates and redeploys services, restores or deletes backups, resets database passwords.",
+      "warning": "Railway advises keeping it to non-critical environments.",
+      "cost": {
+        "tools": 61,
+        "tokens": null,
+        "how": "the list in its docs"
+      },
+      "cli": {
+        "bin": "railway",
+        "note": "railway logs shows the same logs."
+      },
+      "signs": {
+        "says": "\\bRailway (?:service|project|deploy)|(?:deploy\\w*|host\\w*) (?:\\w+ ){0,3}Railway\\b",
+        "deps": [],
+        "files": [],
+        "hintFiles": [
+          "railway.json",
+          "railway.toml"
+        ],
+        "env": [
+          "RAILWAY_"
+        ]
+      },
+      "needs": [
+        "deploy",
+        "deployment",
+        "hosting",
+        "railway",
+        "runtime logs"
+      ],
+      "also": [
+        "@railway/mcp-server"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "by": "PostHog",
+      "gives": "What people do in the product: events, funnels, flags, experiments and errors.",
+      "docs": "https://posthog.com/docs/model-context-protocol/faq",
+      "registry": "com.posthog/mcp",
+      "url": "https://mcp.posthog.com/mcp",
+      "signIn": "PostHog account, in the browser",
+      "readOnly": {
+        "url": "https://mcp.posthog.com/mcp?readonly=true",
+        "note": null
+      },
+      "narrow": "Choose one project when you sign in. Put features=flags,dashboards in the address for fewer tools.",
+      "writes": "Creates, changes and deletes flags, dashboards, experiments and surveys.",
+      "note": "It holds errors only where exception capture is switched on in the project.",
+      "cost": {
+        "tools": 1,
+        "tokens": null,
+        "how": "its README: coding agents get one tool that finds the rest"
+      },
+      "cli": {
+        "bin": "hog",
+        "note": "PostHog's CLI suits scripts; PostHog says you usually need only one of the two."
+      },
+      "signs": {
+        "says": "\\bPostHog\\b",
+        "deps": [
+          "posthog-js",
+          "posthog-node",
+          "posthog",
+          "posthog-react-native",
+          "posthog_flutter",
+          "posthog-ruby",
+          "github.com/posthog/posthog-go"
+        ],
+        "files": [],
+        "env": [
+          "POSTHOG_",
+          "NEXT_PUBLIC_POSTHOG_",
+          "VITE_POSTHOG_"
+        ]
+      },
+      "needs": [
+        "error",
+        "errors",
+        "analytics",
+        "funnel",
+        "events",
+        "feature flag",
+        "feature flags",
+        "experiment",
+        "usage",
+        "posthog",
+        "users do"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "by": "Stripe",
+      "gives": "Products, prices, customers and events of your account, and Stripe's docs.",
+      "docs": "https://docs.stripe.com/mcp",
+      "registry": "com.stripe/mcp",
+      "url": "https://mcp.stripe.com",
+      "signIn": "Stripe account, in the browser; grant only a sandbox",
+      "readOnly": {
+        "note": "On the sign-in page, grant a sandbox only, or read permissions only."
+      },
+      "narrow": "Choose what each environment allows when you sign in.",
+      "writes": "Creates refunds, invoices, subscriptions, prices and payment links.",
+      "warning": "Stripe advises tool approval on, and care when other servers are connected too.",
+      "cost": {
+        "tools": 16,
+        "tokens": null,
+        "how": "the table in its docs"
+      },
+      "cli": {
+        "bin": "stripe",
+        "note": "stripe listen and stripe trigger cover local webhook tests."
+      },
+      "signs": {
+        "deps": [
+          "stripe",
+          "@stripe/stripe-js",
+          "@stripe/react-stripe-js",
+          "github.com/stripe/stripe-go/*",
+          "stripe/stripe-php",
+          "flutter_stripe",
+          "@stripe/stripe-react-native"
+        ],
+        "files": [],
+        "env": [
+          "STRIPE_",
+          "NEXT_PUBLIC_STRIPE_",
+          "VITE_STRIPE_"
+        ]
+      },
+      "needs": [
+        "payment",
+        "payments",
+        "billing",
+        "subscription",
+        "invoice",
+        "checkout",
+        "stripe",
+        "webhook"
+      ],
+      "also": [
+        "@stripe/mcp"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "datadog",
+      "name": "Datadog",
+      "by": "Datadog",
+      "gives": "Logs, traces, metrics, monitors and incidents from production.",
+      "docs": "https://docs.datadoghq.com/mcp_server/setup/",
+      "registry": null,
+      "url": "https://mcp.datadoghq.com/v1/mcp",
+      "signIn": "Datadog account, in the browser. This address is for the US1 site; the docs list the others",
+      "readOnly": {
+        "note": "An admin gives your role MCP Read without MCP Write."
+      },
+      "narrow": "Put toolsets=apm in the address for fewer tools.",
+      "writes": "Changes dashboards and notebooks, creates monitors, updates SLOs and cases.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": {
+        "bin": "pup",
+        "note": "Datadog's Pup CLI has a --read-only flag."
+      },
+      "signs": {
+        "says": "\\bDatadog\\b",
+        "deps": [
+          "dd-trace",
+          "ddtrace",
+          "datadog",
+          "@datadog/browser-rum",
+          "@datadog/browser-logs",
+          "github.com/datadog/dd-trace-go/*",
+          "gopkg.in/datadog/*",
+          "datadog-lambda-js"
+        ],
+        "files": [
+          "datadog.yaml",
+          "static-analysis.datadog.yml"
+        ],
+        "env": [
+          "DD_API_KEY",
+          "DD_SERVICE",
+          "DATADOG_"
+        ]
+      },
+      "needs": [
+        "logs",
+        "traces",
+        "metrics",
+        "error",
+        "errors",
+        "monitor",
+        "incident",
+        "datadog",
+        "latency"
+      ],
+      "also": [
+        ".datadoghq.com/v1/mcp",
+        "//mcp.datadoghq.eu"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana Cloud",
+      "by": "Grafana Labs",
+      "gives": "Dashboards, alerts, and queries to your metrics and logs.",
+      "docs": "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/",
+      "registry": "io.github.grafana/mcp-grafana",
+      "url": "https://mcp.grafana.com/mcp",
+      "signIn": "Grafana Cloud account, in the browser. Your own Grafana server needs the local mcp-grafana instead",
+      "readOnly": {
+        "note": "On the sign-in page, leave only \"Read access\" ticked."
+      },
+      "narrow": "One stack: add /<your stack>.grafana.net to the address.",
+      "writes": "Changes dashboards, alert rules, silences and incidents.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": {
+        "bin": "gcx",
+        "first": true,
+        "note": "Grafana itself says to start with its gcx CLI when the agent has a shell."
+      },
+      "signs": {
+        "deps": [
+          "@grafana/faro-web-sdk",
+          "@grafana/faro-react"
+        ],
+        "files": [],
+        "env": [
+          "GRAFANA_CLOUD_"
+        ]
+      },
+      "needs": [
+        "logs",
+        "metrics",
+        "dashboard",
+        "alerts",
+        "grafana",
+        "loki",
+        "prometheus",
+        "latency"
+      ],
+      "also": [
+        "mcp-grafana"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "by": "Linear",
+      "gives": "The issue behind the work: its text, comments, project and state.",
+      "docs": "https://linear.app/docs/mcp",
+      "registry": "app.linear/linear",
+      "url": "https://mcp.linear.app/mcp",
+      "signIn": "Linear account, in the browser",
+      "readOnly": {
+        "url": "https://mcp.linear.app/mcp/readonly",
+        "note": null
+      },
+      "narrow": "Choose the teams when you sign in.",
+      "writes": "Creates and updates issues, projects and comments.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": null,
+      "signs": {
+        "says": "\\bLinear (?:issue|ticket|project)",
+        "deps": [],
+        "files": [],
+        "env": [
+          "LINEAR_"
+        ],
+        "links": [
+          "linear\\.app/[\\w-]+/(?:issue|project|team)"
+        ]
+      },
+      "needs": [
+        "issue",
+        "issues",
+        "ticket",
+        "tickets",
+        "task",
+        "roadmap",
+        "linear",
+        "spec"
+      ],
+      "also": [
+        "linear-mcp"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "atlassian",
+      "name": "Jira and Confluence",
+      "by": "Atlassian",
+      "gives": "Jira work items and Confluence pages the work refers to.",
+      "docs": "https://github.com/atlassian/atlassian-mcp-server",
+      "registry": "com.atlassian/atlassian-mcp-server",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "signIn": "Atlassian Cloud account, in the browser; an admin may have to allow it",
+      "readOnly": {
+        "note": "An organisation admin can switch writing off for it."
+      },
+      "narrow": "Choose the sites when you sign in.",
+      "writes": "Creates and edits work items and pages.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured; it shows a few tools first and finds the rest on demand"
+      },
+      "cli": null,
+      "signs": {
+        "says": "\\bJira\\b|\\bConfluence\\b",
+        "deps": [],
+        "files": [],
+        "env": [
+          "JIRA_",
+          "CONFLUENCE_"
+        ],
+        "links": [
+          "[\\w-]+\\.atlassian\\.net/(?:browse|wiki)"
+        ]
+      },
+      "needs": [
+        "issue",
+        "issues",
+        "ticket",
+        "tickets",
+        "jira",
+        "confluence",
+        "spec",
+        "wiki"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "by": "Notion",
+      "gives": "Specs, notes and decisions your team keeps in Notion.",
+      "docs": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+      "registry": "com.notion/mcp",
+      "url": "https://mcp.notion.com/mcp",
+      "signIn": "Notion account, in the browser",
+      "readOnly": null,
+      "narrow": null,
+      "writes": "Creates, edits, moves and deletes pages with your full Notion permissions.",
+      "warning": "It acts with your full Notion permissions: confirm every change.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": null,
+      "signs": {
+        "deps": [],
+        "files": [],
+        "env": [
+          "NOTION_"
+        ],
+        "links": [
+          "(?:www\\.)?notion\\.(?:so|com)/[\\w-]+/[\\w-]*[0-9a-f]{32}"
+        ]
+      },
+      "needs": [
+        "spec",
+        "docs",
+        "notes",
+        "wiki",
+        "notion",
+        "decision",
+        "requirements"
+      ],
+      "also": [
+        "@notionhq/notion-mcp-server"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "by": "Slack",
+      "gives": "The conversation where something was decided or reported.",
+      "docs": "https://docs.slack.dev/ai/slack-mcp-server/",
+      "registry": null,
+      "url": "https://mcp.slack.com/mcp",
+      "signIn": "Slack account; a workspace admin may have to approve it",
+      "readOnly": {
+        "note": "With your own Slack app, leave out the scopes that write, such as chat:write."
+      },
+      "narrow": "Each tool needs its own scope in that app.",
+      "writes": "Sends messages as you, creates channels and canvases, uploads files.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": null,
+      "connect": {
+        "claude-code": "claude plugin install slack"
+      },
+      "manual": "Claude Code has Slack's own plugin. Every other agent needs a Slack app you create first; the docs have the steps.",
+      "signs": null,
+      "needs": [
+        "conversation",
+        "slack",
+        "message",
+        "thread",
+        "decided",
+        "channel"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "by": "GitHub",
+      "gives": "Issues, pull requests, reviews and workflow runs.",
+      "docs": "https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md",
+      "registry": "io.github.github/github-mcp-server",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "signIn": "A personal access token you keep in your own environment as GITHUB_PAT_TOKEN",
+      "readOnly": {
+        "url": "https://api.githubcopilot.com/mcp/readonly",
+        "note": null
+      },
+      "narrow": "One kind of tool: https://api.githubcopilot.com/mcp/x/issues/readonly. Limit the token too.",
+      "writes": "Changes files, branches, issues and pull requests.",
+      "cost": {
+        "tools": 47,
+        "tokens": null,
+        "how": "the five default groups in its README"
+      },
+      "cli": {
+        "bin": "gh",
+        "first": true,
+        "note": "gh does all of this from the shell with the sign-in you already have. Connect this only where the agent has no shell."
+      },
+      "tokenEnv": "GITHUB_PAT_TOKEN",
+      "signs": null,
+      "needs": [
+        "pull request",
+        "pull requests",
+        "github",
+        "workflow run",
+        "ci run",
+        "review comments"
+      ],
+      "also": [
+        "github-mcp-server",
+        "@modelcontextprotocol/server-github"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "by": "Upstash",
+      "gives": "Current docs and examples for a library, when the model remembers an old version.",
+      "docs": "https://github.com/upstash/context7",
+      "registry": "io.github.upstash/context7",
+      "url": "https://mcp.context7.com/mcp",
+      "signIn": "None needed; a free key raises the limits",
+      "readOnly": {
+        "note": "Both tools only look things up."
+      },
+      "narrow": null,
+      "writes": "Nothing.",
+      "warning": "The docs come from the community, and Upstash does not vouch for them.",
+      "cost": {
+        "tools": 2,
+        "tokens": 1900,
+        "how": "measured on @upstash/context7-mcp 4.9.22"
+      },
+      "cli": {
+        "bin": "ctx7",
+        "note": "npx ctx7 setup offers the same without a connection."
+      },
+      "signs": null,
+      "needs": [
+        "library docs",
+        "outdated",
+        "documentation",
+        "new version",
+        "api changed",
+        "context7",
+        "docs"
+      ],
+      "also": [
+        "@upstash/context7-mcp"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "by": "Figma",
+      "gives": "The real layout, variables and components of a design, instead of a screenshot.",
+      "docs": "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/",
+      "registry": "com.figma.mcp/mcp",
+      "url": "https://mcp.figma.com/mcp",
+      "signIn": "Figma account, in the browser",
+      "readOnly": null,
+      "narrow": null,
+      "writes": "Creates and edits files, components and variables.",
+      "warning": "View and Collab seats get 20 calls a month. Figma lets only the agents in its own list connect.",
+      "cost": {
+        "tools": null,
+        "tokens": null,
+        "how": "not measured"
+      },
+      "cli": null,
+      "signs": {
+        "says": "\\bFigma\\b",
+        "deps": [
+          "@figma/code-connect"
+        ],
+        "files": [
+          "figma.config.json"
+        ],
+        "env": [
+          "FIGMA_"
+        ],
+        "links": [
+          "figma\\.com/(?:file|design|proto)/"
+        ]
+      },
+      "needs": [
+        "design",
+        "designs",
+        "mockup",
+        "figma",
+        "layout",
+        "components"
+      ],
+      "also": [
+        "figma-developer-mcp",
+        "//127.0.0.1:3845"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "openbase",
+      "name": "OpenBase",
+      "by": "Afterfault, the makers of ystack",
+      "gives": "A real browser: open the app, click through it, read console and network, take proof.",
+      "docs": "https://github.com/afterfault/openbase",
+      "registry": "io.github.afterfault/openbase",
+      "npm": {
+        "name": "@afterfault/openbase",
+        "version": "0.3.8",
+        "args": [
+          "mcp"
+        ],
+        "readOnlyArgs": null
+      },
+      "signIn": "None",
+      "own": true,
+      "readOnly": null,
+      "narrow": null,
+      "writes": "Clicks, types and submits forms on any page it opens.",
+      "cost": {
+        "tools": 13,
+        "tokens": 2900,
+        "how": "measured on @afterfault/openbase 0.3.8"
+      },
+      "cli": {
+        "bin": "openbase",
+        "note": "openbase b does the same one shell command at a time. The openbase skill in ystack has both."
+      },
+      "signs": null,
+      "needs": [
+        "browser",
+        "screenshot",
+        "localhost",
+        "click through",
+        "the running app"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "by": "Microsoft",
+      "gives": "A real browser for long, exploratory sessions on a page.",
+      "docs": "https://github.com/microsoft/playwright-mcp",
+      "registry": "io.github.microsoft/playwright-mcp",
+      "npm": {
+        "name": "@playwright/mcp",
+        "version": "0.0.88",
+        "args": [],
+        "readOnlyArgs": null
+      },
+      "signIn": "None",
+      "readOnly": null,
+      "narrow": null,
+      "writes": "Clicks, types and submits forms on any page it opens.",
+      "warning": "Its README: not a security boundary.",
+      "cost": {
+        "tools": 25,
+        "tokens": 4800,
+        "how": "measured on @playwright/mcp 0.0.88"
+      },
+      "cli": {
+        "bin": "playwright-cli",
+        "first": true,
+        "note": "Playwright's README points coding agents to its CLI with skills, which costs less context."
+      },
+      "signs": null,
+      "needs": [
+        "browser",
+        "screenshot",
+        "localhost",
+        "click through",
+        "the running app",
+        "e2e"
+      ],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "by": "Google",
+      "gives": "Performance traces, network and console of a live Chrome.",
+      "docs": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "registry": "io.github.ChromeDevTools/chrome-devtools-mcp",
+      "npm": {
+        "name": "chrome-devtools-mcp",
+        "version": "1.17.0",
+        "args": [
+          "--no-usage-statistics"
+        ],
+        "readOnlyArgs": null
+      },
+      "signIn": "None",
+      "readOnly": null,
+      "narrow": "Only three tools, about 230 tokens: add --slim",
+      "writes": "Clicks, fills forms and runs scripts on any page it opens.",
+      "warning": "It can read anything in the browser it drives. Usage statistics are on by default; the command here turns them off.",
+      "cost": {
+        "tools": 38,
+        "tokens": 9000,
+        "how": "measured on chrome-devtools-mcp 1.17.0"
+      },
+      "cli": {
+        "bin": "chrome-devtools",
+        "note": "The same package has a command line."
+      },
+      "signs": null,
+      "needs": [
+        "performance",
+        "slow page",
+        "network request",
+        "console",
+        "browser",
+        "lighthouse",
+        "web vitals"
+      ],
+      "checked": "2027-01-02"
+    }
+  ],
+  "leftOut": [
+    {
+      "name": "Clerk",
+      "why": "Official, but it can't be limited to reading: the sign-in grants everything, and one of its tools creates a production instance for good."
+    },
+    {
+      "name": "Resend",
+      "why": "Official, but it sends real email, lists well over a hundred tools and has no read-only way in."
+    },
+    {
+      "name": "Prisma",
+      "why": "Official, but it manages Prisma's own hosting, not your database, and can't be limited to reading."
+    },
+    {
+      "name": "AWS",
+      "why": "Official, but its script tool can make any call your account allows; the aws command line with a read-only profile does the same with less."
+    },
+    {
+      "name": "Shopify",
+      "why": "Shopify recommends its plugin over the server."
+    }
+  ]
+}

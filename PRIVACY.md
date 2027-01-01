@@ -6,7 +6,7 @@ _In effect from January 2, 2027. Changes are in this file's [history](https://gi
 
 ## What it reads
 
-Mods and guards see what your agent is doing: the command about to run, an edit, a message you typed, a tool's output. They use it to do their one job. Some also read files on your machine when that is the job: `push-guard` reads the commits about to be pushed, `ystack-stats` and `/ystack-improve` read Claude Code's own logs, `memory-recall` reads your notes.
+Mods and guards see what your agent is doing: the command about to run, an edit, a message you typed, a tool's output. They use it to do their one job. Some also read files on your machine when that is the job: `push-guard` reads the commits about to be pushed, `ystack-stats` and `/ystack-improve` read Claude Code's own logs, `memory-recall` reads your notes, `mcp-directory` reads a project's manifests, sample env files and recent commit messages, and searches your agents' settings for servers you have connected already.
 
 ## What it saves
 
@@ -24,6 +24,7 @@ Everything is saved on your machine, in your project, in `~/.claude`, in `~/.yst
 | `push-guard`, `weekly-digest`, `review-panel` and skills that work with GitHub | GitHub, through your own `git` and `gh` | The request you or your agent made |
 | Mods that ask a model (`loop-breaker`, `keep-going`, `fresh-look`, `model-router`, `owner-view`, `user-voice` and others) | The model provider your agent already uses, on your account | The text the question is about |
 | A review by another provider (`land`, `cross-audit`), off until you choose one | The provider you chose, with your own login | The diff and the changed files, with known key formats masked and key files left out |
+| `mcp-directory`: its `check` command, and the page it writes when you open it | The official MCP registry and npm; Google Fonts for the page | The names of the servers in its own list; nothing for the page |
 | Skills that fetch pictures, sound or documentation, or make media | The site or service the skill names, when you ask for that work | The search or the request |
 
 Registries, GitHub and model providers handle what they receive under their own privacy policies.
