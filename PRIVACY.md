@@ -20,6 +20,7 @@ Everything is saved on your machine, in your project, in `~/.claude`, in `~/.yst
 | --- | --- | --- |
 | `package-bouncer` and the same guard in the other agents | The package registry you install from (npm, PyPI, crates.io, the Go proxy, RubyGems, Packagist), pypistats.org and [OSV](https://osv.dev) | Package names and versions |
 | `ystack-setup` and `setup`, when they update ystack | GitHub, through `git` and your agent's own plugin commands | An ordinary download |
+| The `launch-security` skill's email check | The DNS your computer uses, or Cloudflare's DNS where it has none | The domain names being checked |
 | `push-guard`, `weekly-digest`, `review-panel` and skills that work with GitHub | GitHub, through your own `git` and `gh` | The request you or your agent made |
 | Mods that ask a model (`loop-breaker`, `keep-going`, `fresh-look`, `model-router`, `owner-view`, `user-voice` and others) | The model provider your agent already uses, on your account | The text the question is about |
 | A review by another provider (`land`, `cross-audit`), off until you choose one | The provider you chose, with your own login | The diff and the changed files, with known key formats masked and key files left out |
