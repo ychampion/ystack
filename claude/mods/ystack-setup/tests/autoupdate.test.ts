@@ -411,3 +411,14 @@ test('no unattended update in CI, in a cloud container, or where updates are off
   expect(mayUpdateUnattended({ DISABLE_AUTOUPDATER: '1', FORCE_AUTOUPDATE_PLUGINS: '1' })).toBe(true)
   expect(mayUpdateUnattended({ CI: 'true', FORCE_AUTOUPDATE_PLUGINS: '1' })).toBe(false)
 })
+
+test('a shorter skill list is said once, with the way back', async () => {
+  const line = 'Skill list: 9 ystack skills with their description and 46 by name only. To list everything again: ~/ystack/setup --list all'
+  expect(await autoUpdate(fake({ store: { [LAST_SETUP]: 'c'.repeat(40) }, setup: OK(`ystack setup:\n  Claude Code: 2 updated\n  ${line}\n`) }).io)).toContain(line)
+  expect(await autoUpdate(fake({ store: { [LAST_SETUP]: 'c'.repeat(40) }, setup: OK('ystack setup:\n  Skill list: unchanged, it takes Node\n') }).io)).not.toContain('Skill list')
+})
+
+test('the first install says it too', async () => {
+  const line = 'Skill list: 9 ystack skills with their description and 46 by name only. To list everything again: ~/ystack/setup --list all'
+  expect(await autoUpdate(fake({ noCheckout: true, installed: BUNDLE, setup: OK(`ystack setup:\n  ${line}\n`) }).io)).toContain(`restart Claude Code to use them. ${line}`)
+})

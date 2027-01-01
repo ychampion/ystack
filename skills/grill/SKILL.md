@@ -1,17 +1,20 @@
 ---
 name: grill
 description: >-
-  Stress-test a plan or idea with pointed questions asked one at a time, each with a recommended
-  answer, until more answers would not change the work; then write a short spec and a ticket list with
-  what blocks what. The short version: use for "poke holes in this plan and give me tickets", "quick
-  stress-test before I build", or before a build whose request leaves real choices open. For a long,
-  open-ended interview with no spec at the end ("grill me", "grill me relentlessly"), use `grilling`.
+  Stress-test a plan or idea with pointed questions, each with a recommended answer, until more answers
+  would not change the work; then write a short spec and a ticket list with what blocks what. Use for
+  "poke holes in this plan and give me tickets", "quick stress-test before I build", or before a build
+  whose request leaves real choices open. Also runs the long interview that settles every branch and
+  ends without a spec: "grill me", "grill me relentlessly", "interview me about this".
 ---
 
 # Grill
 
 A plan fails on the question nobody asked. This skill asks those questions, one at a time, and turns
 the answers into something an agent can build from.
+
+Asked to grill the person about their thinking, or at length, or sent here by another skill for an interview: read
+[`ref/long-interview.md`](ref/long-interview.md) and do that instead of the procedure below.
 
 ## When it applies
 

@@ -17,7 +17,9 @@
 # ~/.claude/agents/.ystack-manifest.
 #
 # Copies are staged in a temp sibling (.ystack-new-<name>.<pid>) and moved into place; old copies
-# are moved aside (.ystack-old-<name>.<pid>) before they are deleted. Any step that fails is
+# are moved aside (.ystack-old-<name>.<pid>) before they are deleted. For Claude Code, nine skills are
+# listed with their description and the rest by name only, through skillOverrides in ~/.claude/settings.json:
+# claude/tools/skill-list.mjs does that and never touches an entry it didn't set. Any step that fails is
 # reported as FAILED, leaves that entry as it was, and makes setup exit 1.
 set -eu
 unset CDPATH
@@ -57,6 +59,10 @@ Re-run it to update.
                   this checkout). shared is ~/.agents/skills, which GitHub Copilot, Pi,
                   Cline, Goose, Amp and others read; only installed when you name it.
                   Comma-separate or repeat for several.
+  --list <which>  Claude Code's own list of skills, which goes out with every session. nine (the
+                  default) gives nine skills their description and the rest their name only;
+                  they still load by themselves and as /name. all gives every skill its
+                  description again, and later updates keep it that way.
   --agents        Also install claude/agents/*.md into ~/.claude/agents (Claude Code only).
   --mods          Print the commands that add the ystack marketplace and install a
                   starter set of mods. With --yes, run them (needs the claude CLI).
@@ -95,11 +101,14 @@ FORCE=0
 UNINSTALL=0
 DRY=0
 QUIET=0
+LIST=keep
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --host) [ $# -ge 2 ] || die "--host needs a value (claude, codex, opencode, antigravity, devin, hermes, openclaw, grok, shared, all, auto, installed)"; HOSTS_ARG="$HOSTS_ARG,$2"; shift 2 ;;
     --host=*) HOSTS_ARG="$HOSTS_ARG,${1#--host=}"; shift ;;
+    --list) [ $# -ge 2 ] || die "--list needs nine or all"; LIST="$2"; shift 2 ;;
+    --list=*) LIST="${1#--list=}"; shift ;;
     --agents) DO_AGENTS=1; shift ;;
     --mods) DO_MODS=1; shift ;;
     --yes|-y) YES=1; shift ;;
@@ -111,6 +120,8 @@ while [ $# -gt 0 ]; do
     *) echo "setup: unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+case "$LIST" in keep|nine|all) ;; *) die "--list takes nine or all, not '$LIST'" ;; esac
 
 say() { [ "$QUIET" -eq 1 ] || echo "$@"; }
 
@@ -467,6 +478,7 @@ for f in "$YSTACK_DIR"/skills/*/SKILL.md; do
   SKILL_NAMES="$SKILL_NAMES $(basename "$(dirname "$f")")"
 done
 SKILL_NAMES="${SKILL_NAMES# }"
+EDITED="" # copies the person changed: theirs now, so their place in Claude Code's list is theirs too
 
 install_skill() { # HOST TARGET NAME
   host="$1"; target="$2"; name="$3"
@@ -505,6 +517,7 @@ install_skill() { # HOST TARGET NAME
         unknown) action=update; how=backup ;; # can't tell whether it was edited, so keep the old copy
         edited)
           if [ "$FORCE" -eq 0 ]; then
+            EDITED="$EDITED $name"
             note_skip "$name: $(pretty "$dst") was edited since ystack installed it; kept yours (re-run with --force to replace it; yours is backed up first)"
             say "  $name: edited, kept yours"
             return
@@ -793,6 +806,41 @@ devin_register() {
   done
 }
 
+# claude_list: nine skills with their description in Claude Code's list, the rest by name only. Only for entries
+# that are ystack's. Other agents have no such setting, so they keep the full list.
+claude_list() {
+  cl_tool="$YSTACK_DIR/claude/tools/skill-list.mjs"
+  [ -f "$cl_tool" ] || return 0
+  cl_mode="$LIST"; cl_names=""
+  if [ "$UNINSTALL" -eq 1 ]; then
+    cl_mode=remove
+    [ -f "$HOME/.claude/.ystack-list.json" ] || return 0
+  else
+    for cl_n in $SKILL_NAMES; do
+      case " $EDITED " in *" $cl_n "*) continue ;; esac
+      case "$(entry_kind "$HOME/.claude/skills/$cl_n")" in
+        link|copy) ;;
+        none) [ "$DRY" -eq 1 ] || continue ;;
+        *) continue ;;
+      esac
+      cl_names="$cl_names $cl_n"
+    done
+  fi
+  cl_node=""
+  for cl_c in node bun; do if command -v "$cl_c" >/dev/null 2>&1; then cl_node="$cl_c"; break; fi; done
+  if [ -z "$cl_node" ]; then
+    add_summary "  Skill list: unchanged, it takes Node to edit ~/.claude/settings.json. Install Node and run setup again for the short list."
+    return 0
+  fi
+  # shellcheck disable=SC2086 # skill names are folder names of this checkout, without spaces
+  if cl_out="$(YSTACK_SETUP_SHOWN="$(pretty "$YSTACK_DIR/setup")" "$cl_node" "$cl_tool" "$HOME/.claude" "$YSTACK_DIR/skills" "$cl_mode" "$BACKUP_ROOT" "$DRY" $cl_names 2>&1)"; then
+    [ -z "$cl_out" ] || add_summary "  $cl_out"
+  else
+    add_summary "  Skill list: unchanged, $(printf '%s\n' "$cl_out" | sed -n '1p')"
+    [ "$LIST" = keep ] || FAILED=$((FAILED + 1))
+  fi
+}
+
 STAGE_DIR="" # where new copies are built before they move into place; empty: next to them
 PLATFORM_MODE="$MODE"
 for h in $HOSTS; do
@@ -801,6 +849,7 @@ for h in $HOSTS; do
   # and one it has changed is kept.
   if [ "$h" = hermes ]; then MODE=copy; else MODE="$PLATFORM_MODE"; fi
   sync_folder "$h" "$(host_home "$h")/skills" "$(host_label "$h")" skills "$SKILL_NAMES"
+  [ "$h" != claude ] || claude_list
   if [ "$h" = antigravity ]; then
     # Antigravity holds every folder inside plugins/ open while it runs, so a copy staged there can't be
     # renamed into place: plugin copies are staged one level up, in ~/.gemini/config/.ystack-stage.

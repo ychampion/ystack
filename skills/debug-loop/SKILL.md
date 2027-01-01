@@ -3,10 +3,9 @@ name: debug-loop
 description: >-
   One tight loop for a hard bug: reproduce it, pin it with a test that fails, narrow it by halving
   (git bisect, input halving, toggling), keep a written hypothesis log, fix the cause, keep the test as
-  a guard and strip the debug noise. Use for a bug you can reproduce: "it worked yesterday", "find the
-  commit that broke it", "bisect this", "this test fails and I don't know why", or a fix that didn't stick.
-  For a long open-ended diagnosis (no reliable repro yet, slowdowns, intermittent failures), use
-  `diagnosing-bugs`; for flaky tests, `flaky-test`.
+  a guard and strip the debug noise. Use for "diagnose this", "debug this", "it worked yesterday", "find
+  the commit that broke it", "this test fails and I don't know why", a bug nobody can reproduce yet, or a
+  fix that didn't stick. For flaky tests use `flaky-test`; for slowness, `perf-loop`.
 ---
 
 # Debug loop
@@ -29,14 +28,21 @@ Write down the one command that shows the bug: a test, a script, a curl, a CLI c
 input. Run it and see the failure yourself. It must check the user's exact symptom, not "it ran".
 Make it fast and give the same answer every run: pin the clock, seed randomness, use a temp dir.
 
+No command yet, or only a report from somewhere else: read [`ref/no-repro.md`](ref/no-repro.md) for ways to build one,
+and for a bug that shows up once in a hundred runs.
+
 No reproduction, no theories. If you can't build one, stop and say what you tried and what you need
 (logs, an input file, access to the environment where it fails).
+
+Before you show a command, log or capture, replace every key, token and cookie in it with `<REDACTED>`.
 
 ### 2. Pin it as a test
 
 Turn the reproduction into a test in the project's own test suite, at the lowest level that still
 shows the bug. If the project has no tests, add one file using the language's built-in test runner.
-Run it and confirm it fails for the right reason: read the failure message.
+Run it and confirm it fails for the right reason: read the failure message. If no test can reach the bug the way real
+calls do (it needs three callers, and the code only allows one), a shallow test would only look like a guard: say so in
+the report, because that is a finding about the code.
 
 ### 3. Narrow by halving
 
@@ -64,7 +70,12 @@ chat or a scratch file:
 2 | off-by-one in page loop at :88   | log i and len at :88         | i == len on last page -> CONFIRMED
 ```
 
-One variable per experiment. A result you didn't predict is information: write it down before you
+Start with three to five ideas and try the likeliest first: with only one, you defend it. Each needs a prediction that
+could turn out wrong ("if it's the cache, turning it off makes the error go away"). If the person is around, show them
+the list, since they may know what changed, and carry on without waiting.
+
+One variable per experiment. Give every log line you add the same tag, such as `[DEBUG-a4f2]`, so step 6 is one search.
+A result you didn't predict is information: write it down before you
 move on. Never test two ideas in one run.
 
 ### 5. Fix the cause, then prove it
