@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DATA = path.join(HERE, '..', 'directory.json')
 export const load = (file = DATA) => JSON.parse(fs.readFileSync(file, 'utf8'))
-export const AGENTS = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin', hermes: 'Hermes', openclaw: 'OpenClaw', gemini: 'Gemini CLI' }
+export const AGENTS = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', devin: 'Devin', hermes: 'Hermes', openclaw: 'OpenClaw', grok: 'Grok Build' }
 const MOST = 3
 const MAX_FILES = 20_000
 const MAX_BYTES = 1_000_000
@@ -128,8 +128,8 @@ export function look(root) {
   return { files, deps, env, hosts, links, commits }
 }
 
-const CONFIGS = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml', 'opencode.json', 'opencode.jsonc', '.agents/mcp_config.json', '.devin/mcp_config.json', '.devin/mcp_config.local.json', '.gemini/settings.json']
-const OWN = ['.codex/config.toml', '.config/opencode/opencode.json', '.config/opencode/opencode.jsonc', '.gemini/config/mcp_config.json', '.config/devin/mcp_config.json', '.cursor/mcp.json', '.gemini/settings.json', '.hermes/config.yaml', '.openclaw/openclaw.json']
+const CONFIGS = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml', 'opencode.json', 'opencode.jsonc', '.agents/mcp_config.json', '.devin/mcp_config.json', '.devin/mcp_config.local.json', '.grok/config.toml']
+const OWN = ['.codex/config.toml', '.config/opencode/opencode.json', '.config/opencode/opencode.jsonc', '.gemini/config/mcp_config.json', '.config/devin/mcp_config.json', '.cursor/mcp.json', '.grok/config.toml', '.hermes/config.yaml', '.openclaw/openclaw.json']
 
 /** `up`: this folder and those above it to the repo's root. `folders`: where Claude Code may have filed this project's servers, which adds the main checkout of a worktree. */
 function filedUnder(root) {
@@ -161,6 +161,7 @@ export function connected(root, servers, home = os.homedir(), claude = home === 
   for (const f of OWN) search(path.join(home, f), `~/${f}`)
   if (home === os.homedir()) {
     if (process.env.CODEX_HOME) search(path.join(process.env.CODEX_HOME, 'config.toml'), 'the Codex settings')
+    if (process.env.GROK_HOME) search(path.join(process.env.GROK_HOME, 'config.toml'), 'the Grok Build settings')
     if (process.env.APPDATA) search(path.join(process.env.APPDATA, 'devin/mcp_config.json'), 'the Devin settings')
     const hermes = process.env.HERMES_HOME ?? (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'hermes'))
     if (hermes) search(path.join(hermes, 'config.yaml'), 'the Hermes settings')
@@ -329,7 +330,12 @@ export function connect(s, agent, write = false, params = []) {
     // As a file, not a command: no quotes keep ${NAME} as it is in every shell.
     const entry = agent === 'opencode' ? { type: 'remote', url, oauth: false, headers: { Authorization: `Bearer {env:${token}}` } } : { type: 'http', url, headers: { Authorization: `Bearer \${${token}}` } }
     lines.push(agent === 'opencode' ? '# add to opencode.json, inside "mcp"' : '# add to .mcp.json, inside "mcpServers"', `"${s.id}": ${JSON.stringify(entry)}`)
-  } else if (token && ['hermes', 'openclaw', 'gemini'].includes(agent)) {
+  } else if (agent === 'grok' && (token || s.npm?.env)) {
+    // Grok Build fills in ${NAME} as it reads the file.
+    const names = Object.entries(token ? { Authorization: `Bearer \${${token}}` } : Object.fromEntries(s.npm.env.map(n => [n, `\${${n}}`])))
+    const filled = `{ ${names.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} }`
+    lines.push('# add to ~/.grok/config.toml', `[mcp_servers.${s.id}]`, ...(token ? [`url = ${JSON.stringify(url)}`, `headers = ${filled}`] : [`command = ${JSON.stringify(local[0])}`, `args = ${JSON.stringify(local.slice(1))}`, `env = ${filled}`]))
+  } else if (token && ['hermes', 'openclaw'].includes(agent)) {
     return { command: undefined, notes: [`It needs a token, which goes into the settings of ${AGENTS[agent]}. The docs of both have the steps.`, s.docs] }
   } else if (s.npm?.env && agent === 'codex') {
     // Codex hands a server only the variables its settings name.
@@ -341,7 +347,6 @@ export function connect(s, agent, write = false, params = []) {
     lines.push({
       hermes: `hermes mcp add ${s.id} --command ${run} --args ${rest.join(' ')}`,
       openclaw: `openclaw mcp add ${s.id} --no-probe --command ${run} ${rest.map(a => `--arg=${a}`).join(' ')}`,
-      gemini: `gemini mcp add ${s.id} ${run} -- ${rest.join(' ')}`,
     }[agent] ?? `${{ 'claude-code': 'claude' }[agent] ?? agent} mcp add ${s.id} -- ${local.map(quote).join(' ')}`)
   } else {
     const signs = /browser/.test(s.signIn)
@@ -352,9 +357,9 @@ export function connect(s, agent, write = false, params = []) {
       devin: `devin mcp add ${s.id} ${quote(url)}`,
       hermes: `hermes mcp add ${s.id} --url ${quote(url)}${signs ? ' --auth oauth' : ''}`,
       openclaw: `openclaw mcp add ${s.id} --no-probe --url ${quote(url)} --transport streamable-http${signs ? ' --auth oauth' : ''}`,
-      gemini: `gemini mcp add --transport http ${s.id} ${quote(url)}`,
+      grok: `grok mcp add --transport http ${s.id} ${quote(url)}`,
     }[agent])
-    const signIn = { 'claude-code': `claude mcp login ${s.id}`, codex: `codex mcp login ${s.id}`, opencode: `opencode mcp auth ${s.id}`, devin: `devin mcp login ${s.id}`, openclaw: `openclaw mcp login ${s.id}`, gemini: `# then inside Gemini CLI: /mcp auth ${s.id}` }[agent]
+    const signIn = { 'claude-code': `claude mcp login ${s.id}`, codex: `codex mcp login ${s.id}`, opencode: `opencode mcp auth ${s.id}`, devin: `devin mcp login ${s.id}`, openclaw: `openclaw mcp login ${s.id}`, grok: `# then inside Grok Build: /mcps, choose ${s.id} and press i` }[agent]
     // Hermes signs in as part of adding.
     if (!token && signs && signIn) lines.push(signIn)
   }
