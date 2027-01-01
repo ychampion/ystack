@@ -62,6 +62,10 @@ Run the benchmark and the tests. Add a row:
 Keep a change only if it beats the noise and the tests pass. Revert the rest; they are complexity
 with no payoff.
 
+For one command against another, such as a new linter or test runner, `scripts/compare.mjs` in this folder does the timing
+on the person's own project, and with `--plant <patch>` checks that the faster one still catches the same mistake. It says
+no when the gain is small. Show its answer before you propose the change.
+
 ### 6. Repeat or stop
 
 Re-profile after each kept change: the hot spots move. Stop at the target, or when the top hot spot

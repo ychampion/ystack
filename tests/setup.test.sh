@@ -110,6 +110,26 @@ is_ours() {
 FX="$ROOT/fixture"
 make_fixture "$FX"
 
+# The real checkout, every skills/*/SKILL.md: hundreds of folders and by far the slowest part on Windows. One agent's
+# install and uninstall per process, beside the sections below; the results are read at the end.
+new_home real
+REAL="$H"
+want=0
+for f in "$REPO"/skills/*/SKILL.md; do [ -f "$f" ] && want=$((want + 1)); done
+real() { # HOST SKILLS-FOLDER LOG: "<exit> <skills that arrived> <entries left after uninstall>"
+  HOME="$REAL/$1" bash "$REPO/setup" --host "$1" >"$3" 2>&1; rc=$?
+  got=0
+  for f in "$REPO"/skills/*/SKILL.md; do
+    [ -f "$f" ] && is_ours "$REAL/$1/$2/$(basename "$(dirname "$f")")" && got=$((got + 1))
+  done
+  HOME="$REAL/$1" bash "$REPO/setup" --uninstall >>"$3" 2>&1
+  echo "$rc $got $(find "$REAL/$1/$2" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" >"$3.result"
+}
+for h in claude:.claude/skills codex:.codex/skills opencode:.config/opencode/skills; do
+  mkdir -p "$REAL/${h%%:*}"
+  real "${h%%:*}" "${h#*:}" "$ROOT/real-${h%%:*}" &
+done
+
 section "fresh install, every host (auto)"
 new_home fresh .claude .codex .config/opencode
 run "$FX"
@@ -651,23 +671,6 @@ OUT="$(HOME="$H" YSTACK_CLAUDE="$ROOT/claude-allthere" bash "$FX/setup" --mods -
 check "everything already there: exit 0, no add, no installs, no restart hint" sh -c '[ "$1" -eq 0 ] && ! grep -q "^plugin install" "$2" && ! grep -q "^plugin marketplace add" "$2" && ! printf "%s" "$3" | grep -q "restart"' _ "$RC" "$ROOT/allthere.log" "$OUT"
 
 section "the real checkout: every skills/*/SKILL.md is installed"
-# Hundreds of skill folders, the slowest part by far on Windows: one agent's install and uninstall per process, side by side.
-new_home real
-want=0
-for f in "$REPO"/skills/*/SKILL.md; do [ -f "$f" ] && want=$((want + 1)); done
-real() { # HOST SKILLS-FOLDER LOG: "<exit> <skills that arrived> <entries left after uninstall>"
-  HOME="$H/$1" bash "$REPO/setup" --host "$1" >"$3" 2>&1; rc=$?
-  got=0
-  for f in "$REPO"/skills/*/SKILL.md; do
-    [ -f "$f" ] && is_ours "$H/$1/$2/$(basename "$(dirname "$f")")" && got=$((got + 1))
-  done
-  HOME="$H/$1" bash "$REPO/setup" --uninstall >>"$3" 2>&1
-  echo "$rc $got $(find "$H/$1/$2" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" >"$3.result"
-}
-for h in claude:.claude/skills codex:.codex/skills opencode:.config/opencode/skills; do
-  mkdir -p "$H/${h%%:*}"
-  real "${h%%:*}" "${h#*:}" "$ROOT/real-${h%%:*}" &
-done
 wait
 for h in claude codex opencode; do
   read -r rc got left <"$ROOT/real-$h.result" || { rc=none; got=0; left=none; }
