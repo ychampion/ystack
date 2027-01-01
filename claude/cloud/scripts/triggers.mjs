@@ -30,7 +30,7 @@ export const TRIGGERS = {
     ],
   },
   arena: {
-    use: 'several separate attempts, best one kept',
+    use: 'several attempts, best one kept',
     when: [
       [w('(?:two|three|four|2|3|4|few|several|couple(?: of)?|multiple|different|both) (?:\\w+ ){0,2}(?:ways|versions|attempts|approaches|takes|agents|solutions|implementations|options|tries|variants)'), w('best|winner|compare|score|pick|keep|against each other|separately|independent(?:ly)?|without seeing|in parallel')],
     ],
@@ -43,7 +43,7 @@ export const TRIGGERS = {
     ],
   },
   chores: {
-    use: 'recurring upkeep an agent runs alone',
+    use: 'recurring upkeep by an agent',
     when: [
       [w('every (?:week|month|day|friday|monday|night|morning|sprint)|each (?:week|month|friday|monday|night|morning|sprint)|weekly|nightly|monthly|recurring|on a schedule|by itself|while i sleep|overnight|cron'), w('agent|claude|routine|unattended|alone|automatically|by itself|on its own|while i sleep'), w('clean(?:up|s|ing)?|delet(?:e|ing)|remov(?:e|ing)|unused|dead code|coverage|size|warnings?|lint|todo|stale|flags?|under|below|down|deps|dependencies|maintenance|tidy|grows?|shrink')],
     ],
@@ -122,7 +122,7 @@ export const TRIGGERS = {
     ],
   },
   guardrails: {
-    use: 'make a repeated mistake fail the build; which PRs need review',
+    use: 'make a repeated mistake fail the build; PR review rules',
     when: [
       [w('fail (?:the |our )?(?:build|ci|lint)|lint(?:er)? rule|eslint rule|semgrep|ban|forbid|disallow|block (?:it|this|that|prs?)|never (?:again|happen)|doesn\\W?t happen again|does not happen again|so (?:it|this|that) (?:can\\W?t|doesn\\W?t|never|cannot)|(?:can|could) (?:something|we|ci) (?:just )?(?:catch|stop|prevent|fail)|prevent'), w('again|second|third|twice|times|everyone|someone|somebody|people|agents?|keeps?|review|next time|whole class|ever')],
       [w('(?:agent|ai|claude|bot|generated)(?:\\W?s)? (?:\\w+ ){0,2}(?:prs?|pull requests?|code|changes)|prs? (?:from|by) (?:the )?(?:agents?|ai|claude|bots?)'), w('without (?:me|review|a human|anyone)|merge (?:its|their|by)|self[- ]merge|auto[- ]?merge|which (?:ones|prs)|need(?:s)? (?:a )?(?:human|review)|only human|allowed|let|trust|safe(?:ly)?')],
@@ -134,6 +134,18 @@ export const TRIGGERS = {
       [w('complain(?:s|ing|ts?)?|annoy(?:s|ed|ing)?|struggl(?:e|es|ing)|hate|frustrat(?:ed|ing|ions?)|pain ?points?|ask(?:ing)? for|wish(?:es)?|missing'), w('people|users|devs|developers|everyone|teams|founders|customers|reddit|hacker news|hn|twitter|github'), w('build|product|make|idea|startup|lately|right now|rn|these days|recent(?:ly)?|links?')],
       w('what (?:should|could|can) (?:i|we) build|(?:find|give|need|want|looking for|get) (?:me |us )?(?:a |an |some )?(?:\\w+ )?(?:startup|product|side project|saas|business|hackathon|weekend) ideas?|side project|what to build next|gap in the market'),
     ],
+  },
+  'launch-security': {
+    use: 'mail records, open ports, safe laptops',
+    when: [
+      w('dmarc|dkim|spf records?|email spoof(?:ing|ed)?|hardenize|mxtoolbox|ufw|quad9|nextdns'),
+      [w('e-?mails?|mails?|newsletters?|invoices?|receipts?'), w('spam|junk|spoof(?:ed|ing)?|bounc(?:e|es|ed|ing)|pretend(?:s|ing)?|phishing|deliverab\\w+|never arrives?|not arriving|from our own|fake')],
+      [w('resend|postmark|sendgrid|mailgun|amazon ses|ses|loops|mailchimp|google workspace|nodemailer|smtp'), w('set ?up|add|hook up|connect|send|wire|integrate|switch|mov(?:e|ing)|use')],
+      [w('domain|dns'), w('bought|buy|new|connect|hook(?: it)? up|point(?:ing)?|set ?up|attach'), w('site|app|vercel|cloudflare|netlify|mail|email|server|box|vps|launch|live|up')],
+      [w('vps|droplet|hetzner|ec2|fresh (?:ubuntu|debian|server|box)|server|box|machine'), w('open|expose[ds]?|lock(?:ed)? ?down|harden|firewall|whole internet|public(?:ly)?|reachable|safe|secure|go(?:es|ing)? live|before i point|set ?up|fresh|new'), w('ports?|firewall|internet|ssh|safe|secure|deploy|vps|droplet|hetzner|postgres|redis|database|domain')],
+      [w('laptops?|macbooks?|mac|windows|pc'), w('secur\\w+|safe(?:ly)?|lock(?:ed)? ?down|firewall|hacked|cafes?|airport|public wi-?fi|new (?:hires?|people|starters?)')],
+    ],
+    not: [w('bump|upgrade|typo|template|dark mode|copy for|button|css|required|column|lookup field')],
   },
   'migrate-to-rust': {
     use: 'port a codebase to Rust',
@@ -213,13 +225,13 @@ export const TRIGGERS = {
     not: [w('Traceback|ModuleNotFound|npm ERR')],
   },
   research: {
-    use: 'answer from primary sources, saved in the repo',
+    use: 'answer from primary sources, saved in repo',
     when: [
       [w('find out|look up|look into|research|investigate|check|dig into|does|do|what are|which|how do'), w('official|docs?|documentation|primary source|real rules|exact|limits?|spec|sources?|not blog(?: ?posts?)?|links?|rfc|changelog|pricing|terms'), w('save|notes?|write (?:it|up|down)|in (?:the )?(?:repo|docs)|docs/|markdown|\\.md|link to|summary|with (?:links|sources|citations)')],
     ],
   },
   'secure-diff': {
-    use: 'security check of your own diff',
+    use: 'security check of your diff',
     when: [
       [w('secrets?|keys?|tokens?|credentials|passwords?'), w('staged|diff|commit(?:ted|s)?|leave|left|leak(?:ed|s)?|public|push(?:ing)?|repo'), w('did|any|check|scan|before|leave|left|make sure|see if')],
       [w('abuse[ds]?|exploit(?:ed|able)?|attack(?:er|ed)?|inject(?:ion|ed)?|xss|ssrf|csrf|idor|security|secure|vulnerab(?:le|ility|ilities)|holes?|hack(?:ed)?|malicious|unsafe|bypass'), w('push(?:ing)?|diff|commit|merge|pr|before|added|wrote|just|changes?|endpoint|route|upload|this|my'), w('check|look|review|anything|any|is|are|can|could|scan|see|safe|spot')],
@@ -242,7 +254,7 @@ export const TRIGGERS = {
     ],
   },
   unhobble: {
-    use: 'cut agent rules and hooks that no longer help',
+    use: 'cut agent rules that no longer help',
     when: [
       [w('hooks?|rules?|claude\\.md|~/\\.claude|\\.claude|settings|setup|prompts?|rituals?|skills?|agents?|workflow'), w('dead weight|still need|(?:do|does) (?:we|i|it) (?:still )?(?:need|matter)|any of it|anymore|old models?|older models?|wrote (?:in|for|back)|from the \\w+ ?[\\d.]* days|for (?:sonnet|opus|gpt|haiku)|out ?dated|too (?:many|much)|bloat(?:ed)?|bill|tokens|cost|slower|overkill'), w('model|opus|sonnet|fable|haiku|gpt|claude|agents?|202\\d|switched|new')],
     ],

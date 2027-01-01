@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New skill
+
+- **`launch-security`: what strangers can reach once a product is live.** When a project gets a domain or starts sending mail, the agent reads the real DNS records, counts SPF lookups inside every include, finds the DKIM keys, and hands over the exact SPF, DKIM and DMARC records, in stages so no real mail is lost (RFC 9989, the May 2026 DMARC standard). When a server goes online or a laptop needs locking down, it lists what other machines can connect to and how to close each, Docker's published ports included. A third page sets up DNS that refuses known bad sites. Both checks only read, need nothing installed but Node, and say so when they couldn't look. An agent given 24 messages picked it for all 12 that call for it and for none of the 12 that don't. It is in `ystack-cloud` 0.3.3 too, where it costs nothing until a message calls for it.
+
 ### Off until you turn it on
 
 - **`context-meter` 0.6.0: `pace`.** When the weekly plan limit runs well ahead of the week (at least 30% used and 15 points ahead), you get a notification and Claude gets one note: keep the task whole, but start fewer agents and add no rounds you didn't ask for. It speaks again every 15 points and never stops work. Until now the only sign was a short message at 90%, which nobody sees during an unattended run. In a replay of a real week that ended at 99% on day 5, it would have spoken 26 hours in. Turn it on with `/ystack on plan-pace`.
