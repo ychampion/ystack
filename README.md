@@ -1,14 +1,52 @@
 # ystack
 
-ystack is a collection of mods, skills, and setup tools for Claude Code, Codex, OpenCode, Antigravity and Devin. It is for developers who run coding agents for long sessions and want checks on their work and usage.
+**Make your Claude Code limit last longer. See how much on your own logs first.**
 
-On one heavy user's logs, it cut usage about 78% per hour of work and 39% per API call. [How that was measured](#what-the-logs-show).
+```text
+/plugin install ystack-stats --marketplace ychampion/ystack
+/reload-plugins
+/ystack-stats
+```
 
-How that user runs agents, and which mods and skills carry each habit: [the playbook](claude/docs/playbook.md). It covers delegation, prompting, memory, writing your own skills and eval loops, each with its numbers, and scores ystack's own mods and skills with and without them.
+It reads the last 14 days of Claude Code logs on your machine and shows what the same work would have used with ystack. Nothing leaves your machine and your setup stays as it is.
 
-> **Early version (0.3).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod update themselves. Issues and requests are welcome.
+Then turn it on:
+
+```text
+/plugin install ystack-core --marketplace ychampion/ystack
+```
+
+### The same work, with and without
+
+Your list of skills goes out with every call. `prompt-diet` sends the names, and Claude looks up the rest when it needs a skill. With 62 skills the list went from 20,687 characters to 1,309, and the first call of a session got 29% smaller.
+
+<img src="claude/docs/clips/skills.gif" width="100%" alt="Side by side, the skill list Claude Code sends: 20,687 characters without ystack and 1,309 with it. The first call is 29% smaller.">
+
+One run of 302 tests. `output-diet` gives Claude 8,506 characters of it instead of 16,719, and saves the full log to a file it can open.
+
+<img src="claude/docs/clips/tests.gif" width="100%" alt="Side by side, the output of one npm test as Claude reads it: 16,719 characters without ystack and 8,506 with it, with the full log saved.">
+
+[How the clips were recorded and the numbers counted](ops/readme-clips/README.md).
+
+| What uses up your limit | What ystack does |
+| --- | --- |
+| Every call sends tools and skills you rarely use | `prompt-diet` lists them by name and loads them when they're needed. On one setup a call went from 59.2k tokens to 48.7k |
+| A long chat is sent again on every turn | `context-meter` swaps it for a short handoff note when a phase of work is done |
+| Easy subagent work runs at high effort | `model-router` gives each task the model and effort it needs |
+| Long build and test logs | `output-diet` keeps the errors, shortens the rest and tells Claude where to find the full log |
+| An agent repeats the same failing step | `loop-breaker` stops it and leaves you the decision |
+
+On one heavy user's logs, 248,000 calls over two months, the median call went from 375k tokens of context to 189k as these went in. [The numbers and how they were measured](#what-the-logs-show).
+
+The same install makes Claude finish properly: `verify` sends it back when it says "done" without running a check, `push-guard` stops a push that carries an API key, and `package-bouncer` stops an install of a package that doesn't exist.
+
+There are more than 40 mods and 60 skills in all, and the skills work in Codex, OpenCode, Antigravity and Devin too. [The playbook](claude/docs/playbook.md) shows how one person runs agents with them, with numbers for each habit.
+
+> **Early version (0.4).** It works and is used daily, and new mods and skills land often: see the [latest release](https://github.com/ychampion/ystack/releases/latest) and the [changelog](CHANGELOG.md). Installs that include the `ystack-setup` mod [update themselves](#update). Issues and requests are welcome.
 
 ## Install for Claude Code: start with the core
+
+Mods load in Claude Code 2.1.287 and later: `claude --version` shows yours, `claude update` gets the newest.
 
 At the prompt of a Claude Code terminal session:
 
@@ -22,6 +60,8 @@ Or from a shell:
 claude plugin install ystack-core --marketplace ychampion/ystack
 ```
 
+<img src="claude/docs/clips/install.gif" width="100%" alt="A Claude Code terminal: one line installs ystack-core, then /ystack-setup opens a list of settings. One is ticked and applied, and an Undo button appears.">
+
 `ystack-core` is the 14 mods that carry the measured savings and the guards: `ystack-stats`, `ystack-setup`, `context-meter`, `model-router`, `output-diet` and `prompt-diet` (usage); `brief-linter`, `loop-breaker`, `lanes`, `pin` and `memory-recall` (agents that keep to the work: clear briefs, no loops, parallel agents warned before they clash, rules that survive compaction, past lessons recalled on an error or when a task matches one); and `verify`, `push-guard` and `package-bouncer` (guards). Together they add a few seconds to start-up, and on one setup with a long skill list they sent about 18% less with every call (`prompt-diet` lists rarely used skills by name only and loads unused tools on demand). Restart Claude Code (or run `/reload-plugins`) to load them. Add any other mod on its own later (see [pick the mods you want](#or-pick-the-mods-you-want)).
 
 ### Everything, one line
@@ -30,11 +70,11 @@ claude plugin install ystack-core --marketplace ychampion/ystack
 /plugin install ystack --marketplace ychampion/ystack
 ```
 
-This installs all 43 mods plus the `self-learning` plugin, and on the first start the 64 skills too: `ystack-setup` clones ystack to `~/ystack` and runs its setup for every agent it finds (Claude Code, Codex, OpenCode, Antigravity, Devin), then says so in a toast. Restart Claude Code once more to use them. It needs git (and Git Bash on Windows); if `~/ystack` is already something else or the clone fails, it tells you and gives the command to run instead. It happens once: a skill you remove later stays removed. `ystack-core` and single mods don't install skills. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
+This installs all 43 mods plus the `self-learning` plugin, and on the first start the 65 skills too: `ystack-setup` clones ystack to `~/ystack` and runs its setup for every agent it finds (Claude Code, Codex, OpenCode, Antigravity, Devin), then says so in a toast. Restart Claude Code once more to use them. It needs git (and Git Bash on Windows); if `~/ystack` is already something else or the clone fails, it tells you and gives the command to run instead. It happens once: a skill you remove later stays removed. `ystack-core` and single mods don't install skills. Don't want one of them? `claude plugin uninstall <mod>` removes just that one. Mods with settings show a settings screen during install; change them later in `/config`.
 
 Some mods act on their own from the start. For example, `context-meter` swaps a very long conversation for a short handoff note, `keep-going` sends Claude back to work when it offers to continue, and `push-guard` refuses risky pushes. Before installing everything, read [what changes when you install everything](claude/README.md#what-changes-when-you-install-everything), which also says how to turn each one off.
 
-Anything new that changes how Claude works ships switched off. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
+Anything new that changes how Claude works ships switched off, except [`test-guard`](claude/mods/test-guard/README.md), which is on. `/ystack` lists these [extras](claude/docs/extras.md), what each costs and what we measured, and turns one on or off; `/ystack ideas on` shows you one line now and then about an extra that fits.
 
 Then run `/ystack-stats` to see what ystack would have saved on your last two weeks of logs, and `/ystack-setup` to walk through the recommended settings. Nothing changes until you Apply.
 
@@ -42,7 +82,7 @@ In the Claude desktop app's Code tab, `/plugin` does not run: click + next to th
 
 ### In Claude's cloud sessions
 
-At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 40 skills and the push and package guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
+At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, **Add marketplace**, `ychampion/ystack`, then add `ystack-cloud` and start a new session. It brings 43 skills and the push, package and test guards in one plugin. The skills cost nothing until one may help: a small hook reads your message on the machine, and only then points Claude at the right one. How that was measured, and what stays on your laptop: [claude/docs/cloud.md](claude/docs/cloud.md).
 
 ## Or pick the mods you want
 
@@ -53,7 +93,7 @@ At [claude.ai/customize/plugins](https://claude.ai/customize/plugins): **Add**, 
 | Group | Mods |
 | --- | --- |
 | Start here | `ystack-stats` (your savings, from your own logs) · `ystack-setup` (recommended settings, one click each; `/ystack` turns extras on) · `model-checkup` (suggests `/doctor prompt-audit` on a model you haven't used before) |
-| Guards | `push-guard` (keys in pushes, repos made public, force-pushes) · `verify` (no "done" without a real check) · `package-bouncer` (hallucinated or brand-new packages) · `undo` (puts back files a command deleted or overwrote; off until you turn it on) · `test-guard` (tests weakened to make them pass; off until you turn it on) · `receipts` (numbers without a source, changes left out of the report; off until you turn it on) · `vault` (API keys Claude uses but never sees) · `iron-rules` (your house rules on shell calls; off until you turn them on) · `slop-guard` (AI-made design tells) · `codex-ladder` (Codex effort ladder) |
+| Guards | `push-guard` (keys in pushes, repos made public, force-pushes) · `verify` (no "done" without a real check) · `package-bouncer` (hallucinated or brand-new packages) · `undo` (puts back files a command deleted or overwrote; off until you turn it on) · `test-guard` (tests deleted, skipped or loosened without your say-so) · `receipts` (numbers without a source, changes left out of the report; off until you turn it on) · `vault` (API keys Claude uses but never sees) · `iron-rules` (your house rules on shell calls; off until you turn them on) · `slop-guard` (AI-made design tells) · `codex-ladder` (Codex effort ladder) |
 | Delegation | `model-router` (right model and effort per subagent) · `decision-inbox` (agents keep going while your decisions wait) · `brief-linter` (complete subagent briefs) · `assumptions-ledger` (checks what subagents assumed) · `spec-sharpener` (pointed questions before big builds) · `review-panel` (parallel specialist review) |
 | Long sessions | `context-meter` (handoffs and compaction at the right time) · `session-board` (every session on one board) · `session-recovery` (reopen sessions after a crash or restart) · `night-shift` (unattended task queue) · `loop-breaker` (stops going in circles) · `lanes` (several sessions, one repo) · `pin` (rules that survive compaction) · `keep-going` (no needless "want me to continue?") · `fresh-look` (Claude's own caution doesn't become your rules) · `resource-signals` (Claude sees the clock, the deadline, the context fill and how long nothing has shipped) |
 | Cost | `prompt-diet` (what every turn sends) · `output-diet` (shorter build and test output) · `transcript-compress` (frees disk space by compressing old transcripts, losslessly) |
@@ -65,13 +105,23 @@ Each mod is independent. What each one does, with its settings: [`claude/README.
 
 ## Update
 
-ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle, `ystack-core` and the starter set), every Claude Code start and every `/reload-plugins` checks for a newer ystack in the background:
+ystack updates itself. With the `ystack-setup` mod installed (it comes with the bundle, `ystack-core` and the starter set), Claude Code checks for a newer ystack in the background:
 
 - it pulls your checkout when the remote has something newer (fast-forward only; never over local changes, which it tells you about instead);
 - it re-runs setup for every agent that already has ystack skills (Claude Code, Codex, OpenCode, Antigravity, Devin), so their copies follow too;
 - it updates the installed ystack mods whose version changed.
 
-One line tells you what changed; restart or `/reload-plugins` to load updated mods. `/ystack-setup update` runs it now. To turn it off, set the mod's `autoUpdate` option to off (`/plugin`, `ystack-setup`, Configure).
+When it checks depends on how you use ystack:
+
+| Where | When |
+| --- | --- |
+| Claude Code in a terminal | Every start and every `/reload-plugins`. One line tells you what changed |
+| T3 Code and other apps built on the Agent SDK | Once a day, about 20 seconds after a reply. Your next conversation has the new version |
+| `claude -p`, scripts and CI | When you run `claude -p "/ystack-setup update"` |
+| Guards added with `codex plugin` or `opencode plugin` | When you open Codex or OpenCode, which update them on their own. Codex then asks you to review the hooks again, and runs them once you have |
+| Skills in Codex, OpenCode, Antigravity and Devin, and the Antigravity and Devin guards | With Claude Code, as above. Without it, run `/ystack-upgrade` in the agent, or `cd ~/ystack && git pull --ff-only && ./setup --host installed` |
+
+Restart or `/reload-plugins` to load updated mods. `/ystack-setup update` runs it now, in a terminal or an app. To turn it off, set the mod's `autoUpdate` option to off (`/plugin`, `ystack-setup`, Configure). Apps also leave ystack alone where `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set.
 
 Or update by hand:
 
@@ -90,7 +140,7 @@ Restart Claude Code after an update to load the new versions.
 
 ## Headless: `claude -p` and harnesses
 
-ystack works when Claude Code runs headless: `claude -p`, the Agent SDK, and apps built on them such as T3 Code. Install it the same way; the harness runs the same Claude Code, so it loads the same mods and skills.
+ystack works when Claude Code runs headless: `claude -p`, the Agent SDK, and apps built on them such as T3 Code. Install it the same way; the harness runs the same Claude Code, so it loads the same mods and skills. An app that passes the Agent SDK its own `settingSources` has to include `user`, as T3 Code does. Updates work a little differently there: see [Update](#update).
 
 Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `package-bouncer`, `iron-rules`, `model-router` and the rest). What needs a person is skipped: panes and the prompt box don't exist, toasts and status lines arrive as `ui_toast` and `ui_status` events the harness can show or ignore, and no mod starts a turn of its own. `context-meter` doesn't hand off or compact by itself there, since an unasked turn would show up in the harness's chat; Claude Code's own auto-compaction still runs. Commands you type, such as `/review-panel` or `/queue`, work as they do in a terminal.
 
@@ -98,6 +148,12 @@ Headless, the guards and rewrites work as usual (`push-guard`, `verify`, `packag
 
 ```bash
 git clone https://github.com/ychampion/ystack.git ~/ystack && ~/ystack/setup
+```
+
+Without a clone, for any agent that reads skills, pick the ones you want:
+
+```bash
+npx skills add ychampion/ystack
 ```
 
 Eleven to start with, if you read only a few: `guardrails`, `pr-proof`, `debug-loop`, `grill`, `recall`, `interrogate`, `blast-radius`, `secure-diff`, `tdd`, `taste` and `openbase` (browser work through OpenBase; `npx @afterfault/openbase connect <agent> --local` adds its tools).
@@ -138,7 +194,7 @@ codex plugin add ystack@ystack
 ### Guards for OpenCode
 
 ```bash
-opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'
+opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'
 ```
 
 push-guard and package-bouncer, before every shell command OpenCode runs.
@@ -148,7 +204,7 @@ push-guard and package-bouncer, before every shell command OpenCode runs.
 | Folder | For | Status |
 | --- | --- | --- |
 | [`claude/`](claude/) | Claude Code | 43 mods, the `ystack-cloud` plugin for cloud sessions, three subagent types, a starter `CLAUDE.md`, and measured write-ups in [`claude/docs/`](claude/docs/) |
-| [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 64 skills: browser work (`openbase`), engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), pages that let agents decide without you (`design-principles`, `project-goals`, `empirical-research`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, fixes learned from your own sessions (`/ystack-improve`), founder work (discovery, sales, weekly review, YC) |
+| [`skills/`](skills/) | Claude Code, Codex, OpenCode, Antigravity (Gemini models, in the app and the `agy` CLI), Devin (Devin Desktop and the `devin` CLI), and other agents that read skills | 65 skills: browser work (`openbase`), engineering workflow (`guardrails`, `pr-proof`, `blast-radius`, `interrogate`, `arena`, `recall`, `debug-loop`, `flaky-test`, `perf-loop`, `secure-diff`, `migration-plan` and more), planning and agent-writing (`grill`, `agent-writing`, `eval-judge`), pages that let agents decide without you (`design-principles`, `project-goals`, `empirical-research`), ideas from live evidence (`idea-scout`), 18 picked from other open collections (`tdd`, `wayfinder`, `prototype`, `migrate-to-rust`…), design (`taste`), screenshots, film and sound, agent-ops fixes, fixes learned from your own sessions (`/ystack-improve`), founder work (discovery, sales, weekly review, YC) |
 | [`antigravity/`](antigravity/plugins/ystack-guards/) | Antigravity (the app and the `agy` CLI) | `ystack-guards`, a plugin with three guards as Antigravity hooks: `push-guard` (no keys in a push, no repo made public, no force-push to `main`), `package-bouncer` (no made-up or brand-new packages) and `verify` (no "done" without a check). `./setup` installs it with the skills |
 | [`devin/`](devin/plugins/ystack-guards/) | Devin (Devin Desktop and the `devin` CLI) | `ystack-guards` as a Devin plugin: the same three guards, as Devin hooks. `./setup --host devin` installs it with the skills and registers it with Devin |
 | [`codex/`](codex/) | Codex CLI and app | `ystack-guards` as a Codex plugin: the same three guards, as Codex hooks. Also a brief template for unattended `codex exec` runs; pairs with the `codex-ladder` mod |
@@ -181,6 +237,10 @@ You can also use [`claude/tools/usage-report.py`](claude/tools/usage-report.py) 
 ```bash
 python claude/tools/usage-report.py --days 14
 ```
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the test commands.
 
 ## License
 

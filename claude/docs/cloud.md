@@ -11,11 +11,25 @@ In a Claude cloud container (Claude Code 2.1.358, December 28, 2026), each in a 
 | `ystack-core` | Installs with its 14 mods. 0 of 14 load. |
 | `ystack` | Installs with its 43 mods and `self-learning`. 0 of 43 mods load; `self-learning`'s commands and skill do. The 63 skills never arrive, because a mod installs them. |
 | `./setup --host claude` | All 63 skills install and are listed. Their list adds about 25,500 characters to each call. |
-| `ystack-cloud` | 40 skills, none listed: a small edit sends exactly as much as without the plugin. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
+| `ystack-cloud` | 43 skills, none listed: a small edit sends exactly as much as without the plugin. A push carrying a key, an install of a made-up package and a force-push to `main` were each refused; an ordinary command ran. |
 
 For every mod, Claude Code gave the same reason: "this process started in a tool server's container, so no hooks module loads in it". That is Claude Code's own rule for that kind of container, and no change to a mod gets past it.
 
-Claude Code on the web may differ. [Its docs](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) say a mod's hooks run in a cloud session when the plugin reaches it, and that what it draws doesn't appear in every one. We have not tested that. We also have not tested `ystack-cloud` switched on through a claude.ai account.
+Claude Code on the web may differ. [Its docs](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) say a mod's hooks run in a cloud session when the plugin reaches it, and that what it draws doesn't appear in every one. We have not tested that.
+
+### Switched on through a claude.ai account
+
+On December 29, 2026 we added `ystack-cloud` 0.2.0 at claude.ai/customize/plugins and used it in an ordinary cloud session, with a real model and no local setup:
+
+| Tried | Result |
+| --- | --- |
+| A message with real work in it | The index showed up once |
+| Opening a file in the library | Opened |
+| Pushing a commit with a made-up AWS key, to a local throwaway repo | Refused, naming the file and line |
+| Force-pushing to `main` there | Refused |
+| Installing an npm package that doesn't exist | Refused |
+| An ordinary push | Went through |
+| The same test failing three times | Claude was pointed at `debug-loop` |
 
 ## Mods
 
@@ -23,15 +37,15 @@ What each mod would need, from the events it hooks and what it calls. This matte
 
 | Group | Mods | In the cloud |
 | --- | --- | --- |
-| In `ystack-cloud` as scripts | `push-guard`, `package-bouncer`, `verify` | Work. Fewer rules than the mods: no allow command, npm and PyPI only, and `verify` is off by default |
-| Act on prompts, tool calls or subagents | `assumptions-ledger`, `brief-linter`, `decision-inbox`, `iron-rules`, `lanes`, `loop-breaker`, `model-router`, `output-diet`, `pin`, `resource-signals`, `review-panel`, `slop-guard`, `spec-sharpener`, `test-guard`, `twins`, `undo`, `user-voice`, `visual-push` | Nothing in them needs a laptop, so they should work where mods load. Panes may not show, and settings or files they read must be in the repo |
+| In `ystack-cloud` as scripts | `push-guard`, `package-bouncer`, `test-guard`, `verify` | Work. Fewer rules than the mods: no allow command, npm and PyPI only, `test-guard` takes your yes in the chat instead of a question, and `verify` is off by default |
+| Act on prompts, tool calls or subagents | `assumptions-ledger`, `brief-linter`, `decision-inbox`, `iron-rules`, `lanes`, `loop-breaker`, `model-router`, `output-diet`, `pin`, `resource-signals`, `review-panel`, `slop-guard`, `spec-sharpener`, `twins`, `undo`, `user-voice`, `visual-push` | Nothing in them needs a laptop, so they should work where mods load. Panes may not show, and settings or files they read must be in the repo |
 | Send Claude back, or change the conversation | `context-meter`, `fresh-look`, `keep-going`, `night-shift`, `receipts` | Leave them out: the cloud app handles turns and context itself |
 | Need files that outlive the session | `auto-claudeception`, `code-threads`, `memory-recall`, `model-checkup`, `operator-context`, `prompt-diet`, `session-board`, `session-recovery`, `transcript-compress`, `weekly-digest`, `ystack-setup`, `ystack-stats` | Laptop only: a cloud session starts without your logs, notes and settings, and its disk goes away |
 | Need the app on your computer | `codex-ladder`, `image-theme`, `living-themes`, `owner-view`, `vault` | Laptop only: the Codex CLI, the desktop app's look, captions drawn in the transcript, and the system's key store |
 
 ## Skills
 
-`ystack-cloud` carries the 40 skills that need only a repo and a shell. They sit outside the folders Claude Code lists, so they cost nothing until the plugin's hook, which reads your message locally, points at one.
+`ystack-cloud` carries the 43 skills that need only a repo and a shell. They sit outside the folders Claude Code lists, so they cost nothing until the plugin's hook, which reads your message locally, points at one.
 
 ### What it costs, and how often the right one is picked
 
@@ -50,6 +64,7 @@ Measured on 240 messages written by separate Claude sessions that saw the skill 
 - "Within reach" means the hook named the right skill or showed the index. Given the index alone, a Claude session picked the right skill for all 60 short messages that needed one and none for the 60 everyday ones, the same as with full descriptions.
 - The hook leans towards showing the index, because silence means a skill nobody uses and the index is shown once. A session that does real work pays about 400 tokens, and it stays in the conversation as the plain list did from the start. A session of small edits and answers pays nothing.
 - Matching words alone is not enough. On 240 messages phrased as differently as possible it named the right skill for only 77, which is why the index exists.
+- `design-principles`, `empirical-research` and `project-goals` joined later. On 30 new messages that call for one of them, written the same way, the right one was within reach for 26. The numbers in the table didn't change.
 - Two full tries by a Claude agent, with a shorter list: it opened `flaky-test` for a test that kept going red, and opened nothing for a small script.
 
 Some work turns out to need a skill halfway. The hook also names one, once each per session, when checks fail three times in a row, when a test fails and then passes with nothing changed in between, and when a database migration is written. These reach subagents too. We tested that they fire; how often they help is not measured.
@@ -65,7 +80,7 @@ The same plugin works there, with the same costs. If ystack's setup already put 
 claude plugin install ystack-cloud --marketplace ychampion/ystack
 ```
 
-What stays different: the 23 skills below aren't in the plugin, and the full mods run only where Claude Code loads them.
+What stays different: the 20 skills below aren't in the plugin, and the full mods run only where Claude Code loads them.
 
 | Not in the plugin | Why |
 | --- | --- |
@@ -73,7 +88,6 @@ What stays different: the 23 skills below aren't in the plugin, and the full mod
 | `multi-agent-windows-hazards`, `windows-bash-backslash-halving` | About Windows |
 | `discover`, `sell`, `weekly`, `yc` | Keep their results in a founder folder that has to outlive the session |
 | `interrogate`, `statechart`, `subagent-report-recovery`, `ystack-upgrade` | Need a second model's CLI, Java, the session's own logs, or a ystack checkout |
-| `design-principles`, `empirical-research`, `project-goals` | New, and not in the plugin yet. `./setup` installs them |
 
 ### All 63 in Claude Code on the web
 

@@ -1,7 +1,7 @@
 {
   "name": "ystack-setup",
-  "version": "0.2.3",
-  "description": "/ystack-setup lists recommended Claude Code settings (auto-compact windows, model pins that lag the model you run, two subagent types, agent teams off, subagent model), shows which are already in place, and applies only the ones you tick when you press Apply, with backups and Undo. /ystack-setup check prints a text report. It also keeps ystack current: at each start or /reload-plugins it pulls a newer ystack, refreshes the skills and guards of every agent that has them, and updates the ystack mods (/ystack-setup update runs it now). With the full ystack bundle and no ystack skills yet, the first start clones ystack to ~/ystack and installs its skills for every agent it finds, once.",
+  "version": "0.2.6",
+  "description": "/ystack-setup lists recommended Claude Code settings (auto-compact windows, model pins that lag the model you run, two subagent types, agent teams off, subagent model), shows which are already in place, and applies only the ones you tick when you press Apply, with backups and Undo. /ystack-setup check prints a text report. It also keeps ystack current: at each start or /reload-plugins it pulls a newer ystack, refreshes the skills and guards of every agent that has them, and updates the ystack mods (in apps built on the Agent SDK once a day, after a reply; /ystack-setup update runs it now). With the full ystack bundle and no ystack skills yet, the first start clones ystack to ~/ystack and installs its skills for every agent it finds, once.",
   "author": {
     "name": "ychampion"
   },
@@ -16,7 +16,7 @@
     "autoUpdate": {
       "type": "boolean",
       "title": "Update ystack automatically",
-      "description": "At each start and /reload-plugins: pull a newer ystack checkout (fast-forward only, never over local changes), re-run its setup for the agents that have ystack, and update the installed ystack mods. Turn off to update only with /ystack-upgrade.",
+      "description": "At each start and /reload-plugins, and once a day in apps built on the Agent SDK: pull a newer ystack checkout (fast-forward only, never over local changes), re-run its setup for the agents that have ystack, and update the installed ystack mods. Turn off to update only with /ystack-upgrade.",
       "default": true
     }
   }

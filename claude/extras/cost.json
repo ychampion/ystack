@@ -94,5 +94,17 @@
     "status": "tested",
     "measured": "Live run: found a planted old pin, an old agent file and a missing model setting.",
     "changelog": "model-checkup 0.2.0: /model-checkup upgrade lists what is still set for the old model and what to run next, including a short plan for finding the effort you need."
+  },
+  {
+    "id": "plan-pace",
+    "mod": "context-meter",
+    "option": "pace",
+    "value": true,
+    "title": "Hear early that the weekly limit runs out",
+    "line": "Tells you and Claude when the weekly plan limit runs well ahead of the week, while there is still time to slow down.",
+    "cost": "about 170 tokens each time it speaks, five times at most in a week",
+    "status": "tested",
+    "measured": "Replay of one real week that ended at 99% on day 5: it would have spoken five times, first 26 hours in, at 30% used with 16% of the week gone. Whether Claude then uses less was not measured.",
+    "changelog": "context-meter 0.6.0: pace (off) says when the weekly plan limit is at least 30% used and 15 points ahead of the week, and again every 15 points. It never stops work."
   }
 ]

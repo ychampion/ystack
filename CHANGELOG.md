@@ -2,33 +2,71 @@
 
 ## Unreleased
 
-**Everything new below that changes how Claude works is off until you turn it on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
+### Off until you turn it on
 
-### Claude's cloud sessions
+- **`context-meter` 0.6.0: `pace`.** When the weekly plan limit runs well ahead of the week (at least 30% used and 15 points ahead), you get a notification and Claude gets one note: keep the task whole, but start fewer agents and add no rounds you didn't ask for. It speaks again every 15 points and never stops work. Until now the only sign was a short message at 90%, which nobody sees during an unattended run. In a replay of a real week that ended at 99% on day 5, it would have spoken 26 hours in. Turn it on with `/ystack on plan-pace`.
 
-- `ystack-cloud` 0.2.0: 40 skills instead of 16, and none is sent until it may help. The skill list used to add about 2,000 tokens to each conversation. Now a small edit, an answer or a quick question adds 0, a message that clearly calls for a skill adds about 50 tokens, and anything else that may be real work shows Claude a short index once per session, about 400 tokens. On 240 test messages, half of them short and full of typos, the right skill was within reach for 114 of the 120 that needed one. It also names a skill mid-task when checks keep failing, a test flips, or a migration is written. `/ystack-cloud:use <name>` opens one by hand.
-- New plugin `ystack-cloud`: skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
+### New skill
+
+- New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 
 ### Fixed
 
+- `loop-breaker` 0.2.0 no longer stops an agent that repeats something on purpose. It had stopped a session that was chasing a failure seen in a few runs out of many: the test had failed and passed as it was being fixed, and reading the log of a batch of runs counted as one more flip. Now a repeat counts only when nothing changed since the last try (an edit, or a shell command that writes), a flaky test earns one note and never a stop, reading a log is not a test run, and separate snags no longer add up. Of 23 made-up sessions that repeat on purpose it used to stop 19 and now stops none; it still stops all 20 that go in circles, two of them two steps later than before. An agent that keeps changing things and keeps getting the same failure gets a note and a second opinion, and is no longer stopped.
+- A stop by `loop-breaker` is easier to get out of. The agent keeps its turn to say where things stand and can still read files and messages. It is told what was counted and that any message you type in its session lifts the stop. A message passed on by another session or agent doesn't, because nothing can check that the words in it are yours.
+- `ystack-setup` 0.2.6: the `opus-medium` and `opus-high` agent files limited each wait to 4 minutes, but calls in one message run one after another, so agents that sent two or three such waits together still outlived their 5-minute cache and paid to write their whole context again. In a week of logs, 70 of 71 waits that did so were of this kind. The files now say one wait per message.
+
+## 0.4.0 (2026-12-30)
+
+**Everything new below that changes how Claude works is off until you turn it on, except `test-guard`, which is now on.** `/ystack` lists these extras, `/ystack on <id>` turns one on, and `/ystack ideas on` shows you one line now and then about an extra that fits. What each one does, costs and measured, "too easy to tell" included: [claude/docs/extras.md](claude/docs/extras.md).
+
+### On by default
+
+- **`test-guard` 0.2.0 holds a weaker test back until you agree, and it is on without a setting.** When Claude is about to delete, skip or empty a test, or remove or loosen an assertion, you get one question: keep the tests, or allow this change. With nobody there (`claude -p`, bypass or auto mode, subagents) Claude leaves the test alone, finishes the rest and tells you at the end; say "yes, skip it" or type `/test-guard allow`. Until now it was an extra, off by default, that acted only on a request to fix something and let the change through when Claude sent it again. New expected values, renames, splits, moves, tests that go with their code, and tests you asked to remove pass. `.only` is stopped at the commit and at the end of the turn. No tokens until it fires. On 3,783 changed test files from 8 projects it hadn't seen, it would have asked about 103, and about 1 file in 100 for no good reason; it caught 2,701 of 2,759 planted weakenings. Of 150 everyday requests such as "remove the login button and run the tests", it took 1 for a yes. To turn it off: `tamper` in `/config`, or disable the mod. The `test-guard-tamper` extra is gone from `/ystack`, since there is nothing left to turn on.
+
+### Off until you turn it on
+
+- **`keep-going` 0.2.0: factory mode.** For people who want Claude to run technical work by itself. It no longer stops for a choice between libraries, the next phase of agreed work, a bug found on the way or a local commit, and it no longer opens a question dialog for them: it takes the option it recommends and lists it under "Decisions I made". Direction, money, and anything outward or destructive still come to you. On 38 example stops we wrote ourselves, its judge agreed with us on all 38 in one run, against 24 for `keep-going` without it. Turn it on with `/ystack on factory`.
+
+### Claude's cloud sessions
+
+- `ystack-cloud` 0.3.0 has `test-guard` too, as an ordinary hook built from the mod's own files. It takes your yes in the chat, and acts only in cloud sessions.
+- `ystack-cloud` 0.2.1: `design-principles`, `project-goals` and `empirical-research` are in the plugin too, so it has 43 skills. They cost nothing until one may help, like the rest.
+- `ystack-cloud` 0.2.0: 40 skills instead of 16, and none is sent until it may help. The skill list used to add about 2,000 tokens to each conversation. Now a small edit, an answer or a quick question adds 0, a message that clearly calls for a skill adds about 50 tokens, and anything else that may be real work shows Claude a short index once per session, about 400 tokens. On 240 test messages, half of them short and full of typos, the right skill was within reach for 114 of the 120 that needed one. It also names a skill mid-task when checks keep failing, a test flips, or a migration is written. `/ystack-cloud:use <name>` opens one by hand.
+- New plugin `ystack-cloud`: skills and two guards (`push-guard`, `package-bouncer`) for sessions Claude runs in the cloud. In the cloud container we tested, `ystack` and `ystack-core` installed but none of their mods started, so the guards here are ordinary hooks. Add it at claude.ai/customize/plugins; the guards do nothing on your own computer, where the mods do the job. `verify` comes with it, off until `YSTACK_CLOUD_VERIFY=1`. What was tested and what stays laptop-only: [claude/docs/cloud.md](claude/docs/cloud.md).
+
+### Documentation and tests
+
+- The README names the Claude Code version that mods need, and `npx skills add ychampion/ystack` for picking skills without a clone.
+- Every pull request runs the repo's tests: the drift and unit tests, `setup` on Linux, macOS and Windows, and `claude plugin test` for every mod. CONTRIBUTING.md and issue forms say how to report and change things.
+
+### Fixed
+
+- `ystack-cloud` 0.3.2: a release under 14 days old no longer makes a cloud session wait for you. The package guard names the newest version that is old enough and passes every check, and Claude installs that one. It still asks when you named the exact version, when no older one will do, and when the package itself is new. Of 481 common packages, 136 used to ask and 1 does now.
+- `package-bouncer` (0.1.3) and the package guard for the other agents read versions like `5.0.0-9` as pre-releases, so they no longer suggest one. `npx eslint` in a project that has eslint runs that copy, so it is no longer checked as an install.
+- `package-bouncer` (0.1.2) and the package guard for Antigravity, Devin, Codex, OpenCode and `ystack-cloud` (0.3.1) keep checking for known security holes when the OSV database can't be reached, as in some cloud sessions: they ask PyPI and npm instead. A version is refused when a published version fixes the problem, and known malware always is. When there is no fix yet, the install runs, so the newest Pillow installs again. Claude is told about that, and when no list answers; the other agents write it to their hook log.
+- `output-diet` 0.1.1: when a long test run or build failed, the mod said the full output was saved when it wasn't. Claude Code cuts a failed command's output to about 10,000 characters before any mod sees it, and the mod dropped the line that says so. Now that line stays, nothing is called complete, and Claude is told to run the command again with its output in a file to see every error.
+- `package-bouncer` (0.1.1) and the package guard for Antigravity, Devin, Codex, OpenCode and `ystack-cloud` (0.2.2): established packages whose names are close to a popular one no longer stop an install. `pip install pyte` was held back as a misspelling of `pytz`. Release dates from the registry now count next to downloads: two years old, with releases on at least four days spread over a year. That also covers cloud sessions that can't reach the download counts. Names shaped like a typing slip (`lodahs`, `corejs`) are still held back unless they are widely used.
+- **`ystack-setup` 0.2.4: ystack updates in T3 Code and other apps too.** Updates started only from a terminal session, so an install used only through an app built on the Agent SDK stayed at its first version, without the bundle's skills. Those sessions now update once a day, about 20 seconds after a reply. One-shot `claude -p` runs and CI change nothing by themselves; `claude -p "/ystack-setup update"` updates them. The README says how each agent gets its updates.
+- The OpenCode guards' install line now names the branch, which OpenCode needs: `opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'`.
 - `ystack-guards` for Antigravity and Devin: `verify` hit an internal error when an edit came without a session id or a file name it could read, or when its own record was unreadable, and let the agent stop unchecked. It now logs what was missing and carries on. In `ystack-cloud`, a check that fails counts as a check.
 - **`prompt-diet` 0.3.0: long lists came back in every session.** Once the mod's store reached 4 MB, every write failed and the skill, agent and tool lists went out at full length, in new sessions and after each compaction, with no message. On one machine the first call after a compaction went from 74.5k tokens to 43.0k with the fix, and a new session from 73.4k to 42.6k. The store now cleans itself, and a failed write no longer stops the shortening. If you use `prompt-diet`, this is the reason to update.
 - `ystack-stats`: cached reads are priced per model. On Opus 5.5 and 5.6 they cost 0.05 of the input price, not 0.1, so handoffs and small contexts save less than earlier versions said.
+- `claude/tools/usage-report.py` prices cached reads per model too, so it agrees with `/ystack-stats` on the newest models.
 - `resource-signals`: the `tokensLeft` count includes files read since the last reply.
 - `verify` 0.4.0: a review or question that changed nothing no longer pays for a check of its result, and when your "only edit X" clashes with a failing check, Claude is told once to say so instead of trying again.
-
 
 ### New for Codex and OpenCode
 
 - **`ystack-guards` for Codex.** push-guard, package-bouncer and verify run as Codex hooks: `codex plugin marketplace add ychampion/ystack && codex plugin add ystack-guards@ystack`. Checked in Codex CLI 0.180 against a scripted model: a force-push to `main`, a push carrying a key and an install of a made-up package were stopped, and an unchecked edit was sent back once.
 - The skills install the same way, without a clone: `codex plugin add ystack@ystack`. Adding ystack as a Codex marketplace used to list the Claude Code mods, which Codex can't run.
 
-- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
+- **`ystack-guards` for OpenCode.** push-guard and package-bouncer run before every shell command: `opencode plugin add 'github:ychampion/ystack#main::path:opencode/plugins/ystack-guards'`. Checked in OpenCode 2.6.7 with the plugin and without it.
 
 ### New, off by default
 
 - New mod `undo`: private snapshots before Claude changes files and before destructive commands; `/undo-files` shows and restores them. `/rewind` can't do that for files a shell command touched.
-- New mod `test-guard`: a test weakened to make a fix pass is refused once (`tamper`); new tests are tried against small breaks in the new code (`mutants`).
+- New mod `test-guard`: new tests are tried against small breaks in the new code (`mutants`). Its other half, `tamper`, is on: see above.
 - New mod `receipts`: a final message with a measured number nobody measured (`numbers`), or that leaves out a deletion or a removed check (`disclose`), comes back once.
 - `fresh-look` 0.4.0: `keepScope` keeps "for now" and "on this PR" in a saved rule; `noAgentPermission` answers agents that ask each other for a yes, with no cap on agents or run time; `memoryFacts` keeps rules out of memory notes; `securityDoc` lets your SECURITY.md settle a security doubt.
 - **`memory-recall` 0.7.1: `history` remembers old sessions.** Claude Code deletes transcripts after 30 days, and with them why a feature works the way it does. This keeps what was asked, reported and decided (28 MB for 10 GB of transcripts, no model calls) and gives Claude and its agents a `recall` tool over it, your notes (archived too) and the commits. On 23 questions about old work that no note answers: 20 answered fully against 9 without it, for 30% less. `vault` 0.3.1: `/residue` looks through this store too.
@@ -38,10 +76,10 @@
 
 ### New commands and skills
 
+- **New skill `land`: agents put finished changes into main themselves, without a pull request.** Each change is built in its own worktree and reviewed once by a fresh session on the model that wrote it; `land reviewer neon` (or `codex:<model>`, `claude:<model>`, any command) changes who reviews on that computer. Then it waits its turn, is merged with the newest main, and only the exact commit that passed the checks goes in. A failing check gets one more try, then the agent parks or drops the change, or passes over a failure that isn't its own. The agent decides what a change can skip, with the reason in the commit; paths you list always get everything. It can't weaken a test, change its own rules or carry a key. Off until your main branch has a `.land.json`, and it costs nothing until used beyond its line in the skill list.
 - `code-threads` 0.1.1: a commit made after `cd` into another folder is recorded. Before, the commits of agents working in worktrees had no thread, so `/why` didn't know them.
 - `ystack-setup` 0.2.1: `/ystack`, and `/ystack doctor`, which finds settings that look right and do nothing: an AGENTS.md Claude never reads, a hook whose script is missing, an auto-mode list that replaces the built-in rules, a settings file that doesn't parse.
 - `/ystack-stats cache`, `mods`, `models` and `bare`; `/model-checkup upgrade`; `/iron-rules compile`, which turns the "never" rules in your CLAUDE.md into blocks you approve one by one; `/review-panel --disprove` and `--writing <file>`; a wider `/fresh-look` report.
-- New skill `ystack-improve`. `/ystack-improve` reads your past Claude Code sessions, finds what you keep having to say, and tests a fix on your own later sessions before suggesting it: it replays the moments where you stepped in, with and without the change, against what you really said. A fix that refuses a command is tried on every command in your history instead, for no tokens. It tells the cost first, installs nothing without your yes, and adds nothing to a session until you type it. How it works, and how it did on two made-up histories: [claude/docs/improve.md](claude/docs/improve.md).
 - New skills `threat-model` and `chores`.
 - New skills `design-principles`, `project-goals` and `empirical-research`, so agents can decide more without you. The first writes how you decide to `docs/PRINCIPLES.md`, the second how success is measured to `docs/GOALS.md`, and the third checks a new ask against both and tries it before it answers.
 - [`ops/cross-audit`](ops/cross-audit/README.md): another provider's model checks what Claude committed against what you asked and what Claude reported. Report only, and nothing runs until you start it. A second pass, off by default (`look`), hunts for bugs in the change itself: on 18 real commits it found fewer of the known bugs than Opus, but about 40 real ones Opus missed, so use it next to your own review, not instead of it. When the other model can't be reached, the report says so first and the commits wait.
@@ -59,7 +97,15 @@ Where they come from, measured: [claude/docs/unhobble.md](claude/docs/unhobble.m
 - Your main session gets the same paragraph, and is told that a yes lasts until its step is done, small fixes on the way included, and to ask for several steps in one question. The old line said to ask before every outward-facing step, even one you had already asked for.
 - `iron-rules` 0.3.0 no longer changes commands. It added the commit identity after auto mode had reviewed the command, so auto mode refused the call or asked you. The identity now goes into git's environment; the other rules are said up front, and a command that breaks one is sent back with the corrected version. In the same interactive test, 4 permission prompts became 0. Also fixed: `git merge-base` and other read-only commands were treated as commits.
 
-## 0.3.1 (2026-12-24)
+### Changed
+
+- The `haiku-max` agent now runs at medium effort. On hard tasks with exact grading, Haiku 5.5 at medium passed more than at max and cost about a twelfth as much; at max it thought itself past 100K tokens, where its price is five times higher. A small sample: ten runs each. The name stays, so your rules and briefs keep working.
+
+### Documentation
+
+- Every mod has its own page with an install line, its settings and how to turn it off, written by `ops/mod-readmes.ts` from `claude/README.md` and the mod's `plugin.json`.
+
+## 0.3.1 (2026-12-24, released with 0.4.0)
 
 - `model-router` 0.2.0 fixes subagents being refused in auto mode ("This Agent call was NOT run ... that check does not cover this call"). The mod wrote its model and effort into the Agent call after auto mode had reviewed it, so the call no longer matched what was reviewed. It now leaves the call as it was sent, sets the model when the agent starts and the effort on the agent's own requests. In a real auto-mode Code Mode session, the same prompt had both of its agents refused with 0.1.1 and both started with 0.2.0; a build sent to `opus-high` still ran at medium, and a security review sent to `opus-medium` at high.
 - `model-router` holds subagents to 4 at once (`maxAgents`). Claude starts them on its own up to that; asking for a number ("use 8 agents") or `/model-router agents 8` raises it for the session. Agents that have finished don't count, since long-lived agents, not many short ones, are what cost.

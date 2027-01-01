@@ -49,6 +49,7 @@ export function toClaude(ans, event) {
   if (ans?.decision === 'deny') {
     return { hookSpecificOutput: { hookEventName: event || 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: ans.reason ?? '' } }
   }
+  if (ans?.decision === 'allow' && ans.note) return { hookSpecificOutput: { hookEventName: event || 'PreToolUse', additionalContext: ans.note } }
   return toDevin(ans, event)
 }
 

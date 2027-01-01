@@ -5,23 +5,34 @@ export const CHECK_CMD =
   /\b(test|tests|vitest|jest|pytest|tsc|typecheck|lint|clippy|build|cargo\s+(test|check|build)|go\s+(test|vet|build)|playwright|bun\s+(run|test)|bunx|make)\b/i
 
 export type SignalKind = 'command' | 'error' | 'revert' | 'flap'
-export type Signal = { kind: SignalKind; what: string; count: number }
+/**
+ * `key` names the thing that repeats: the ladder is climbed per key, so separate snags don't add up to a stop.
+ * `cap` is the highest rung this signal may take the ladder to, when it isn't proof of a loop: 1 a note, 2 a second opinion.
+ */
+export type Signal = { kind: SignalKind; what: string; count: number; key?: string; cap?: 1 | 2; error?: string }
 export type Outcome = 'pass' | 'fail'
 export type Failure = { cmd: string; error: string }
 
 export type LoopState = {
   /** 0 = never triggered; 1 note given; 2 second opinion given; 3 stopped. */
   level: number
+  /** The same, per thing that repeats (Signal.key). */
+  rungs: Record<string, number>
   /** The model step the ladder last moved in: it moves at most one rung per step. */
   escalatedStep?: number
+  /** Per command, its failures in a row with nothing changed in between. */
   cmdFails: Record<string, number>
+  /** Per command, its failures in a row that looked the same, changes in between or not. */
+  cmdTries: Record<string, number>
+  /** Per command, how many changes (CommandRun.changes) there had been at its last failure. */
+  cmdAt: Record<string, number>
   /** Per command, the model step its last counted failure happened in. */
   cmdStep: Record<string, number>
   /** Per command, how its last failure looked (failureShape): a different failure is a fresh count. */
   cmdLast: Record<string, string>
-  errSigs: Record<string, { count: number; cmds: string[]; step?: number }>
+  errSigs: Record<string, { count: number; cmds: string[]; step?: number; at: number }>
   files: Record<string, string[]>
-  tests: Record<string, { last: Outcome; flips: number }>
+  tests: Record<string, { last: Outcome; flips: number; at: number }>
   failedChecks: Record<string, true>
   failures: Failure[]
   touched: string[]
@@ -30,7 +41,10 @@ export type LoopState = {
 
 export const newLoop = (task = ''): LoopState => ({
   level: 0,
+  rungs: {},
   cmdFails: {},
+  cmdTries: {},
+  cmdAt: {},
   cmdStep: {},
   cmdLast: {},
   errSigs: {},
@@ -54,6 +68,39 @@ export function normCommand(cmd: string): string {
     .replace(/["']/g, '"')
     .trim()
 }
+
+/**
+ * A command as the shell reads it: no here-document bodies, and quoted text blanked when it holds more than a name.
+ * What `ssh host '…'` and `bash -c "…"` are given is a command itself and is kept.
+ */
+const bare = (cmd: string): string =>
+  cmd
+    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g, '<<$2$3\n')
+    .replace(/"(?:[^"\\]|\\[\s\S])*"|'[^']*'/g, (quoted, at: number, all: string) => {
+      const before = all.slice(0, at).split(/[;&|\n]/).pop() ?? ''
+      if (/(?:^|\s)ssh\s|\b(?:ba|z)?sh\s+-\w*c\s*$/.test(before)) return `;${bare(quoted.slice(1, -1))};`
+      return /[\s|;&<>()]/.test(quoted) ? '""' : quoted
+    })
+
+const READS = /^(?:(?:if|while|until|do|then|else|time|sudo|!|\w+=\S*)\s+)*(?:grep|egrep|rg|cat|bat|sed|awk|head|tail|less|more|ls|find|fd|wc|sort|uniq|cut|diff|jq|echo|printf|cd|pgrep|ps|sleep|git|gh|Get-Content|Select-String)\b/
+
+/** Whether a command runs a check itself. Reading the log of earlier runs, or a file under tests/, does not. */
+export const runsCheck = (cmd: string): boolean => bare(cmd).split(/[;&|\n(){}]+/).some(part => CHECK_CMD.test(part) && !READS.test(part.trim()))
+
+/** One command that runs something many times over: a measurement, so the same result again is no proof of a loop. */
+const BATCH = /(?:^|\s)-{1,2}(?:count|repeat|repeat-each|rerun-each|runs|iterations|stress)[= ]\d{2,}|\bseq\s+(?:1\s+)?\d{2,}|\{1\.\.\d{2,}\}/
+
+const CHANGES = [
+  // a program that changes files, packages, the checkout or what is running
+  /(?:^|[;&|\n(]|\b(?:sudo|do|then|xargs)\b)\s*(?:\w+=\S*\s+)*(?:mv|cp|rm|ln|chmod|patch|kill|pkill|killall|systemctl|sed\s+(?:-\w+\s+)*-i|perl\s+-\w*i|git\s+(?:-C\s+\S+\s+)?(?:apply|am|checkout|switch|restore|reset|stash|merge|rebase|pull|cherry-pick|revert)|docker\s+(?:compose\s+)?(?:up|down|run|start|stop|restart|build|rm)|(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|go|gem|brew|apt|apt-get)\s+(?:pip\s+)?(?:i|ci|install|add|remove|uninstall|update|upgrade|sync|get))\b/,
+  // a redirect or tee into a file that isn't a log
+  /(?:^|[^-=<>\d&])(?:1?>{1,2}|\|\s*tee\s+(?:-a\s+)?)\s*(?!&|\/dev\/|\/tmp\/|\S*\.(?:log|out|txt)\b)[\w$.~/{"'-]/,
+]
+/** A script given on the command line that writes files. */
+const SCRIPT_WRITES = /\.write(?:_text|_bytes|lines)?\(|\b(?:writeFile|appendFile|writeFileSync|Set-Content|Out-File)\b/
+
+/** Whether a command may have changed what the next attempt runs into. */
+export const mayChange = (cmd: string): boolean => SCRIPT_WRITES.test(cmd) || CHANGES.some(re => re.test(bare(cmd)))
 
 const ERROR_LINE = /\b(error|failed|failure|exception|traceback|cannot|can't|not found|no such|fatal|panic|denied|undefined|refused|timed? ?out)\b/i
 
@@ -129,24 +176,33 @@ export function hashText(text: string): string {
 
 const cap = <T>(xs: T[], n: number): T[] => (xs.length > n ? xs.slice(-n) : xs)
 
-/** How a failure looks: its error signature and the tests that failed, numbers and paths aside. */
+/** "3 passed, 1 failed", however a runner words it. Runs of one thing that end in other tallies are results, not repeats. */
+const tally = (output: string): string => (output.match(/\b\d+ (?:pass(?:ed)?|fail(?:ed|ures?)?|errors?|ok)\b/gi) ?? []).join(' ').toLowerCase()
+
+/** How a failure looks: its error signature, the tests that failed and the tally, other numbers and paths aside. */
 export function failureShape(output: string): string {
   const failing = [...testOutcomes(output)].filter(([, o]) => o === 'fail').map(([name]) => name).sort()
-  return `${errorSignature(output)}|${failing.join('|')}`
+  return `${errorSignature(output)}|${failing.join('|')}|${hashText(tally(output))}`
 }
 
 /**
  * `step` numbers the model request the run belongs to. A repeat only counts once the model has seen the
  * earlier failure, so failures inside one step (parallel calls, or several commands one script ran) count
  * as one. Without it every run counts.
+ * `changes` is how many changes (edits, shell commands that write) there have been so far. A failure after a
+ * change is a new attempt and not a repeat.
  */
-export type CommandRun = { cmd: string; isOk: boolean; output: string; step?: number }
-export type Observed = { state: LoopState; signals: Signal[]; isProgress: boolean }
+export type CommandRun = { cmd: string; isOk: boolean; output: string; step?: number; changes?: number }
+/** `isChange`: the edit left the file with content it has not had before. */
+export type Observed = { state: LoopState; signals: Signal[]; isProgress: boolean; isChange?: boolean }
 
 /** One Bash/PowerShell run: counts the same failing command, the same error across commands, and test flips. */
 export function observeCommand(s0: LoopState, run: CommandRun, repeats: number): Observed {
   const cmd = normCommand(run.cmd)
-  const isCheck = CHECK_CMD.test(cmd)
+  const isCheck = runsCheck(run.cmd)
+  const at = run.changes ?? 0
+  const top = BATCH.test(run.cmd) ? { cap: 2 as const } : {}
+  const isNewStepFor = (step: number | undefined) => run.step === undefined || step !== run.step
   let s: LoopState = { ...s0 }
   const signals: Signal[] = []
 
@@ -158,45 +214,53 @@ export function observeCommand(s0: LoopState, run: CommandRun, repeats: number):
 
   if (!run.isOk) {
     // The same command failing the same way is a loop; failing differently (another error, other tests
-    // failing) is the normal fix-and-rerun cycle, so its count starts again.
+    // failing) is the normal fix-and-rerun cycle, so its count starts again. So does a change in between, but
+    // many attempts that all end the same way are worth a note and a second opinion (never a stop).
     const shape = failureShape(run.output)
     const prevShape = s.cmdLast[cmd]
-    const isNewStep = run.step === undefined || s.cmdStep[cmd] !== run.step
-    const n = !isNewStep
-      ? Math.max(s.cmdFails[cmd] ?? 0, 1)
-      : prevShape === undefined || prevShape === shape
-        ? (s.cmdFails[cmd] ?? 0) + 1
-        : 1
+    const isNewStep = isNewStepFor(s.cmdStep[cmd])
+    const isSame = prevShape === undefined || prevShape === shape
+    const next = (count = 0) => (!isNewStep ? Math.max(count, 1) : isSame ? count + 1 : 1)
+    const n = isNewStep && (s.cmdAt[cmd] ?? at) !== at ? 1 : next(s.cmdFails[cmd])
+    const tries = next(s.cmdTries[cmd])
     s.cmdFails = { ...s.cmdFails, [cmd]: n }
+    s.cmdTries = { ...s.cmdTries, [cmd]: tries }
+    s.cmdAt = { ...s.cmdAt, [cmd]: at }
     s.cmdLast = { ...s.cmdLast, [cmd]: shape }
     if (run.step !== undefined) s.cmdStep = { ...s.cmdStep, [cmd]: run.step }
     if (isCheck) s.failedChecks = { ...s.failedChecks, [cmd]: true }
     s.failures = cap([...s.failures, { cmd: run.cmd.slice(0, 300), error: errorLine(run.output) }], 8)
-    if (isNewStep && n >= repeats) signals.push({ kind: 'command', what: cmd.slice(0, 80), count: n })
+    const error = errorLine(run.output).slice(0, 160)
+    if (isNewStep && n >= repeats) signals.push({ kind: 'command', what: cmd.slice(0, 80), count: n, key: `command ${cmd}`, error, ...top })
+    else if (isNewStep && tries >= repeats * 2) signals.push({ kind: 'command', what: cmd.slice(0, 80), count: tries, key: `tries ${cmd}`, cap: 2, error })
 
     const sig = errorSignature(run.output)
     if (sig) {
-      const prev = s.errSigs[sig] ?? { count: 0, cmds: [] }
-      const isNewErrorStep = run.step === undefined || prev.step !== run.step
+      const old = s.errSigs[sig]
+      const prev = old && (old.at === at || !isNewStepFor(old.step)) ? old : { count: 0, cmds: [], step: undefined }
+      const isNewErrorStep = isNewStepFor(prev.step)
       const entry = {
         count: prev.count + (isNewErrorStep ? 1 : 0),
         cmds: prev.cmds.includes(cmd) ? prev.cmds : cap([...prev.cmds, cmd], 10),
         ...(run.step !== undefined ? { step: run.step } : {}),
+        at,
       }
       s.errSigs = { ...s.errSigs, [sig]: entry }
       if (signals.length === 0 && isNewErrorStep && entry.count >= repeats && entry.cmds.length >= 2)
-        signals.push({ kind: 'error', what: errorLine(run.output).slice(0, 80), count: entry.count })
+        signals.push({ kind: 'error', what: errorLine(run.output).slice(0, 80), count: entry.count, key: `error ${sig}`, ...top })
     }
   }
 
   if (isCheck) {
     const tests = { ...s.tests }
     for (const [name, outcome] of testOutcomes(run.output)) {
-      const prev = tests[name]
+      // Another result after a change is what the change did. With nothing changed the test is flaky, and running it
+      // again is how to find out why: worth one note, never more.
+      const prev = tests[name]?.at === at ? tests[name] : undefined
       const flips = prev && prev.last !== outcome ? prev.flips + 1 : (prev?.flips ?? 0)
-      tests[name] = { last: outcome, flips }
+      tests[name] = { last: outcome, flips, at }
       if (prev && prev.last !== outcome && flips >= 3 && signals.length === 0)
-        signals.push({ kind: 'flap', what: name.slice(0, 80), count: flips })
+        signals.push({ kind: 'flap', what: name.slice(0, 80), count: flips, key: `test ${name}`, cap: 1 })
     }
     s.tests = tests
   }
@@ -205,7 +269,8 @@ export function observeCommand(s0: LoopState, run: CommandRun, repeats: number):
 
 /**
  * A file's content after a successful edit. `before` seeds the history with the version
- * the edit started from. A→B→A (the content returns to any version but the latest) is a signal.
+ * the edit started from. A→B→A (the content returns to any version but the latest) is a signal. Once is worth a
+ * note at most: taking a print line out again looks the same. The same edit made a second time is going in circles.
  */
 export function observeFile(s0: LoopState, path: string, after: string, before?: string): Observed {
   const hist = [...(s0.files[path] ?? [])]
@@ -214,11 +279,12 @@ export function observeFile(s0: LoopState, path: string, after: string, before?:
   const signals: Signal[] = []
   if (last !== undefined && last !== after && hist.slice(0, -1).includes(after)) {
     const count = hist.filter(h => h === after).length + 1
-    signals.push({ kind: 'revert', what: path.replace(/^.*[\\/]/, ''), count })
+    const isAgain = hist.some((h, i) => h === last && hist[i + 1] === after)
+    signals.push({ kind: 'revert', what: path.replace(/^.*[\\/]/, ''), count, key: `file ${path}`, ...(isAgain ? {} : { cap: 1 as const }) })
   }
   if (last !== after) hist.push(after)
   const touched = s0.touched.includes(path) ? s0.touched : cap([...s0.touched, path], 20)
-  return { state: { ...s0, files: { ...s0.files, [path]: cap(hist, 20) }, touched }, signals, isProgress: false }
+  return { state: { ...s0, files: { ...s0.files, [path]: cap(hist, 20) }, touched }, signals, isProgress: false, isChange: last !== after && signals.length === 0 }
 }
 
 export type Action = 'note' | 'second-opinion' | 'stop' | 'none'
@@ -228,27 +294,29 @@ export type Action = 'note' | 'second-opinion' | 'stop' | 'none'
  * the loop's own model is known; otherwise straight to the stop), third and later a stop.
  * With `step` (the model request the trigger happened in) it moves at most one rung per step:
  * the model has to see a rung's message before the next rung can be fair. A second trigger in
- * the same step is 'none'.
+ * the same step is 'none'. With `sig` the ladder is that signal's own (its key), and its cap is the top.
  */
-export function escalate(s: LoopState, canSecondOpinion: boolean, step?: number): { state: LoopState; action: Action } {
+export function escalate(s: LoopState, canSecondOpinion: boolean, step?: number, sig?: Signal): { state: LoopState; action: Action } {
   if (step !== undefined && s.escalatedStep === step) return { state: s, action: 'none' }
-  const at = step === undefined ? {} : { escalatedStep: step }
-  if (s.level === 0) return { state: { ...s, ...at, level: 1 }, action: 'note' }
-  if (s.level === 1 && canSecondOpinion) return { state: { ...s, ...at, level: 2 }, action: 'second-opinion' }
-  return { state: { ...s, ...at, level: 3 }, action: 'stop' }
+  const key = sig?.key ?? ''
+  const at = key === '' ? s.level : (s.rungs[key] ?? 0)
+  const level = at === 0 ? 1 : at === 1 && canSecondOpinion ? 2 : 3
+  if (level > (sig?.cap ?? 3)) return { state: s, action: 'none' }
+  const state = { ...s, ...(step === undefined ? {} : { escalatedStep: step }), level, rungs: { ...s.rungs, [key]: level } }
+  return { state, action: level === 1 ? 'note' : level === 2 ? 'second-opinion' : 'stop' }
 }
 
 /** What repeated, in plain words. */
 export function describe(sig: Signal): string {
   switch (sig.kind) {
     case 'command':
-      return `the command "${sig.what}" has failed ${sig.count} times`
+      return `the command "${sig.what}" has failed ${sig.count} times the same way${sig.cap ? '' : ' with nothing changed in between'}`
     case 'error':
-      return `the same error came back ${sig.count} times across different commands: "${sig.what}"`
+      return `the same error came back ${sig.count} times across different commands with nothing changed in between: "${sig.what}"`
     case 'revert':
       return `${sig.what} went back to an earlier version (the same change is being undone and redone)`
     case 'flap':
-      return `the test "${sig.what}" flipped between pass and fail ${sig.count} times`
+      return `the test "${sig.what}" flipped between pass and fail ${sig.count} times with nothing changed in between`
   }
 }
 
@@ -269,7 +337,15 @@ export function bandWhat(sig: Signal): string {
 export const NOTE_TAIL =
   'Stop retrying the same thing; write down what you now believe the cause is, then try something different. If it keeps repeating, this run is stopped and the owner is asked.'
 
+/** For what may well be on purpose: no order to stop, and no stop to threaten with. */
+const SOFT_TAIL: Partial<Record<SignalKind, string>> = {
+  command: 'Write down what you now believe the cause is and what would prove it, before the next change.',
+  revert: 'Fine if that was on purpose (a print line, a check that a test notices). If not, write down what you now believe the cause is before the next edit.',
+  flap: 'So it is flaky, and your last change did not fix or break it. Rerunning it to catch the failure is fine; many runs in one command cost less than one run at a time.',
+}
+
 export function firstNote(sig: Signal): string {
+  if (sig.cap) return `loop-breaker: ${describe(sig)}. ${SOFT_TAIL[sig.kind] ?? ''}`.trim()
   return `loop-breaker: ${describe(sig)}. ${NOTE_TAIL}`
 }
 

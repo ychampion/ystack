@@ -21,11 +21,11 @@ describe('claude/agents matches the ystack-setup mod', () => {
     expect(files.map(f => f.slice(0, -3)).sort()).toEqual(Object.keys(AGENTS).sort())
   })
 
-  test('haiku-max is the fast lookup type: model haiku, effort max', () => {
+  test('haiku-max is the fast lookup type: model haiku, effort medium', () => {
     const fm = frontmatter(read('haiku-max'))
     expect(fm.name).toBe('haiku-max')
     expect(fm.model).toBe('haiku')
-    expect(fm.effort).toBe('max')
+    expect(fm.effort).toBe('medium')
     expect(fm.description ?? '').toMatch(/never judgments/)
   })
 })

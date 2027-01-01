@@ -2,6 +2,10 @@
 
 `/rewind` puts back what Claude's edit tools changed. It can't put back what a shell command did: `rm`, `mv`, `git reset --hard`, a generator that wrote over your files. With `snapshots` on, this mod saves the project's files before the first change of each turn and before every destructive command.
 
+```text
+/plugin install undo --marketplace ychampion/ystack
+```
+
 | Command | |
 | --- | --- |
 | `/undo-files` | The snapshots of this worktree, and what changed after each. |

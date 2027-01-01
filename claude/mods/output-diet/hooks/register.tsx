@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 
 import type { Mode, Stats, Trim } from '../types'
-import { estimateTokens, looksLikeData, note, safeName, shouldShorten, trimOutput, type Trimmed } from './trim.ts'
+import { cutNote, estimateTokens, isCut, looksLikeData, note, safeName, shouldShorten, trimOutput, type Trimmed } from './trim.ts'
 
 const PANE = 'output-diet'
 const stats = atom({ plugin: 'output-diet', key: 'stats' } as const, { trims: 0, savedChars: 0, recent: [] } as Stats, { shape: 'stats-1' })
@@ -83,6 +83,12 @@ async function shorten($: EngineInterface, e: Shell, ran: ToolCallResult): Promi
   if (ran.isError === true) {
     const text = typeof ran.text === 'string' ? ran.text : typeof ran.result === 'string' ? ran.result : ''
     const t = trimOutput(text, maxLines)
+    if (isCut(text)) {
+      // Nothing to shorten: the result stays the failed one it is, so other mods (loop-breaker, verify) still see the failure.
+      if (!t) return { ...ran, context: [...(ran.context ?? []), cutNote] }
+      await record($, e.command, { fromLines: t.fromLines, toLines: t.toLines, savedChars: t.fromChars - t.toChars }, 'not saved: Claude Code had already cut it')
+      return { deny: `${t.text}\n${cutNote}` }
+    }
     if (!t) return ran
     const path = await saveFull($, e.command, text)
     await record($, e.command, { fromLines: t.fromLines, toLines: t.toLines, savedChars: t.fromChars - t.toChars }, path)
@@ -163,7 +169,7 @@ export const register: Register = (on, options) => {
         <Text>
           {s.trims} output{s.trims === 1 ? '' : 's'} shortened · about {estimateTokens(s.savedChars).toLocaleString('en-US')} tokens saved (estimate)
         </Text>
-        <Text dimColor>File contents, diffs and searches always pass through untouched. Every full output is saved.</Text>
+        <Text dimColor>File contents, diffs and searches always pass through untouched. The full output is saved, unless a failed command's was already cut by Claude Code.</Text>
         {s.recent.length > 0 && <Text bold>Latest</Text>}
         {s.recent.map(t => (
           <Box flexDirection="column">

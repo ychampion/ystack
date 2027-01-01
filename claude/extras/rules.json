@@ -214,5 +214,17 @@
     "status": "tested",
     "measured": "Live on two asks: each got a tested answer and a note with the change. Against plain Claude: too easy, both gave the same answers.",
     "changelog": "New skill empirical-research checks an ask against the project's principles and goals and tries it before answering."
+  },
+  {
+    "id": "factory",
+    "mod": "keep-going",
+    "option": "factory",
+    "value": true,
+    "title": "Factory mode: technical decisions are Claude's",
+    "line": "Claude decides technical questions itself and lists them. Direction, money, publishing and deleting stay yours.",
+    "cost": "about 200 tokens per session, and one short call to your model when Claude is about to stop and ask",
+    "status": "tested",
+    "measured": "38 example stops we wrote ourselves, some of them used to tune it: the judge agreed with us on all 38 in one run; keep-going without factory mode on 24. Questions that name publishing, pushing, deleting or paying are left to you without asking the judge. How much sooner real work finishes was not measured.",
+    "changelog": "keep-going 0.2.0 adds factory mode (off): Claude no longer stops for technical choices, the next phase of agreed work or a local commit, nor opens a question dialog for them. It takes the option it recommends and lists it under \"Decisions I made\"."
   }
 ]

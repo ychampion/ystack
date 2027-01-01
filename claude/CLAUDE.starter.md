@@ -20,6 +20,8 @@ outward-facing (that still needs confirmation). Context compacts automatically, 
 for budget. If a background command or subagent is still running, the task isn't done: wait for it.
 
 - `keep-going` sends Claude back to work when it stops to offer in-scope, reversible work it could just do.
+  Its `factory` setting (off; `/ystack on factory`) hands Claude every technical decision and keeps direction, money and
+  outward or destructive steps with you.
 - `decision-inbox` gives agents a non-blocking `ask`: record a call that is the user's, take the
   recommended default, keep working. `/inbox` lists them.
 
@@ -100,7 +102,7 @@ user's logs, two orchestrator sessions made 83% of a week's usage: their agents 
   the skills each slice needs (with the SKILL.md path), or writes `Skills: none`, and picks again for every slice.
 - A finished agent is not a reason to start another. Follow the plan; if the next step isn't in it, report
   to the user instead of inventing new work.
-- Inside an agent, wait on slow jobs in slices under 4 minutes (the agent files say so).
+- Inside an agent, wait on slow jobs in slices under 4 minutes, one wait per message (the agent files say so).
 
 - `model-router` holds the limit of 4. Asking for a number ("use 8 agents") or `/model-router agents 8` raises it
   for the session.
@@ -115,7 +117,7 @@ assumptions on your behalf. So ambiguity is fixed by a better brief, never by mo
 | --- | --- | --- |
 | Builds: features, products from a spec, multi-file changes, refactors, tests, docs, research, fix rounds from a review, bugs whose cause is known, ordinary reviews | `opus-medium` | strong model, medium |
 | Edge-case work: bugs whose cause is unknown, security, concurrency, storage, parsers, numeric or ML correctness, performance, reviews of that kind of code, a retry after a medium run under-delivered | `opus-high` | strong model, high |
-| Lookups: locating files and symbols, log and CI triage, extraction, reshaping data, yes/no polling | `haiku-max` | fast model, max |
+| Lookups: locating files and symbols, log and CI triage, extraction, reshaping data, yes/no polling | `haiku-max` | fast model, medium |
 
 - An effort level isn't the same amount of thinking on every model. When you move to a new one, re-run a
   few real tasks at these levels before trusting the table.

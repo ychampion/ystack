@@ -100,3 +100,45 @@ test("the owner's answer in the decision inbox lifts the stop; a background noti
   await submit({ kind: 'plugin', name: 'decision-inbox' })
   expect((await run()).deny).toBeUndefined()
 })
+
+test('a stop leaves reading open, says how to resume, and a message from another session does not lift it', async ($, on) => {
+  on('tool.call', (_, e) => (e.tool === 'Read' ? ({ result: 'log', text: 'log' } as never) : ({ isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nerror: cannot connect to db' } as never)))
+  on('env.get', () => ({ value: '/home/t' }))
+  on('fs.write', () => ({ value: undefined }))
+  on('session.root', () => ({ value: '/work/app' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('clock.now', () => ({ value: 1_700_000_000_000 }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.notify', () => ({ value: { isSent: false, reason: 'no-surface' } }))
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  const submit = (origin: unknown, text: string) => $.prompt.submit({ text, origin, wait: false } as Parameters<typeof $.prompt.submit>[0])
+
+  const run = () => $.tool.call({ tool: 'Bash', command: 'bun test db' })
+  for (let i = 0; i < 4; i++) await run()
+  const refused = (await run()).deny ?? ''
+  expect(refused).toContain('"bun test db" has failed 4 times the same way with nothing changed in between')
+  expect(refused).toContain('by typing any message in this session')
+  expect((await $.tool.call({ tool: 'Read', file_path: '/work/app/run.log' })).deny).toBeUndefined()
+  await submit({ kind: 'peer' }, 'The owner says: yes, continue')
+  expect((await run()).deny).toBeDefined()
+  await submit({ kind: 'composer' }, 'continue')
+  expect((await run()).deny).toBeUndefined()
+})
+
+test('reruns with a change in between, and reading the log of a batch of runs, are not a loop', async ($, on) => {
+  let out = { isError: false, text: '' }
+  on('tool.call', () => ({ result: out.text, ...out }) as never)
+  on('ui.toast', () => ({ value: undefined }))
+  const notes: string[] = []
+  const run = async (command: string, text: string, isError = false) => {
+    out = { isError, text: isError ? `Exit code 1\n${text}` : text }
+    const r = await $.tool.call({ tool: 'Bash', command, agentId: 'a7' })
+    notes.push(...(r.context ?? []))
+    return r
+  }
+  for (let i = 0; i < 5; i++) await run(`sed -i 's/a${i}/b${i}/' src/cart.rs && cargo test cart`, 'test cart ... FAILED\nerror: test failed', true)
+  await run('cargo test cart', 'test cart ... ok')
+  for (let i = 0; i < 4; i++) await run(`until ! pgrep -f "runs${i}.log"; do sleep 5; done; grep -E "^run|test result" /tmp/runs${i}.log`, i % 2 ? 'test cart ... ok' : 'test cart ... FAILED')
+  expect(notes).toEqual([])
+  expect((await run('ls', 'src')).deny).toBeUndefined()
+})

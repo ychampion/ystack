@@ -11,7 +11,7 @@ function parse(v: string): Parsed | undefined {
   if (!m) return undefined
   const nums = (m[1] as string).split('.').map(Number)
   const tail = (m[2] as string).replace(/^[-.]/, '').toLowerCase()
-  const post = /^(post|rev|r)\d*$/.test(tail) || /^\d+$/.test(tail)
+  const post = /^(post|rev|r)\d*$/.test(tail) // `5.0.0-9` is an npm pre-release
   return { nums, pre: post ? '' : tail, post }
 }
 

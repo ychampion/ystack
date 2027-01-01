@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { differences, SCRIPTS, SKILLS } from '../claude/tools/build-cloud.mjs'
+import { differences, MADE_HERE, SCRIPTS, SKILLS } from '../claude/tools/build-cloud.mjs'
 import { advise, handle, indexText, LIBRARY, midTask, typed } from '../claude/cloud/scripts/skills.mjs'
 import { TRIGGERS } from '../claude/cloud/scripts/triggers.mjs'
 
@@ -24,9 +24,9 @@ describe('ystack-cloud', () => {
     const h = JSON.parse(readFileSync(join(cloud, 'hooks', 'hooks.json'), 'utf8'))
     expect(h.modules).toBeUndefined()
     const commands = [...JSON.stringify(h).matchAll(/scripts\/([a-z-]+)\.mjs\\" --host claude/g)].map(m => m[1])
-    expect(commands.length).toBe(5)
+    expect(commands.length).toBe(9)
     for (const c of commands) {
-      expect(SCRIPTS).toContain(c)
+      expect([...SCRIPTS, ...MADE_HERE]).toContain(c)
       expect(existsSync(join(cloud, 'scripts', `${c}.mjs`))).toBe(true)
     }
   })
@@ -53,6 +53,14 @@ describe('finding a skill', () => {
     const a = advise(flaky, fresh)
     expect(a.text).toContain('library/flaky-test/SKILL.md')
     expect(advise(flaky, a.state).text).toBeUndefined()
+  })
+  test('the principles, goals and "should we" skills are found by plain wording', () => {
+    const say = {
+      'design-principles': 'write down how we decide things here so agents can choose without me',
+      'project-goals': 'what does success look like for this project, and how would we know each part works',
+      'empirical-research': 'someone asked for a redis cache. should we? try it before we commit to it',
+    }
+    for (const [name, p] of Object.entries(say)) expect(advise(p, fresh).text).toContain(`library/${name}/SKILL.md`)
   })
   test('other real work shows the index once, then nothing', () => {
     const a = advise(vague, fresh)

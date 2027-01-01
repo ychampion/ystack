@@ -3,18 +3,26 @@
 // for npm-style installs (npm, npx, bun, bunx, pnpm, yarn) and Python ones (pip, python -m pip, uv, uvx, pipx).
 // Before the install runs, each package is looked up on its registry:
 //   deny: the package doesn't exist, npm pulled it for malware, the asked-for version doesn't exist, the
-//         version has known vulnerabilities (OSV), or the name can't be read (a variable or glob);
+//         version is known malware or has known vulnerabilities that a published version fixes (OSV, or the
+//         registry's own list when OSV can't be reached), or the name can't be read (a variable or glob);
 //   ask:  the package or the version was published less than 14 days ago, or the name looks like a
-//         misspelling of a popular package;
-//   allow: everything else, and when a registry can't be reached (fail open, like the original).
+//         misspelling of a popular package and the package is neither widely used nor long established;
+//         In Claude's cloud sessions an ask waits for a person who may be away, so a version that is too new is
+//         refused there instead, naming the older one to install, when that one passes every check;
+//   allow: everything else, with a note when a vulnerability has no fix yet or a list can't be reached
+//         (fail open, like the original).
 // Packages from URLs, git, local paths or other registries are not checked. Requirement files are not read.
 
-import { ALLOW, commandsIn, shellCall, isMain, log, runHook } from './lib.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { ALLOW, HOST, commandsIn, shellCall, isMain, log, runHook } from './lib.mjs'
 import { NPM, PYPI } from './popular.mjs'
 
 const GUARD = 'package-bouncer'
 export const CONFIG = { minAgeDays: 14, minWeeklyDownloads: 500 }
 const DAY = 24 * 60 * 60 * 1000
+const YEAR = 365 * DAY
 const USER_AGENT = 'ystack-package-bouncer'
 const TIMEOUT_MS = 5_000
 
@@ -184,7 +192,6 @@ function subAndRest(args) {
 function parseNpm(args) {
   const [sub, rest] = subAndRest(args)
   if (NPM_INSTALL_SUBS.has(sub)) return npmInstall(rest)
-  if (sub === 'exec' || sub === 'x') return npxLike(rest)
   if (sub === 'create' || sub === 'init' || sub === 'innit') return npmCreate(rest)
   return []
 }
@@ -192,7 +199,6 @@ function parseNpm(args) {
 function parseBun(args) {
   const [sub, rest] = subAndRest(args)
   if (sub === 'add' || sub === 'a' || sub === 'install' || sub === 'i') return npmInstall(rest)
-  if (sub === 'x') return npxLike(rest)
   if (sub === 'create' || sub === 'c') return npmCreate(rest)
   return []
 }
@@ -393,13 +399,25 @@ function parsePython(args, acc) {
 }
 
 /** Every registry package a command line would install, duplicates folded. */
+/** `npx eslint` in a project that has eslint runs that copy and downloads nothing, so there is nothing to check. */
+function isInstalled(spec, c) {
+  if (spec.source !== 'registry' || spec.raw !== spec.name || c.cwdUnknown) return false
+  const bin = path.join('node_modules', '.bin', spec.name)
+  for (let dir = path.resolve(c.cwd); ; dir = path.dirname(dir)) {
+    if ([bin, `${bin}.cmd`, path.join('node_modules', spec.name, 'package.json')].some(f => fs.existsSync(path.join(dir, f)))) return true
+    if (dir === path.dirname(dir)) return false
+  }
+}
+
 export function parseInstalls(command, cwd = process.cwd()) {
   const acc = []
   for (const c of commandsIn(command, cwd)) {
     const base = c.prog
     const args = c.words.slice(1)
-    if (base === 'npm') acc.push(...parseNpm(args))
-    else if (base === 'npx' || base === 'bunx' || base === 'pnpx') acc.push(...npxLike(args))
+    const runs = base === 'npx' || base === 'bunx' || (base === 'npm' && /^(exec|x)$/.test(subAndRest(args)[0])) || (base === 'bun' && subAndRest(args)[0] === 'x')
+    if (runs) acc.push(...npxLike(base === 'npm' || base === 'bun' ? subAndRest(args)[1] : args).filter(s => !isInstalled(s, c)))
+    else if (base === 'npm') acc.push(...parseNpm(args))
+    else if (base === 'pnpx') acc.push(...npxLike(args))
     else if (base === 'bun') acc.push(...parseBun(args))
     else if (base === 'pnpm') acc.push(...parsePnpm(args))
     else if (base === 'yarn') acc.push(...parseYarn(args))
@@ -425,7 +443,7 @@ function parseVersion(v) {
   const m = /^(\d+(?:\.\d+)*)(.*)$/.exec(s)
   if (!m) return undefined
   const tail = m[2].replace(/^[-.]/, '').toLowerCase()
-  const post = /^(post|rev|r)\d*$/.test(tail) || /^\d+$/.test(tail)
+  const post = /^(post|rev|r)\d*$/.test(tail) // `5.0.0-9` is an npm pre-release
   return { nums: m[1].split('.').map(Number), pre: post ? '' : tail, post }
 }
 
@@ -601,6 +619,22 @@ export function lookalikeOf(name, eco) {
   return best?.name
 }
 
+/**
+ * Whether `name` differs from `twin` the way a typing slip does: two neighbours swapped, a letter repeated, or
+ * characters that look the same (l, 1 and i; 0 and o). Those names are asked about however old the package is.
+ */
+export function isTypingSlip(name, twin) {
+  const bones = (s) => s.toLowerCase().replace(/[1i]/g, 'l').replace(/0/g, 'o').replace(/[-_.]/g, '').replace(/(.)\1+/g, '$1')
+  const a = name.toLowerCase()
+  const b = twin.toLowerCase()
+  if (a === b) return false
+  if (bones(a) === bones(b)) return true
+  if (a.length !== b.length) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
+}
+
 // ---- registries ----
 
 const obj = v => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : undefined)
@@ -667,8 +701,14 @@ export function pypiFacts(json, stats) {
   }
 }
 
-/** OSV's advisories for one version, aliases folded, each with the first fixed version above it. */
-export function osvVulns(json, eco, name, version) {
+const isMalwareId = id => /^MAL-/.test(id)
+const hasMalwareCwe = ids => Array.isArray(ids) && ids.includes('CWE-506') // embedded malicious code
+
+/** The lowest stable version in `published` above `version` that passes `ok`. */
+const firstAbove = (published, version, ok) => published.filter(p => !isPrerelease(p) && compareVersions(p, version) > 0 && ok(p)).sort(compareVersions)[0]
+
+/** OSV's advisories for one version, aliases folded, each with the first safe version above it. */
+export function osvVulns(json, eco, name, version, published = []) {
   const vulns = obj(json)?.vulns
   if (!Array.isArray(vulns)) return []
   const same = n => typeof n === 'string' && (eco === 'pypi' ? normalizePypi(n) === normalizePypi(name) : n.toLowerCase() === name.toLowerCase())
@@ -682,19 +722,65 @@ export function osvVulns(json, eco, name, version) {
     seen.add(id)
     aliases.forEach(a => seen.add(a))
     const fixes = []
+    const last = []
     for (const a of Array.isArray(v.affected) ? v.affected.map(obj) : []) {
       if (!a || !same(obj(a.package)?.name)) continue
       for (const r of Array.isArray(a.ranges) ? a.ranges : []) {
         for (const ev of Array.isArray(obj(r)?.events) ? obj(r).events : []) {
           const f = str(obj(ev)?.fixed)
           if (f) fixes.push(f)
+          const l = str(obj(ev)?.last_affected)
+          if (l) last.push(l)
         }
       }
     }
-    const fixed = fixes.filter(f => compareVersions(f, version) > 0).sort(compareVersions)[0]
-    out.push({ id, ...(fixed ? { fixed } : {}) })
+    const fixed =
+      fixes.filter(f => compareVersions(f, version) > 0).sort(compareVersions)[0] ??
+      (last.length > 0 ? firstAbove(published, version, p => last.every(l => compareVersions(p, l) > 0)) : undefined)
+    const malware = [id, ...aliases].some(isMalwareId) || hasMalwareCwe(obj(v.database_specific)?.cwe_ids)
+    out.push({ id, ...(fixed ? { fixed } : {}), ...(malware ? { malware } : {}) })
   }
   return out
+}
+
+export const pypiVersionUrl = (name, version) => `https://pypi.org/pypi/${encodeURIComponent(normalizePypi(name))}/${encodeURIComponent(version)}/json`
+export const NPM_ADVISORIES_URL = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'
+
+/** PyPI's own list for one version. `latest` is the newest version and `latestJson` what PyPI says about it. */
+export function pypiVulns(json, name, version, latest, latestJson) {
+  const rows = obj(json)?.vulnerabilities
+  if (!Array.isArray(rows)) return 'error'
+  const idsOf = v => [v.id, ...(Array.isArray(v.aliases) ? v.aliases : [])]
+  const later = obj(latestJson)?.vulnerabilities
+  const open = Array.isArray(later) ? new Set(later.map(obj).filter(v => v && !v.withdrawn).flatMap(idsOf)) : undefined
+  const vulns = rows.map(obj).filter(v => v && !v.withdrawn).map(v => {
+    const fixes = Array.isArray(v.fixed_in) ? v.fixed_in : []
+    // No fix named, but the newest version no longer has it: that one is safe.
+    const cleared = fixes.length === 0 && latest !== undefined && open !== undefined && compareVersions(latest, version) > 0 && !idsOf(v).some(id => open.has(id))
+    return { id: v.id, aliases: v.aliases, affected: [{ package: { name }, ranges: [{ events: (cleared ? [latest] : fixes).map(fixed => ({ fixed })) }] }] }
+  })
+  return osvVulns({ vulns }, 'pypi', name, version)
+}
+
+/** npm's own list for one version, from its bulk advisory answer. */
+export function npmVulns(json, name, version, published) {
+  if (!obj(json)) return 'error'
+  const rows = json[name]
+  return (Array.isArray(rows) ? rows : []).map(obj).filter(Boolean).map(a => {
+    const affected = str(a.vulnerable_versions) ? rangeTest(a.vulnerable_versions, 'npm') : undefined
+    const fixed = affected ? firstAbove(published, version, p => !affected(p)) : undefined
+    return { id: /GHSA-[\w-]+/.exec(str(a.url) ?? '')?.[0] ?? `npm advisory ${a.id}`, ...(fixed ? { fixed } : {}), ...(hasMalwareCwe(a.cwe) ? { malware: true } : {}) }
+  })
+}
+
+/** The registry's own list, for when OSV can't be reached (some cloud sessions block it). */
+async function registryVulns(spec, version, facts, doc, fetchFn) {
+  if (spec.ecosystem === 'pypi') {
+    const r = version === facts.latest ? { json: doc } : await fetchJson(fetchFn, pypiVersionUrl(spec.name, version))
+    return pypiVulns(r.json, spec.name, version, facts.latest, doc)
+  }
+  const r = await fetchJson(fetchFn, NPM_ADVISORIES_URL, JSON.stringify({ [spec.name]: [version] }))
+  return npmVulns(r.json, spec.name, version, Object.keys(facts.versions))
 }
 
 function newestBefore(facts, cutoff) {
@@ -718,7 +804,14 @@ export async function fetchJson(fetchFn, url, body) {
   }
 }
 
-/** Looks a package up: `{kind:'found', facts, vulns}`, `{kind:'missing'}` or `{kind:'error', why}`. */
+/** Known problems of one version: OSV's, or the registry's own list when OSV can't be reached. */
+async function vulnsOf(spec, version, facts, doc, fetchFn) {
+  const name = spec.ecosystem === 'pypi' ? normalizePypi(spec.name) : spec.name
+  const osv = await fetchJson(fetchFn, OSV_URL, JSON.stringify({ package: { name, ecosystem: spec.ecosystem === 'npm' ? 'npm' : 'PyPI' }, version }))
+  return osv.kind === 'ok' ? osvVulns(osv.json, spec.ecosystem, spec.name, version, Object.keys(facts.versions)) : registryVulns(spec, version, facts, doc, fetchFn)
+}
+
+/** Looks a package up: `{kind:'found', facts, vulns, check}`, `{kind:'missing'}` or `{kind:'error', why}`. */
 export async function lookup(spec, fetchFn = globalThis.fetch) {
   const [doc, extra] =
     spec.ecosystem === 'npm'
@@ -728,13 +821,9 @@ export async function lookup(spec, fetchFn = globalThis.fetch) {
   const stats = extra.kind === 'ok' ? extra.json : undefined
   const facts = spec.ecosystem === 'npm' ? npmFacts(doc.json, stats) : pypiFacts(doc.json, stats)
   const pick = pickVersion(spec.version, Object.keys(facts.versions), facts.latest, spec.ecosystem, facts.tags)
-  let vulns
-  if (pick.version && !facts.isSecurityHolding) {
-    const name = spec.ecosystem === 'pypi' ? normalizePypi(spec.name) : spec.name
-    const osv = await fetchJson(fetchFn, OSV_URL, JSON.stringify({ package: { name, ecosystem: spec.ecosystem === 'npm' ? 'npm' : 'PyPI' }, version: pick.version }))
-    vulns = osv.kind === 'ok' ? osvVulns(osv.json, spec.ecosystem, spec.name, pick.version) : 'error'
-  }
-  return { kind: 'found', facts, ...(vulns !== undefined ? { vulns } : {}) }
+  const check = version => vulnsOf(spec, version, facts, doc.json, fetchFn)
+  const vulns = pick.version && !facts.isSecurityHolding ? await check(pick.version) : undefined
+  return { kind: 'found', facts, check, ...(vulns !== undefined ? { vulns } : {}) }
 }
 
 // ---- the rules ----
@@ -750,10 +839,34 @@ function ago(then, now) {
 
 const label = (spec, version) => (version ? `${spec.name}@${version}` : spec.name)
 
-/** One package's verdict: `denies` stop the install, `asks` put it to the user, `notes` go to stderr. */
+/**
+ * Whether a package has a history a look-alike rarely has: first published two years ago or more, with releases on at
+ * least four days spread over a year. The registry sets those dates, so unlike a description or a repository
+ * link they can't be made up. Releases younger than `minAgeDays` don't count.
+ */
+export function isEstablished(facts, now = Date.now(), minAgeDays = CONFIG.minAgeDays) {
+  const times = Object.values(facts.versions)
+    .flatMap(v => (v.time !== undefined && v.time <= now - minAgeDays * DAY ? [v.time] : []))
+    .sort((a, b) => a - b)
+  const first = times[0]
+  const last = times[times.length - 1]
+  if (first === undefined || last === undefined) return false
+  return now - first >= 2 * YEAR && last - first >= YEAR && new Set(times.map(t => Math.floor(t / DAY))).size >= 4
+}
+
+/** Splits advisories: malware, those a published version fixes, and those nothing out yet fixes. */
+export function sortVulns(vulns, versions) {
+  const stable = Object.keys(versions).filter(v => !versions[v].yanked && !isPrerelease(v))
+  const isOut = f => stable.length === 0 || stable.some(v => compareVersions(v, f) >= 0)
+  const malware = vulns.filter(v => v.malware)
+  const rest = vulns.filter(v => !v.malware)
+  return { malware, fixable: rest.filter(v => v.fixed && isOut(v.fixed)), open: rest.filter(v => !v.fixed || !isOut(v.fixed)).map(({ id }) => ({ id })) }
+}
+
+/** One package's verdict: `denies` stop the install, `asks` put it to the user, `tells` reach the agent where the host allows it, `notes` go to stderr. */
 export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   const where = REGISTRY_LABEL[spec.ecosystem]
-  const out = { spec, denies: [], asks: [], notes: [] }
+  const out = { spec, denies: [], asks: [], tells: [], notes: [] } // plus `tooNew`, the version, when its age is the only thing to ask about
   if (spec.source === 'unparsed') {
     out.denies.push(`I can't read this package name ('${spec.raw}'): the shell would fill it in. Write the package name out literally so it can be checked.`)
     return out
@@ -763,7 +876,7 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
     return out
   }
   if (!found || found.kind === 'error') {
-    out.notes.push(`couldn't reach ${where} to check ${spec.name} (${found?.why ?? 'no answer'}), so it was let through unchecked`)
+    out.tells.push(`couldn't reach ${where} to check ${spec.name} (${found?.why ?? 'no answer'}), so it was let through unchecked`)
     return out
   }
   if (found.kind === 'missing') {
@@ -785,16 +898,15 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
   const version = pick.version
   const vf = version ? facts.versions[version] : undefined
   if (Array.isArray(found.vulns) && found.vulns.length > 0 && version) {
-    const shown = found.vulns.slice(0, 3)
-    const fixes = found.vulns.map(v => v.fixed).filter(Boolean).sort(compareVersions)
-    const fix = fixes[fixes.length - 1]
-    const ids = shown.map(v => (v.fixed ? `${v.id} (fixed in ${v.fixed})` : `${v.id} (no fix yet)`)).join(', ')
-    const more = found.vulns.length > shown.length ? ` and ${found.vulns.length - shown.length} more` : ''
-    out.denies.push(
-      `${label(spec, version)} has known security problems: ${ids}${more}.` + (fix ? ` Install ${spec.name}@${fix} or later instead.` : ' No fixed version is out yet; pick another package.'),
-    )
+    const { malware, fixable, open } = sortVulns(found.vulns, facts.versions)
+    const ids = list => list.slice(0, 3).map(v => (v.fixed ? `${v.id} (fixed in ${v.fixed})` : v.id)).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '')
+    if (malware.length > 0) out.denies.push(`${label(spec, version)} is known malware: ${ids(malware)}. Don't install it.`)
+    else if (fixable.length > 0) {
+      const fix = fixable.map(v => v.fixed).sort(compareVersions).pop()
+      out.denies.push(`${label(spec, version)} has known security problems: ${ids(fixable)}. Install ${spec.name}@${fix} or later instead.`)
+    } else out.tells.push(`${label(spec, version)} has ${open.length === 1 ? 'a known security problem' : 'known security problems'} with no fixed version out yet: ${ids(open)}`)
   } else if (found.vulns === 'error') {
-    out.notes.push(`couldn't check ${label(spec, version)} for known security problems (the advisory database didn't answer)`)
+    out.tells.push(`couldn't check ${label(spec, version)} for known security problems (neither OSV nor ${where} answered)`)
   }
   const minAge = cfg.minAgeDays * DAY
   if (cfg.minAgeDays > 0) {
@@ -806,41 +918,99 @@ export function judge(spec, found, now = Date.now(), cfg = CONFIG) {
         `${label(spec, version)} came out ${ago(vf.time, now)} (under ${cfg.minAgeDays} days, so a bad release may not have been caught yet).` +
           (older ? ` The newest version older than that is ${older}: ${spec.name}@${older}.` : ''),
       )
+      out.tooNew = version
     }
   }
   if (facts.isPopular !== true) {
     const twin = lookalikeOf(spec.name, spec.ecosystem)
-    if (twin) out.asks.push(`${spec.name} looks like a misspelling of the popular package ${twin}, and it isn't widely used itself. Did you mean ${twin}?`)
+    // Download counts can be out of reach (some cloud sessions block those sites), so a long history counts too.
+    const littleUsed = facts.weeklyDownloads !== undefined && facts.weeklyDownloads < cfg.minWeeklyDownloads
+    const known = twin && !littleUsed && !isTypingSlip(spec.name, twin) && isEstablished(facts, now, cfg.minAgeDays)
+    if (twin && !known) out.asks.push(`${spec.name} looks like a misspelling of the popular package ${twin}, and nothing shows it is well established itself. Did you mean ${twin}?`)
   }
   if (facts.weeklyDownloads !== undefined && facts.weeklyDownloads < cfg.minWeeklyDownloads) {
     out.notes.push(`${spec.name} is little used (${facts.weeklyDownloads} downloads last week)`)
   }
+  if (out.asks.length !== 1 || out.denies.length > 0) delete out.tooNew
   if (vf?.yanked) out.notes.push(`${label(spec, version)} was withdrawn (yanked) by its author`)
   return out
 }
 
-/** The hook: PreToolUse input -> decision. `fetchFn` and `now` are for tests. */
-export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now() } = {}) {
+/** The argument that installs `version` instead: `react@19.1.0`, `uvicorn[standard]==0.30.1`, `vite@6.1.0` for `npm create vite`. */
+export function pinned(spec, version) {
+  if (spec.ecosystem === 'pypi') return `${/^[A-Za-z0-9._-]+(\s*\[[^\]]*\])?/.exec(spec.raw)?.[0].trim() ?? spec.name}==${version}`
+  if (/@npm:/.test(spec.raw)) return `${spec.raw.split('@npm:')[0]}@npm:${spec.name}@${version}`
+  return `${spec.raw.replace(/(.)@[^@/]*$/, '$1')}@${version}`
+}
+
+/**
+ * The version to install instead of one that is only too new: the newest that is old enough, fits the range asked for
+ * and passes the security check, as `{version}`; `{unsafe}` when that one has a known hole, whatever the command named.
+ * Undefined when the command names an exact version, or no older one will do.
+ */
+export async function olderVersion(verdict, found, now = Date.now(), cfg = CONFIG) {
+  const { spec, tooNew } = verdict
+  if (!tooNew || !found?.check) return undefined
+  const { facts } = found
+  const kind = pickVersion(spec.version, Object.keys(facts.versions), facts.latest, spec.ecosystem, facts.tags).kind
+  const fits = kind === 'range' ? rangeTest(spec.version, spec.ecosystem) : () => true
+  const older = Object.keys(facts.versions)
+    .filter(v => {
+      const f = facts.versions[v]
+      return f.time !== undefined && now - f.time >= cfg.minAgeDays * DAY && !f.yanked && !isPrerelease(v) && compareVersions(v, tooNew) < 0 && fits(v)
+    })
+    .sort(compareVersions)
+    .pop()
+  if (older === undefined) return undefined
+  const vulns = await found.check(older)
+  if (!Array.isArray(vulns)) return undefined
+  const { malware, fixable } = sortVulns(vulns, facts.versions)
+  if (malware.length + fixable.length > 0) return { unsafe: older }
+  return kind === 'latest' || kind === 'range' ? { version: older } : undefined
+}
+
+/** The hook: PreToolUse input -> decision. `fetchFn`, `now` and `host` are for tests. */
+export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now(), host = HOST } = {}) {
   const call = shellCall(input)
   if (!call) return ALLOW
   const { command, cwd } = call
   if (!/\b(npm|npx|bunx?|pnpm|pnpx|yarn|pip\d*(\.\d+)?|pipx|python\d*(\.\d+)?|py|uvx?)\b/i.test(command)) return ALLOW
   const specs = parseInstalls(command, cwd).slice(0, 20)
   if (specs.length === 0) return ALLOW
-  const verdicts = await Promise.all(specs.map(async s => judge(s, s.source === 'registry' ? await lookup(s, fetchFn) : undefined, now)))
-  for (const v of verdicts) for (const n of v.notes) log(GUARD, n)
+  const verdicts = await Promise.all(
+    specs.map(async s => {
+      const found = s.source === 'registry' ? await lookup(s, fetchFn) : undefined
+      const v = judge(s, found, now)
+      const older = await olderVersion(v, found, now)
+      if (older?.unsafe) return { ...v, asks: v.asks.map(a => a.replace(/ The newest version older than that is .*$/, ` The one before it, ${older.unsafe}, has a known security problem, so don't go back to it.`)) }
+      return older && host === 'claude' ? { ...v, asks: [], swap: `${label(s, v.tooNew)} came out ${ago(found.facts.versions[v.tooNew].time, now)}, too recently to be trusted. Install ${pinned(s, older.version)} instead.` } : v
+    }),
+  )
+  const tells = verdicts.flatMap(v => v.tells)
+  for (const n of [...tells, ...verdicts.flatMap(v => v.notes)]) log(GUARD, n)
   const denies = verdicts.flatMap(v => v.denies)
   const asks = verdicts.flatMap(v => v.asks)
+  const swaps = verdicts.flatMap(v => (v.swap ? [v.swap] : []))
+  if (denies.length === 0 && swaps.length > 0) {
+    return {
+      decision: 'deny',
+      reason: [
+        `package-bouncer held this install back: a version under ${CONFIG.minAgeDays} days old may be a bad release nobody has caught yet.`,
+        ...[...swaps, ...asks].map(d => `- ${d}`),
+        'Run the install again with the older version. If the user asked for the newest one, or the work needs it, ask them first.',
+      ].join('\n'),
+    }
+  }
   if (denies.length > 0) {
     return {
       decision: 'deny',
-      reason: ['package-bouncer stopped this install:', ...[...denies, ...asks].map(d => `- ${d}`), 'Tell the user this in plain words. If they still want it, they can run the install themselves.'].join('\n'),
+      reason: ['package-bouncer stopped this install:', ...[...denies, ...swaps, ...asks].map(d => `- ${d}`), 'Tell the user this in plain words. If they still want it, they can run the install themselves.'].join('\n'),
     }
   }
   if (asks.length > 0) {
     return { decision: 'ask', reason: ['package-bouncer: check this install before it runs:', ...asks.map(a => `- ${a}`)].join('\n') }
   }
-  return ALLOW
+  return tells.length > 0 ? { ...ALLOW, note: ['package-bouncer let this install run, with a note:', ...tells.map(t => `- ${t}`), 'Pass this on to the user in a line.'].join('\n') } : ALLOW
 }
 
 if (isMain(import.meta.url)) await runHook(GUARD, input => decide(input), { pass: ALLOW })

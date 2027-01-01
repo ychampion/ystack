@@ -10,8 +10,10 @@ import {
   goEscape,
   newestBefore,
   npmFacts,
+  npmVulns,
   npmUrl,
   osvVulns,
+  pypiVulns,
   packagistFacts,
   pypiFacts,
   rubygemsFacts,
@@ -115,11 +117,31 @@ test('a version with known vulnerabilities is denied with advisory ids and the f
   expect(j.denies[0]).toContain('Install lodash@4.17.21 or later')
   // No fix out yet.
   const nofix = judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'GHSA-x' }] }, CFG, NOW)
-  expect(nofix.denies[0]).toContain('no fix yet')
+  expect(nofix.level).toBe('warn')
+  expect(nofix.notes[0]).toContain('no fixed version out yet: GHSA-x')
+  // The fix is announced but not published.
+  expect(judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'GHSA-x', fixed: '4.18.0' }] }, CFG, NOW).level).toBe('warn')
+  // Malware is stopped, fix or not.
+  const bad = judge(spec('lodash', '4.17.15'), { kind: 'found', facts, vulns: [{ id: 'MAL-1', malware: true }] }, CFG, NOW)
+  expect(bad.denies[0]).toContain('is known malware: MAL-1')
   // The advisory database down is a note, not a block.
   const down = judge(spec('lodash', '4.17.21'), { kind: 'found', facts, vulns: 'error' }, CFG, NOW)
   expect(down.level).toBe('warn')
   expect(down.notes[0]).toContain('known security problems')
+})
+
+test("PyPI's and npm's own lists", () => {
+  const row = (id: string, fixed_in: string[], withdrawn: string | null = null) => ({ id, aliases: [], fixed_in, withdrawn })
+  const latest = { vulnerabilities: [row('OPEN', [])] }
+  expect(pypiVulns({ vulnerabilities: [row('A', ['1.5']), row('GONE', []), row('OPEN', []), row('W', [], '2026-01-01')] }, 'x', '1.0', '2.0', latest)).toEqual([
+    { id: 'A', fixed: '1.5' },
+    { id: 'GONE', fixed: '2.0' }, // no fix named, but the newest version doesn't have it
+    { id: 'OPEN' },
+  ])
+  expect(pypiVulns({}, 'x', '1.0')).toBe('error')
+  const npm = { x: [{ id: 7, url: 'https://github.com/advisories/GHSA-a', vulnerable_versions: '>=1.0.0 <=1.2.0', cwe: ['CWE-506'] }] }
+  expect(npmVulns(npm, 'x', '1.1.0', ['1.1.0', '1.2.0', '1.3.0-beta.1', '1.3.0'])).toEqual([{ id: 'GHSA-a', fixed: '1.3.0', malware: true }])
+  expect(npmVulns({}, 'x', '1.1.0', [])).toEqual([])
 })
 
 test('a made-up version is denied; an unreadable range checks latest with a note', async () => {
@@ -140,6 +162,18 @@ test('look-alike names are denied unless popular in their own right', async () =
   expect(judge(spec('lodahs'), { kind: 'found', facts: busy, vulns: [] }, CFG, NOW).level).toBe('ok')
   // A listed popular package is never its own look-alike.
   expect(judge(spec('preact'), { kind: 'found', facts: quiet, vulns: [] }, CFG, NOW).denies).toEqual([])
+})
+
+test('a long release history answers for a name near a popular one', async () => {
+  const long = { '0.4.0': { age: 3300 }, '0.5.0': { age: 2900 }, '0.7.0': { age: 2200 }, '0.8.0': { age: 1100 } }
+  const level = (name: string, versions: Parameters<typeof packument>[0], downloads?: number) =>
+    judge(spec(name), { kind: 'found', facts: npmFacts(packument(versions), downloads === undefined ? undefined : { downloads }), vulns: [] }, CFG, NOW).denies.length
+  expect(level('ladash', long)).toBe(0) // download counts out of reach
+  expect(level('ladash', long, 4_000)).toBe(0)
+  expect(level('ladash', long, 40)).toBe(1) // hardly anyone uses it
+  expect(level('lodahs', long)).toBe(1) // a typing slip, however old
+  expect(level('ladash', { '1.0.0': { age: 3300 }, '1.0.1': { age: 3299 } })).toBe(1)
+  expect(level('ladash', { '1.0.0': { age: 300 }, '1.1.0': { age: 200 }, '1.2.0': { age: 100 }, '1.3.0': { age: 50 } })).toBe(1)
 })
 
 test('npm security placeholders are denied', async () => {
@@ -300,6 +334,7 @@ test('version ranges pick what the package manager would', async () => {
   expect(compareVersions('1.10.0', '1.9.0')).toBeGreaterThan(0)
   expect(compareVersions('2.0.0', '2.0.0rc1')).toBeGreaterThan(0)
   expect(compareVersions('1.0.post1', '1.0')).toBeGreaterThan(0)
+  expect(compareVersions('5.0.0-9', '5.0.0')).toBeLessThan(0)
   expect(compareVersions('v1.2.3', '1.2.3')).toBe(0)
 })
 

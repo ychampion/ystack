@@ -4,6 +4,7 @@ import { Ranker, piecesIn, pieces, redact, subjectOf, wordsOf } from '../hooks/h
 import { DAY, dayOf } from '../hooks/usage.ts'
 
 const HOME = 'C:/Users/dev'
+const DISK = '/Users/dev' // the same folder on the fake disk
 const NOW = Date.UTC(2026, 10, 30, 12)
 const row = (o: object) => JSON.stringify({ sessionId: 's-one', timestamp: '2026-10-05T10:00:00.000Z', cwd: 'C:\\work\\shop', ...o })
 const asked = (text: string, o: object = {}) => row({ type: 'user', origin: { kind: 'human' }, message: { content: text }, ...o })
@@ -67,15 +68,16 @@ test('ranking: rare words count, any phrasing can win, other word forms match', 
 type OnT = Parameters<TestBody>[1]
 type $T = Parameters<TestBody>[0]
 type World = { disk: Map<string, string>; clock: MockClock; contexts: (readonly string[] | undefined)[]; briefs: string[]; tools: string[]; toasts: string[]; old: Set<string>; broken: { write?: string; list?: string } }
-const key = (p: string) => p.replace(/\\/g, '/')
+// Keys use '/' and drop the drive, and what macOS and Linux put before it: there `C:/x` is a relative path.
+const key = (p: string) => p.replace(/\\/g, '/').replace(/^(.*\/)?[a-z]:/i, '')
 const bytes = (s: string) => new TextEncoder().encode(s)
-const P = `${HOME}/.claude/projects/C--work-shop`
+const P = `${DISK}/.claude/projects/C--work-shop`
 
 /** An engine whose files are a Map; `old` names the files last changed 60 days ago. */
-function world(on: OnT, files: [string, string][]): World {
+function world(on: OnT, files: [string, string][], home = HOME, root = 'C:\\work\\shop'): World {
   const w: World = { disk: new Map(files), clock: mock.clock(on, { now: NOW }), contexts: [], briefs: [], tools: [], toasts: [], old: new Set(), broken: {} }
   mock.store(on, {})
-  mock.env(on, { USERPROFILE: HOME })
+  mock.env(on, home === HOME ? { USERPROFILE: home } : { HOME: home })
   const at = (e: unknown) => key((e as { path: string }).path)
   const get = (p: string) => {
     const t = w.disk.get(p)
@@ -83,7 +85,7 @@ function world(on: OnT, files: [string, string][]): World {
     return t
   }
   const mtimeMs = (p: string) => (w.old.has(p) ? NOW - 60 * DAY : w.clock.now())
-  on('session.root', () => ({ value: 'C:\\work\\shop' }))
+  on('session.root', () => ({ value: root }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'x' } }) as never)
   on('tool.register', (_, e) => (w.tools.push((e as unknown as { name: string }).name), { value: { tool: 'x' } }) as never)
@@ -152,6 +154,15 @@ test('a session is still found after its transcript is deleted, and so is an arc
   expect(await ask($, { open: '../../secrets/2026-10.0:1' })).toContain('takes the id')
 })
 
+test('macOS and Linux: the same, from HOME and a folder without a drive', ON, async ($, on) => {
+  const file = '/home/dev/.claude/projects/-work-shop/s-one.jsonl'
+  const w = world(on, [[file, `${asked('why do customers get the coupon refunded twice?')}\n${said('The webhook is retried, so refunds ran twice. They are now keyed by event id.')}\n`]], '/home/dev', '/work/shop')
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await say($, w)
+  w.disk.delete(file)
+  expect(await ask($, { query: 'refund twice webhook' })).toContain('keyed by event id')
+})
+
 test('only what is new is read the next time, and half a line waits', ON, async ($, on) => {
   const path = `${P}/s-one.jsonl`
   const next = said('The gift card page is live.')
@@ -181,14 +192,14 @@ test('a write cut short, a folder that cannot be listed and a broken state lose 
   w.broken.write = '/recall/C--work-shop/'
   await next('one more thing for today please')
   expect(count('gift card page')).toBe(1)
-  w.broken = { list: `${HOME}/.claude/recall/C--work-shop` }
+  w.broken = { list: `${DISK}/.claude/recall/C--work-shop` }
   await next('and another one for today please')
   expect(count('gift card page')).toBe(1)
   w.broken = {}
-  w.disk.set(`${HOME}/.claude/recall/state.json`, '{"at":')
+  w.disk.set(`${DISK}/.claude/recall/state.json`, '{"at":')
   await next('and the last thing for today please')
   expect([count('gift card page'), count('kiosk print receipts')]).toEqual([1, 1])
-  w.disk.set(`${HOME}/.claude/recall/state.json`, '')
+  w.disk.set(`${DISK}/.claude/recall/state.json`, '')
   await next('that was not the last thing after all')
   expect([count('gift card page'), count('kiosk print receipts')]).toEqual([1, 1])
 })
@@ -214,7 +225,7 @@ test('a word at the start of a line is found, and one other word for it finds it
 })
 
 test('no list of unused notes before the old sessions were read once', { options: { history: true, expireDays: 14 } }, async ($, on) => {
-  const w = world(on, [[`${P}/memory/project_kiosk.md`, '---\nname: project-kiosk\ndescription: kiosk\n---\n'], [`${HOME}/.claude/recall/state.json`, JSON.stringify({ at: 0, busy: NOW, files: {}, commits: 0 })]])
+  const w = world(on, [[`${P}/memory/project_kiosk.md`, '---\nname: project-kiosk\ndescription: kiosk\n---\n'], [`${DISK}/.claude/recall/state.json`, JSON.stringify({ at: 0, busy: NOW, files: {}, commits: 0 })]])
   await start($)
   await say($, w)
   expect(w.toasts).toEqual([])

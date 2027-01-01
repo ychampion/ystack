@@ -2,6 +2,10 @@
 
 Gives every subagent the right model and effort, and holds how many run at once, so your routing rules are applied at dispatch instead of hoped for in CLAUDE.md.
 
+```text
+/plugin install model-router --marketplace ychampion/ystack
+```
+
 | Tier | Tasks | Default |
 | --- | --- | --- |
 | high | security, bugs whose cause is unknown, concurrency, parsers, edge cases, and (with `reviewTier: high`, the default) all review and verification | the session's model at `high` effort |

@@ -66,6 +66,25 @@ test('an install that passes runs, and its warnings reach Claude as a note', asy
   expect(asked).toContain('POST https://api.osv.dev/v1/query')
 })
 
+test("OSV down: npm's and PyPI's own lists are asked, and a problem with no fix is a note", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const pypi = (vulnerabilities: unknown[]) => JSON.stringify({ info: { version: '1.0.0' }, releases: { '1.0.0': [{ upload_time_iso_8601: daysAgo(400) }] }, vulnerabilities })
+  registry(on, {
+    'https://registry.npmjs.org/build-helper': { status: 200, body: JSON.stringify({ 'dist-tags': { latest: '1.1.0' }, time: { created: daysAgo(900), '1.0.0': daysAgo(500), '1.1.0': daysAgo(400) }, versions: { '1.0.0': {}, '1.1.0': {} } }) },
+    'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk': {
+      status: 200,
+      body: JSON.stringify({ 'build-helper': [{ id: 1, url: 'https://github.com/advisories/GHSA-aaaa-bbbb-cccc', vulnerable_versions: '<=1.0.0' }] }),
+    },
+    'https://pypi.org/pypi/helper-py/json': { status: 200, body: pypi([{ id: 'PYSEC-9', aliases: [], fixed_in: [], withdrawn: null }]) },
+    'https://api.osv.dev/v1/query': 'throw',
+  })
+  const seen = shell(on)
+  expect(refusal(await $.tool.call({ tool: 'Bash', command: 'npm i build-helper@1.0.0' }))).toContain('GHSA-aaaa-bbbb-cccc (fixed in 1.1.0)')
+  const r = await $.tool.call({ tool: 'Bash', command: 'pip install helper-py' })
+  expect(r.context?.join('\n')).toContain('helper-py@1.0.0 has a known security problem with no fixed version out yet: PYSEC-9')
+  expect(seen).toEqual(['pip install helper-py'])
+})
+
 test('commands with no installs pass straight through without any lookups', async ($, on) => {
   mock.clock(on, { now: NOW })
   const asked = registry(on, {})

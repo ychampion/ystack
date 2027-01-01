@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { clean, hasFailureSummary, isContentCommand, isPassLine, shouldShorten, trimOutput } from '../hooks/trim.ts'
+import { clean, hasFailureSummary, isContentCommand, isCut, isPassLine, shouldShorten, trimOutput } from '../hooks/trim.ts'
 import { BUN_TEST_FAIL, INSTALL_LOG, LONG_FILE, SHORT_OUTPUT } from './fixtures.ts'
 
 test('a bun test failure log keeps every failure and drops the passes', async () => {
@@ -104,6 +104,50 @@ test('a failed command stays an error, shortened, with its failures', async ($, 
   expect(said).toContain('Exit code 1')
   expect(said).toContain('(fail) parser > handles an error in nested quotes')
   expect(said).toContain('[output-diet: shortened from')
+})
+
+// What a hook gets from Claude Code 2.1.358 when a command prints a lot and fails: the first and last 5,000
+// characters of the first 30,000. The failures sat outside them.
+const CUT_LINE = '... [18813 characters truncated] ...'
+const cutLog = (lines: number) => {
+  const passes = (from: number) => Array.from({ length: lines }, (_, i) => `(pass) parser > parses case ${from + i} [0.1ms]`).join('\n')
+  return `Exit code 1\n${passes(0)}\n\n${CUT_LINE}\n\n${passes(600)}`
+}
+
+// Under the line limit nothing is shortened, and Claude still has to hear that it isn't the whole output.
+for (const [name, text] of [['long', cutLog(110)], ['short', cutLog(40)]] as const)
+  test(`a failed command Claude Code had already cut is not called complete (${name})`, async ($, on) => {
+    const writes: string[] = []
+    on('env.get', () => ({ value: 'C:/Users/someone' }))
+    on('session.id', () => ({ value: 'session-1' }))
+    on('clock.now', () => ({ value: 1_700_000_000_000 }))
+    on('fs.write', (_, e) => {
+      writes.push(String((e as { path?: string }).path))
+      return { value: undefined }
+    })
+    on('tool.call', () => ({ isError: true as const, result: `Error: ${text}`, text, context: ['a note of another mod'] }))
+    const ran = await $.tool.call({ tool: 'Bash', command: 'bun test' })
+    const said = ran.deny ?? [ran.text, ...(ran.context ?? [])].join('\n')
+    expect(said).toContain('Exit code 1')
+    expect(said).toContain(CUT_LINE)
+    if (name === 'short') {
+      // Still a failure to the mods around it, with what others said about it.
+      expect(ran.isError).toBe(true)
+      expect(ran.deny).toBe(undefined)
+      expect(said).toContain('a note of another mod')
+    }
+    expect(said).toContain('this is not the whole output')
+    expect(said).not.toContain('full output saved to')
+    expect(writes.length).toBe(0)
+  })
+
+test('the cut line stays when it falls in the part that is left out', async () => {
+  const letters = (n: number) => String(n).replace(/\d/g, d => 'abcdefghij'[Number(d)] ?? 'a')
+  const built = (from: number) => Array.from({ length: 120 }, (_, i) => `compiled module ${letters(from + i)}`)
+  const text = [...built(0), CUT_LINE, ...built(500)].join('\n')
+  expect(trimOutput(text, 150)?.text ?? '').toContain(CUT_LINE)
+  expect(isCut(text)).toBe(true)
+  expect(isCut(BUN_TEST_FAIL)).toBe(false)
 })
 
 test('/output-diet off stops it for the session', async ($, on) => {
@@ -213,7 +257,7 @@ test('saved outputs older than 7 days are deleted at session start; newer ones s
     [`${root}/mixed-session`]: [file('1.txt', 9), file('2.txt', 1)],
     [`${root}/new-session`]: [file('1.txt', 0)],
   }
-  const slash = (p: string) => p.replace(/\\/g, '/') // the engine hands fs events the platform's own separators
+  const slash = (p: string) => p.replace(/\\/g, '/').replace(/^.*\/(?=C:\/)/, '') // the engine hands fs events a native path; on macOS and Linux `C:/x` is relative, so the folder comes first
   on('fs.exists', (_, e) => ({ value: slash(e.path) === root }))
   on('fs.list', (_, e) => ({ value: tree[slash(e.path)] ?? [] }) as never)
   const runs: { argv: readonly string[]; init?: { env?: Record<string, string> } }[] = []

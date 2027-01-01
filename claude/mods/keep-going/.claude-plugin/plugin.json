@@ -1,6 +1,6 @@
 {
   "name": "keep-going",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "When Claude stops to offer an in-scope, reversible next step it could just take (\"Want me to continue?\"), sends it back to finish the work. Never for decisions, risky or outward actions, or finished work. /keep-going lists nudges, /keep-going off|on.",
   "author": {
     "name": "ychampion"
@@ -11,6 +11,12 @@
       "title": "Send Claude back to work",
       "description": "When Claude ends a turn by offering to do in-scope, reversible work it could just do, block the stop and tell it to finish.",
       "default": true
+    },
+    "factory": {
+      "type": "boolean",
+      "title": "Factory mode",
+      "description": "Claude makes every technical decision itself, local commits included, and lists them at the end. It comes to you only for a change of direction, money, outward or destructive steps, and facts only you have. Off: it is only sent back for plain offers to continue.",
+      "default": false
     },
     "maxNudges": {
       "type": "number",
