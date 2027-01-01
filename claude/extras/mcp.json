@@ -1,0 +1,14 @@
+[
+  {
+    "id": "mcp-line",
+    "mod": "ystack-setup",
+    "option": "mcpLine",
+    "value": true,
+    "title": "Hear which connections would help",
+    "line": "Once per project, one line names the services it uses that Claude could look into, such as Sentry or Supabase.",
+    "cost": "no tokens; about a third of a second once per project",
+    "status": "tested",
+    "measured": "59 public repos it hadn't seen: for 24 whose teams had committed their MCP settings, hidden from it, it named one of the team's own in 14, and Sentry in all 9 that had it. It said nothing in 22 of 24 libraries and frameworks. Whether the connections then led to better work was not measured.",
+    "changelog": "`ystack-setup` 0.2.8 adds `mcpLine` (off): once per project, one line for you when it uses a service Claude could look into and nothing connects it. `/mcp-directory` then says what each would show you, or that you need none."
+  }
+]

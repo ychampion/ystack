@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentEdit, ApplyRecord, SettingEdit } from '../types'
 import { hub, hubReply, startHub } from './hub.ts'
+import { mcpLine } from './mcps.ts'
 import { AGENTS, type Ctx, ITEMS, KEEP, type Settings, type State, SUBAGENT_MODELS, agentState, effectivePick, get, modelId } from './items.ts'
 import { BOM, claudeDir, freeBackup, norm, parseSettings, readOrUndefined } from './files.ts'
 import { isEmptyObject, rawAt, removeAt, sameJson, setAt } from './jsonedit.ts'
@@ -16,7 +17,7 @@ const pick = atom({ plugin: 'ystack-setup', key: 'pick' } as const, '' as string
 const message = atom({ plugin: 'ystack-setup', key: 'message' } as const, '' as string, { shape: 'message-1' })
 const undoable = atom({ plugin: 'ystack-setup', key: 'undoable' } as const, 0 as number, { shape: 'undoable-1' })
 
-type Options = { haikuModel?: string; autoUpdate?: boolean }
+type Options = { haikuModel?: string; autoUpdate?: boolean; mcpLine?: boolean }
 type Loaded = { ctx: Ctx; dir: string; settingsPath: string; raw?: string; text?: string; bom: string; error?: string }
 
 const lf = (t: string) => t.replace(/\r\n/g, '\n')
@@ -306,6 +307,14 @@ async function runAutoUpdate($: EngineInterface, how: { force?: boolean; unatten
   }
 }
 
+/** Once per project, for the person's eyes: which connections it points at. Never into the session, and never an error. */
+async function showMcps($: EngineInterface): Promise<void> {
+  const line = await mcpLine(await engineIo($), (await $.session.root()).replace(/\\/g, '/'))
+  if (line === undefined) return
+  $.ui.toast(line, { timeoutMs: 20_000 })
+  void $.prompt.suggest({ text: '/mcp-directory what would help in this project?' })
+}
+
 /** A session with no terminal that may update once it goes idle, and whether that is already on its way. */
 let updatesWhenIdle = false
 let isIdleUpdateDue = false
@@ -340,6 +349,7 @@ export const register: Register = (on, options) => {
     await startHub($, e.isInteractive).catch(() => undefined)
     // In the background, so the session never waits on git or the network. A reload runs this again.
     if (opts.autoUpdate !== false && e.isInteractive) void runAutoUpdate($)
+    if (opts.mcpLine === true && e.isInteractive) void showMcps($).catch(() => undefined)
     updatesWhenIdle = opts.autoUpdate !== false && !e.isInteractive && (await mayUpdateHere($).catch(() => false))
     return next(e)
   })
