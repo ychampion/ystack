@@ -173,6 +173,9 @@ Each applies only if installed; without them this skill still stands on its own.
 - **frontend-design** agrees with this skill (structure encodes information); if both load, this one
   decides the house rules.
 
+Stuck for a technique, or the page still looks like every other one after a round? `../packs/packs/ui/PACK.md` has four
+worked pieces with code. Extra reference: take a technique, never the look.
+
 ## Files
 
 | File | Read it when |

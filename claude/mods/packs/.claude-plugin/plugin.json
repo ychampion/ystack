@@ -1,0 +1,10 @@
+{
+  "name": "packs",
+  "version": "0.1.0",
+  "description": "Write #packs, or \"refer to packs\", and Claude gets a short list of reference packs: the best guides, code, pictures and clips for one problem each, such as slow CI or a standout UI. #packs ci names one. Nothing is added to any other message.",
+  "author": {
+    "name": "ychampion"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/ychampion/ystack"
+}

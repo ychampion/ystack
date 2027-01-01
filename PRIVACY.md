@@ -25,6 +25,7 @@ Everything is saved on your machine, in your project, in `~/.claude`, in `~/.yst
 | Mods that ask a model (`loop-breaker`, `keep-going`, `fresh-look`, `model-router`, `owner-view`, `user-voice` and others) | The model provider your agent already uses, on your account | The text the question is about |
 | A review by another provider (`land`, `cross-audit`), off until you choose one | The provider you chose, with your own login | The diff and the changed files, with known key formats masked and key files left out |
 | `mcp-directory`: its `check` command, and the page it writes when you open it | The official MCP registry and npm; Google Fonts for the page | The names of the servers in its own list; nothing for the page |
+| `packs`: its `media` command, and the example pages when you open them | GitHub, once, when the pictures aren't on your computer; Google Fonts for the pages | An ordinary download |
 | Skills that fetch pictures, sound or documentation, or make media | The site or service the skill names, when you ask for that work | The search or the request |
 
 Registries, GitHub and model providers handle what they receive under their own privacy policies.

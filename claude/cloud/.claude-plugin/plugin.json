@@ -1,7 +1,7 @@
 {
   "name": "ystack-cloud",
-  "version": "0.3.6",
-  "description": "ystack for Claude's cloud sessions, where mods may not load: 44 engineering skills that cost nothing until one fits your message, and guards that stop pushes carrying keys, repos made public, force-pushes to main, made-up or brand-new packages, and tests deleted, skipped or weakened without your say-so. The guards act only in cloud sessions.",
+  "version": "0.3.7",
+  "description": "ystack for Claude's cloud sessions, where mods may not load: 45 engineering skills that cost nothing until one fits your message, and guards that stop pushes carrying keys, repos made public, force-pushes to main, made-up or brand-new packages, and tests deleted, skipped or weakened without your say-so. The guards act only in cloud sessions.",
   "author": {
     "name": "ychampion"
   },

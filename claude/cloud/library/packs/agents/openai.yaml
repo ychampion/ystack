@@ -1,0 +1,5 @@
+interface:
+  display_name: "Packs"
+  short_description: "Open a reference pack for one problem"
+policy:
+  allow_implicit_invocation: false
