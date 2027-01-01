@@ -4,7 +4,7 @@ import { git, locate, run, whereOf, type Where } from './git.ts'
 import type { Shell } from './parse.ts'
 import { GH_CORE, actions, globMatch, hasPlaceholder, isDynamic, isExpanded, repoName, type Action, type Base, type CommitAction, type PushAction, type Scope } from './rules.ts'
 import { openServerText, registerWanted, resetServers, serversText } from './servers.ts'
-import { registerStray, resetStray } from './stray.ts'
+import { resetStray, strayNotes } from './stray.ts'
 import { COMMIT_MARK, describe, scanDiff, scanFile, type Finding } from './secrets.ts'
 
 /** `warn`: nothing is refused; the agent is told what push-guard would have stopped, after the command runs. */
@@ -357,7 +357,6 @@ export const register: Register = (on, options) => {
   const cfg = configFrom(options)
   const keepsServersLocal = options.devServer !== false
   if (keepsServersLocal) registerWanted(on)
-  if (options.strayFiles === true) registerStray(on)
 
   on('session.start', async ($, e, next) => {
     allows = new Set()
@@ -397,11 +396,12 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
     const shell: Shell = e.tool === 'PowerShell' ? 'powershell' : 'bash'
     const isWarnOnly = cfg.mode === 'warn'
-    // Part of this hook on purpose: with a second hook around this one, an internal error here stopped refusing the command.
+    // This and strayNotes are part of this hook on purpose: with a second hook around this one, an internal error here
+    // stopped refusing the command.
     const open = keepsServersLocal ? await openServerText($, e.command, shell, isWarnOnly) : undefined
     if (open !== undefined && !isWarnOnly) return { deny: open }
     const acts = actions(e.command, shell)
-    if (acts.length === 0 && open === undefined) return next(e)
+    if (acts.length === 0 && open === undefined && options.strayFiles !== true) return next(e)
     const notes: string[] = open === undefined ? [] : [open]
     const why: string[] = []
     if (acts.length > 0) {
@@ -415,8 +415,11 @@ export const register: Register = (on, options) => {
     if (why.length > 0) {
       notes.unshift(`push-guard is in warn mode, so this command ran, but it would have stopped it. Check the result, and tell the user if any of this went wrong:\n\n${[...new Set(why)].join('\n\n')}`)
     }
+    const stray = options.strayFiles === true ? await strayNotes($, e.command, shell) : undefined
     const ran = await next(e)
-    if (notes.length === 0 || ran.deny !== undefined) return ran
+    if (ran.deny !== undefined) return ran
+    if (stray !== undefined && !ran.isError) notes.push(...(await stray()))
+    if (notes.length === 0) return ran
     return { ...ran, context: [...(ran.context ?? []), ...notes] }
   }).catch(async ($, e, next) => {
     if (next.called) return next(e)
