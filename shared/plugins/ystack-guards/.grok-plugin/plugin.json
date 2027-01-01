@@ -1,0 +1,9 @@
+{
+  "name": "ystack-guards",
+  "version": "0.2.0",
+  "description": "Two guards before each shell command: push-guard stops keys in a push, a repo made public and a force-push to main; package-bouncer checks packages on their registry before an install.",
+  "author": { "name": "ychampion" },
+  "homepage": "https://github.com/ychampion/ystack",
+  "repository": "https://github.com/ychampion/ystack",
+  "license": "MIT"
+}
