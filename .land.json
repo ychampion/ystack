@@ -20,6 +20,30 @@
     "claude/mods/vault/**",
     "claude/mods/verify/**",
     "claude/mods/ystack-setup/**",
-    "skills/land/**"
-  ]
+    "skills/land/**",
+    "ops/quick.mjs",
+    "ops/quick-trial.md"
+  ],
+  "lanes": {
+    "quick": {
+      "repo": {
+        "paths": [
+          "**/*.md",
+          "**/*.png",
+          "**/*.gif",
+          "**/*.svg",
+          "claude/agents/**",
+          "claude/cloud/library/**",
+          "claude/extras/**",
+          "evals/**",
+          "ops/**",
+          "skills/**",
+          "tests/**"
+        ],
+        "run": "node ops/quick.mjs"
+      }
+    },
+    "lines": 400,
+    "until": "2027-01-23"
+  }
 }
