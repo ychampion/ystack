@@ -40,6 +40,7 @@ Each is a folder here: read its SKILL.md and follow it.
 Only when the person asks for one by name:
 
 - improve-codebase-architecture
+- packs
 - retro
 - teach
 - to-questionnaire

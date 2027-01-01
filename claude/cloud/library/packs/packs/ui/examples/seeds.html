@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saturday's seed swap</title>
+<!-- Technique: direct manipulation. A packet follows the finger from the exact point it was picked up at, swings from
+     that point, and keeps the speed of the throw when let go; one spring brings back what wasn't thrown. Everything can
+     be caught again in mid-air, and the same two choices have buttons and arrow keys. No libraries. The flowers are
+     drawn from a few numbers each. Packets are made up. MIT, part of ystack. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap">
+<style>
+  :root { --ground: #17402f; --paper: #fff; --pale: #cfe5d4 }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { background: var(--ground); color: var(--paper); font: 500 17px/1.4 "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif; overflow: hidden; display: grid; grid-template: "say stack list" 1fr / 1fr minmax(0, 480px) 1fr; padding: clamp(18px, 3vw, 44px); gap: 24px }
+  h1 { grid-area: say; font-weight: 800; font-size: clamp(38px, 5.2vw, 84px); line-height: .92; letter-spacing: -.03em; max-width: 7ch }
+  ol { grid-area: stack; list-style: none; padding: 0; position: relative; align-self: center; justify-self: center; width: min(100%, 50svh); aspect-ratio: 5 / 7 }
+  li.packet { position: absolute; inset: 0; background: var(--c); color: var(--on); padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; will-change: transform; outline: none }
+  li.packet:active { cursor: grabbing }
+  .packet h2 { font-weight: 800; font-size: 40px; line-height: .95; letter-spacing: -.02em }
+  .packet svg { position: absolute; left: 0; width: 100%; top: 50%; translate: 0 -48%; pointer-events: none }
+  .packet p { display: flex; justify-content: space-between; font-size: 15px }
+  aside { grid-area: list; justify-self: end; align-self: end; text-align: right; min-width: 220px }
+  aside ul { list-style: none; padding: 0; margin: 6px 0 22px; font-weight: 800; font-size: 24px; line-height: 1.15; min-height: 1.15em }
+  button { font: inherit; color: var(--ground); background: var(--pale); border: 0; padding: 12px 20px; min-height: 48px; cursor: pointer } button + button { background: var(--paper) }
+  button:hover, button:focus-visible { background: #ffc93c; outline: none } button:disabled { opacity: .35 }
+  @media (max-width: 860px) { body { grid-template: "say" auto "stack" 1fr "list" auto / 1fr; gap: 14px } h1 { max-width: none } ol { width: min(74vw, 42svh) } aside { justify-self: stretch; text-align: left } aside ul { font-size: 18px; margin: 2px 0 12px; height: 1.15em; overflow: hidden } .packet h2 { font-size: 28px } aside div { display: grid; grid-template-columns: 1fr 1fr } }
+</style>
+<h1>Throw right to keep a packet</h1>
+<ol aria-label="Seed packets"></ol>
+<aside><span id="count" aria-live="polite"></span><ul></ul><div><button id="no">Pass it on</button><button id="yes">Keep it</button></div></aside>
+<script>
+// name, sow, height, packet, ink, petal, centre, petals, rings, width of a petal, flowers as [x, y, size]
+const SEEDS = [
+  ['Field poppy', 'Sow in March', '60 cm', '#f7c8c0', '#3b0d0c', '#d62a1e', '#1d1213', 5, 1, .98, [[52, 46, 30], [24, 74, 15], [80, 78, 12]]],
+  ['Cornflower', 'Sow in April', '80 cm', '#f2e9a8', '#14213d', '#2956c8', '#16245a', 11, 2, .36, [[46, 50, 27], [78, 34, 14], [74, 76, 17]]],
+  ['Ox-eye daisy', 'Sow in May', '70 cm', '#2f7d4f', '#ffffff', '#ffffff', '#f6b81a', 17, 1, .34, [[50, 52, 31], [18, 30, 12], [82, 82, 14]]],
+  ['Marigold', 'Sow in April', '45 cm', '#20315f', '#ffdf9e', '#f58a07', '#c65102', 13, 3, .55, [[54, 48, 29], [22, 72, 16], [84, 76, 11]]],
+  ['Sweet pea', 'Sow in October', '180 cm', '#d9ecf2', '#3a1030', '#c9388b', '#f4b6d8', 3, 2, 1.15, [[34, 40, 20], [64, 58, 21], [40, 82, 15], [74, 28, 12]]],
+  ['Sunflower', 'Sow in May', '200 cm', '#c7dfa4', '#33200a', '#f4b400', '#4a2c0a', 21, 2, .30, [[50, 50, 40]]],
+]
+function flower([, , , , , petal, centre, n, rings, wide], [x, y, r]) {
+  let out = `<path d="M${x} ${y}Q${x + (50 - x) * .3} ${y + 30} 50 128" stroke="currentColor" stroke-width="1" fill="none" opacity=".55"/>`
+  for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) {
+    const l = r * (1 - k * .24), w = l * wide * .62
+    out += `<path d="M0 0C${-w} ${-l * .45} ${-w * .9} ${-l} 0 ${-l}S${w} ${-l * .45} 0 0" transform="translate(${x} ${y}) rotate(${((i + k / 2) * 360) / n + x})" fill="${petal}" stroke="${centre}" stroke-width=".35" stroke-opacity=".5"/>`
+  }
+  return `${out}<circle cx="${x}" cy="${y}" r="${r * .24}" fill="${centre}"/>`
+}
+const stack = document.querySelector('ol'), kept = [], calm = matchMedia('(prefers-reduced-motion: reduce)')
+stack.innerHTML = SEEDS.map(s => `<li class="packet" style="--c:${s[3]};--on:${s[4]}"><svg viewBox="0 0 100 130" aria-hidden="true">${s[10].map(f => flower(s, f)).join('')}</svg><h2>${s[0]}</h2><p><span>${s[1]}</span><span>${s[2]}</span></p></li>`).reverse().join('')
+
+/** One packet: position, angle and their speeds. `aim` is where the spring pulls; a thrown one has none and just flies. */
+const cards = [...stack.children].reverse().map((el, i) => ({ el, i, x: 0, y: 0, a: 0, s: 1, vx: 0, vy: 0, va: 0, held: null, gone: false }))
+let order = [...cards], frame = 0, last = 0
+const rest = (c, n = order.indexOf(c)) => ({ x: 0, y: Math.min(n, 3) * 13, a: n === 0 ? -2 : [3, -5, 6, 0][(c.i + n) % 4], s: 1 - Math.min(n, 3) * .035 })
+
+function tick(ms) {
+  const dt = Math.min(.032, (ms - last) / 1000 || .016); last = ms
+  let moving = false
+  for (const c of cards) {
+    if (c.gone && !c.out) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 1400 * dt; c.a += c.va * dt; if (Math.abs(c.x) > innerWidth) { c.out = true; c.el.hidden = true } else moving = true }
+    else if (!c.gone) {
+      const to = c.held ? { x: c.held.x, y: c.held.y, a: c.held.a, s: 1.03 } : rest(c)
+      const k = c.held ? 900 : 190, damp = c.held ? 56 : 17 // stiff in the hand, looser on the way home
+      if (calm.matches) Object.assign(c, to, { vx: 0, vy: 0, va: 0 })
+      else {
+        c.vx += ((to.x - c.x) * k - c.vx * damp) * dt; c.vy += ((to.y - c.y) * k - c.vy * damp) * dt; c.va += ((to.a - c.a) * 130 - c.va * 13) * dt
+        c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; c.s += (to.s - c.s) * Math.min(1, dt * 14)
+      }
+      if (c.held || Math.abs(c.vx) + Math.abs(c.vy) + Math.abs(c.va) > .6 || Math.abs(to.x - c.x) + Math.abs(to.y - c.y) + Math.abs(to.s - c.s) * 200 > .3) moving = true
+    }
+    c.el.style.transform = `translate3d(${c.x}px,${c.y}px,0) rotate(${c.a}deg) scale(${c.s})`
+  }
+  frame = moving ? requestAnimationFrame(tick) : 0
+}
+const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick) } }
+
+function send(c, keep, vx, vy) {
+  if (!c || c.gone) return
+  const dir = keep ? 1 : -1
+  Object.assign(c, { gone: true, held: null, vx: dir * Math.max(Math.abs(vx), 1100), vy: Math.min(vy, 200) - 260, va: dir * 130 })
+  if (calm.matches) { c.out = true; c.el.hidden = true }
+  order = order.filter(o => o !== c); if (keep) kept.push(SEEDS[c.i][0])
+  tell(); wake()
+}
+function tell() {
+  document.querySelector('#count').textContent = order.length === 0 ? `All looked at, ${kept.length} kept` : kept.length === 0 ? 'None kept yet' : `${kept.length} kept`
+  document.querySelector('aside ul').innerHTML = kept.map(k => `<li>${k}</li>`).join('')
+  for (const b of document.querySelectorAll('button')) b.disabled = order.length === 0
+  for (const c of cards) { c.el.setAttribute('aria-hidden', c !== order[0]) }
+}
+stack.addEventListener('pointerdown', e => {
+  const c = cards.find(c => c.el === e.target.closest('.packet')); if (!c || c !== order[0]) return
+  c.el.setPointerCapture(e.pointerId)
+  const box = stack.getBoundingClientRect(), side = (e.clientY - box.top - c.y) / box.height < .5 ? 1 : -1 // held by the top it swings one way, by the foot the other
+  const from = { x: e.clientX - c.x, y: e.clientY - c.y }, trail = [[e.timeStamp, e.clientX, e.clientY]]
+  c.held = { x: c.x, y: c.y, a: c.a }; wake()
+  const move = m => {
+    c.held = { x: m.clientX - from.x, y: m.clientY - from.y, a: ((m.clientX - from.x) / 14) * side }
+    trail.push([m.timeStamp, m.clientX, m.clientY]); while (trail.length > 2 && m.timeStamp - trail[0][0] > 90) trail.shift()
+    wake()
+  }
+  const drop = u => {
+    c.el.removeEventListener('pointermove', move); c.el.removeEventListener('pointerup', drop); c.el.removeEventListener('pointercancel', drop)
+    const [t, x, y] = trail[0], s = Math.max(16, u.timeStamp - t) / 1000, vx = (u.clientX - x) / s, vy = (u.clientY - y) / s // speed over the last 90 ms, not the last event
+    const lands = c.x + vx * .18 // where it would be a moment from now decides, so a short flick counts and a slow drag back doesn't
+    if (u.type === 'pointerup' && Math.abs(lands) > box.width * .55) send(c, lands > 0, vx, vy); else { c.vx = vx; c.vy = vy; c.held = null; wake() }
+  }
+  c.el.addEventListener('pointermove', move); c.el.addEventListener('pointerup', drop); c.el.addEventListener('pointercancel', drop)
+})
+document.querySelector('#yes').onclick = () => send(order[0], true, 1300, -500)
+document.querySelector('#no').onclick = () => send(order[0], false, 1300, -500)
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') send(order[0], true, 1300, -500); if (e.key === 'ArrowLeft') send(order[0], false, 1300, -500) })
+tell(); wake()
+</script>
+</html>
