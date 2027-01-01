@@ -2,7 +2,7 @@
 
 # loop-breaker
 
-Notices when the main session or a subagent goes in circles (the same failure repeating, an edit undone and redone, a flapping test). First a note, then a second opinion from the same model with no history, then it stops the agent and leaves you a decision in the inbox.
+Notices when the main session or a subagent goes in circles (the same failure with nothing changed in between, an edit undone and redone). First a note, then a second opinion from the same model with no history, then it stops the agent and leaves you a decision in the inbox. Repeating on purpose is fine: reruns after a change, a flaky test run many times, a stress loop. Only your own message lifts a stop, not one passed on by another session.
 
 ```text
 /plugin install loop-breaker --marketplace ychampion/ystack
@@ -12,7 +12,7 @@ Mods load in Claude Code 2.1.287 and later (`claude --version` shows yours, `cla
 
 ## What you will notice
 
-When an agent repeats the same failure, it adds a note, then gets a second opinion from the same model (one extra call), then stops the agent and leaves you a decision in the inbox.
+When an agent repeats the same failure with nothing changed in between, it adds a note, then gets a second opinion from the same model (one extra call), then stops the agent and leaves you a decision in the inbox. A stopped agent can still read and answer you; type anything in its session ("continue" is enough) to let it go on.
 
 ## Settings
 
@@ -20,7 +20,7 @@ In `/config`, under `loop-breaker`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `repeats` | `3` | How many times the same failing command or the same error may repeat before loop-breaker steps in. |
+| `repeats` | `3` | How many times the same failing command or the same error may repeat, with nothing changed in between, before loop-breaker steps in. |
 | `secondOpinion` | on | On the second trigger, ask the same model the stuck agent runs on for a fresh look (one extra model call). Off: the second trigger stops the agent. |
 
 ## Turn it off
