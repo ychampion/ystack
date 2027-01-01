@@ -9,13 +9,13 @@ import { IS_OPAQUE, isAbsolute, join, named, ops } from './shell.mjs'
  * @typedef {import('./detect.mjs').Finding} Finding
  * @typedef {{ path: string, finding: Finding }} Hit
  * @typedef {{ read: (path: string) => Promise<string | undefined>, git: (dir: string, args: string[]) => Promise<string | undefined>, isDir: (path: string) => Promise<boolean> }} Host
- * @typedef {{ said: string[], waiting: Hit[], allowed: string[], kept: string[], first: Record<string, string>, made: string[], moved: string[], commits: number, isDirty: boolean, before?: Record<string, string>, last?: Record<string, number>, isSentBack: boolean }} State
- *   first: a test file as it stood when Claude first touched it; made: files Claude created; moved: where it moved a test to; before: tests that already
+ * @typedef {{ said: string[], waiting: Hit[], allowed: string[], kept: string[], first: Record<string, string>, made: string[], drafts: Record<string, { from: string, at: number[] }>, moved: string[], commits: number, isDirty: boolean, before?: Record<string, string>, last?: Record<string, number>, isSentBack: boolean }} State
+ *   first: a test file as it stood when Claude first touched it; made: files Claude created; drafts: a test file before Claude's own commits, and how it stood after them; moved: where it moved a test to; before: tests that already
  *   differed from the last commit when Claude began on this message; last: changed tests as Claude's last turn left them.
  */
 
 /** @returns {State} */
-export const fresh = () => ({ said: [], waiting: [], allowed: [], kept: [], first: {}, made: [], moved: [], commits: 0, isDirty: false, before: undefined, last: undefined, isSentBack: false })
+export const fresh = () => ({ said: [], waiting: [], allowed: [], kept: [], first: {}, made: [], drafts: {}, moved: [], commits: 0, isDirty: false, before: undefined, last: undefined, isSentBack: false })
 
 const slash = p => p.replace(/\\/g, '/')
 const id = p => (/^[A-Za-z]:/.test(p) ? slash(p).toLowerCase() : slash(p))
@@ -209,15 +209,22 @@ export async function standing(host, s, dir) {
   if (now === undefined) return []
   /** @type {Hit[]} */
   const hits = []
+  const drafts = []
   s.last = Object.fromEntries([...now.files].map(([path, text = '']) => [id(path), mark(text)]))
   for (const [path, text] of now.files) {
     const was = s.before?.[id(path)]
     if (was !== undefined && was === (text ?? '')) continue
-    const base = s.first[id(path)] ?? was ?? (await host.git(now.top, ['show', `HEAD:${now.was.get(path) ?? path.slice(now.top.length + 1)}`]))
+    const head = await host.git(now.top, ['show', `HEAD:${now.was.get(path) ?? path.slice(now.top.length + 1)}`])
+    // Claude's own commits count as its draft, as long as nobody else has changed the file since.
+    const draft = s.drafts[id(path)]
+    const base = s.first[id(path)] ?? was ?? (head !== undefined && draft?.at.includes(mark(head)) ? draft.from : head)
     if (base === undefined || base === text) continue
     for (const finding of judge(path, base, text)) hits.push({ path, finding })
+    if (text !== undefined) drafts.push([id(path), base, head, mark(text)])
   }
-  return hits.length === 0 ? [] : unexplained(host, s, hits, now.top)
+  const left = hits.length === 0 ? [] : await unexplained(host, s, hits, now.top)
+  if (left.length === 0) for (const [p, from, head, at] of drafts) s.drafts[p] = { from, at: [...(from === head ? [] : (s.drafts[p]?.at ?? [])), at].slice(-20) }
+  return left
 }
 
 /** A command already made this file weaker: its text before that is what counts from now on. @param {State} s */

@@ -2,7 +2,7 @@
 
 # codex-ladder
 
-For people who drive the Codex CLI from Claude: keeps each run on an effort ladder (escalate a tier instead of retrying the same one, `max` only after `/codex-allow-max`), and checks briefs for DONE criteria, verification and a stop condition.
+For people who drive the Codex CLI from Claude: keeps each run on an effort ladder (escalate a tier instead of retrying the same one, `max` and `ultra` only after `/codex-allow-max`), and checks briefs for DONE criteria, verification and a stop condition.
 
 ```text
 /plugin install codex-ladder --marketplace ychampion/ystack

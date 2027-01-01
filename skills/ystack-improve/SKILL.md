@@ -48,7 +48,7 @@ Read the instruction files the study lists before choosing. Fewer rules beat mor
 
 When the first one that fits can't be done, take the next. When the real cause is a bug in the project's own code, say so in `why`: fixing it beats any of these.
 
-Every guard, rule and skill names the fact it rests on, in `while`: "the repo has pnpm-lock.yaml", "there is no staging server yet". The fact is installed with it, so that Claude drops the fix by itself once it is no longer true, says so, and goes on. Write a fact that can turn out untrue, not the wish again. Where a file in the project shows it, add `needs`: the guard is off without that file, and the next scan says that the fix can go.
+Every guard, rule and skill names the fact it rests on, in `while`: "the repo has pnpm-lock.yaml", "there is no staging server yet". The fact is installed with it, so that Claude drops the fix by itself once it is no longer true, says so, and goes on. Write a fact that can turn out untrue, not the wish again. Where a file in the project shows it, add `needs`: the guard is off without that file (a `strict` one stays on), and the next scan says that the fix can go.
 
 Claude can go past a guard by saying why and making the same call again. Add `"strict": true` only when what it stops can't be undone: lost data, money, something published. Then only the person can lift it.
 

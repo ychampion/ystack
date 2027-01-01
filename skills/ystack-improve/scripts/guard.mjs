@@ -2,7 +2,8 @@
 // A PreToolUse hook for the guards you accepted from /ystack-improve. It reads .claude/ystack-guards.json next to it and
 // refuses a call that matches one, saying what to do instead. It costs no tokens until it refuses something.
 // A guard must never be why no work gets done. It is off where the file it rests on is gone, and the same call made again
-// goes through, for when the world has changed and the guard hasn't. Only a guard marked strict keeps refusing.
+// goes through, for when the world has changed and the guard hasn't. Only a guard marked strict keeps refusing, also
+// without that file: what it stops can't be undone, so the person decides.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -147,7 +148,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const claude = join(dirname(fileURLToPath(import.meta.url)), '..')
     const root = process.env.CLAUDE_PROJECT_DIR || dirname(claude)
     const { guards } = JSON.parse(readFileSync(join(claude, 'ystack-guards.json'), 'utf8'))
-    const hit = guards.find(g => stops(g, tool_name, tool_input) && holds(g.needs, root) && (g.strict || !isInsisted(g, session_id, g.on === 'command' ? String(tool_input.command).trim() : tool_input.file_path ?? tool_input.notebook_path)))
+    const hit = guards.find(g => stops(g, tool_name, tool_input) && (g.strict || (holds(g.needs, root) && !isInsisted(g, session_id, g.on === 'command' ? String(tool_input.command).trim() : tool_input.file_path ?? tool_input.notebook_path))))
     if (hit) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refusal(hit) } }))
   } catch {
     // A guard that can't be read stops nothing.

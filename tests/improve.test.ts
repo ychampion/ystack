@@ -311,6 +311,10 @@ console.log(JSON.stringify({ result, is_error: false, usage: { input_tokens: 100
     // Without the file it rests on, a guard is off, and the scan says so.
     rmSync(join(made.root, 'package.json'))
     expect(hook('npm install zod', 'four')).toBe('')
+    // What can't be undone is the exception: the script it points to may be gone, the harm isn't.
+    writeFileSync(guards, kept.replace('"while"', '"strict": true, "while"'))
+    for (let i = 0; i < 2; i++) expect(hook('npm install zod', 'five')).toContain('only they can lift this one')
+    writeFileSync(guards, kept)
     expect(scanAside()).toContain('pnpm, not npm (use-pnpm) rests on package.json, which has changed or gone')
     writeFileSync(join(made.root, 'package.json'), '{}')
     const claudeMd = join(made.root, 'CLAUDE.md')

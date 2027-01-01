@@ -1,7 +1,7 @@
 {
   "name": "loop-breaker",
-  "version": "0.2.0",
-  "description": "Notices when the main session or a subagent goes in circles (the same failure with nothing changed in between, an edit undone and redone) and breaks the loop: a note, then a second opinion from the same model, then a stop that leaves reading open and a decision for the owner. Reruns after a change, or with other results, are not a loop.",
+  "version": "0.3.0",
+  "description": "Notices when the main session or a subagent goes in circles (the same failure with nothing changed in between, an edit undone and redone) and breaks the loop: a note, then a second opinion from the same model, then that one step is set aside until something changes, and the rest of the work goes on. An agent that does nothing else is stopped, with a decision for the owner. Reruns after a change, or with other results, are not a loop.",
   "author": {
     "name": "ychampion"
   },

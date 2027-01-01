@@ -232,6 +232,10 @@ test('/fresh-look reads the project files, the person\'s own and memory, and cha
 test('a rule written through the shell is read like one written with Edit', async () => {
   expect(addedByShell("printf '%s\\n' '- Never touch src/billing.js.' '- Always keep changes minimal.' >> CLAUDE.md && git diff")?.text).toContain('- Never touch src/billing.js.\n- Always keep changes minimal.')
   expect(addedByShell("cat >> /x/memory/a.md <<'EOF'\nNever skip the check.\nEOF\nls")).toEqual({ path: '/x/memory/a.md', text: 'Never skip the check.' })
+  // Only what goes into that file: not a commit message after it, nor another file's here-document before it.
+  expect(addedByShell(`echo '2027-01-02: the price was text.' >> CLAUDE.md && git commit -m "Cart: always check the price"`)?.text).toBe('2027-01-02: the price was text.')
+  expect(addedByShell("cat > docs/testing.md <<'E'\nAlways run the linter first.\nE\necho 'The linter moved to bun.' >> CLAUDE.md")).toEqual({ path: 'CLAUDE.md', text: 'The linter moved to bun.' })
+  expect(addedByShell("git status && cat >> CLAUDE.md <<'E' && git add -A\nIt's a fact.\nE\necho 'done now'")).toEqual({ path: 'CLAUDE.md', text: "It's a fact." })
   for (const other of ['cat CLAUDE.md > /tmp/x.txt', "echo 'never do this' >> notes.txt", 'grep never CLAUDE.md']) expect([other, addedByShell(other)]).toEqual([other, undefined])
 })
 

@@ -10,6 +10,8 @@ test('parses effort, profile and brief file', async () => {
   expect(effectiveEffort(parseCodex('codex exec "do x"'))).toBe('xhigh')
   expect(effectiveEffort(parseCodex('codex exec "do x"'), 'high')).toBe('high')
   expect(parseCodex("codex exec -c model_reasoning_effort='ultra' x").effort).toBe('ultra')
+  expect(effectiveEffort(parseCodex('codex exec -c model_reasoning_effort=ultra x'))).toBe('ultra')
+  expect(parseCodex('codex exec -c model_reasoning_effort=beyond x').effort).toBe('max') // one that came after this list
   expect(parseCodex('codex exec -c model_reasoning_effort=medium -c model_reasoning_effort=max x').effort).toBe('max')
   expect(parseCodex('codex exec -c model_reasoning_effort=max -c model_reasoning_effort=medium x').effort).toBe('max')
   expect(parseCodex('codex exec -c model_reasoning_effort=$E x').effort).toBe('max')

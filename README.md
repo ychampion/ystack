@@ -34,7 +34,7 @@ One run of 302 tests. `output-diet` gives Claude 8,506 characters of it instead 
 | A long chat is sent again on every turn | `context-meter` swaps it for a short handoff note when a phase of work is done |
 | Easy subagent work runs at high effort | `model-router` gives each task the model and effort it needs |
 | Long build and test logs | `output-diet` keeps the errors, shortens the rest and tells Claude where to find the full log |
-| An agent repeats the same failing step | `loop-breaker` stops it and leaves you the decision |
+| An agent repeats the same failing step | `loop-breaker` sets that step aside, and the agent finishes the rest |
 
 On one heavy user's logs, 248,000 calls over two months, the median call went from 375k tokens of context to 189k as these went in. [The numbers and how they were measured](#what-the-logs-show).
 

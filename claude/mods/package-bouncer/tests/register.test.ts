@@ -212,3 +212,28 @@ test('git and local installs are let through and named as not checked', async ($
   expect(asked).toEqual([])
   expect(r.context?.join('\n')).toContain('github:user/repo was not checked')
 })
+
+test("a private package goes through with a note when the project's .npmrc names its registry", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  registry(on, {})
+  const seen = shell(on)
+  on('session.root', () => ({ value: '/work' }))
+  on('env.get', () => ({ value: undefined }))
+  on('fs.read', (_, e) => ({ value: (e as unknown as { path: string }).path.replace(/\\/g, '/').endsWith('/work/.npmrc') ? '@acme:registry=https://npm.acme.dev/' : '' }) as never)
+  const r = await $.tool.call({ tool: 'Bash', command: 'npm install @acme/ui' })
+  expect(seen).toEqual(['npm install @acme/ui'])
+  expect(r.context?.join('\n')).toContain('@acme/ui was not checked: it comes from a custom registry')
+  expect(refusal(await $.tool.call({ tool: 'Bash', command: 'npm install @acne/ui' }))).toContain("doesn't exist on npm")
+})
+
+test("npx with the project's own copy of a tool downloads nothing, so it isn't checked", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const asked = registry(on, {})
+  const seen = shell(on)
+  on('session.root', () => ({ value: '/work' }))
+  on('fs.exists', (_, e) => ({ value: (e as unknown as { path: string }).path.replace(/\\/g, '/').endsWith('/work/web/node_modules/.bin/vite') }) as never)
+  await $.tool.call({ tool: 'Bash', command: 'cd web && npx vite build' })
+  expect(seen).toEqual(['cd web && npx vite build'])
+  expect(asked).toEqual([])
+  for (const command of ['npx vite build', 'cd web && npx vite@9 build', 'cd web && npm install vite']) expect(refusal(await $.tool.call({ tool: 'Bash', command }))).toContain("vite doesn't exist on npm")
+})
