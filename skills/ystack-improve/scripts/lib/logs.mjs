@@ -55,11 +55,14 @@ export const ownWords = text =>
     .replace(/<pasted_content[\s\S]*?(?:<\/pasted_content[^>]*>|$)/g, ' ')
     .replace(/<([a-z][\w-]*)\b[^>]*>[\s\S]*?<\/\1>/g, ' ')
     .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/\[(?:Image|Pasted text|Screenshot)[^\]\n]{0,40}\]/g, ' ')
     .replace(/^\s*>.*$/gm, ' ')
     .trim()
 
 const PERSON = new Set(['human', 'composer', 'bridge'])
 const NOT_TYPED = /^(?:<(?!pasted_content)|\[Request interrupted|Caveat: |This session is being continued)/
+/** A mod or another agent wrote this, whatever the row says: "[context-meter] This conversation was handed off ...". */
+const BY_A_MOD = /^\s*\[(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)+|ystack [a-z ]+)\]|^[^\n]{0,300}\b(?:the )?(?:user|owner) did not write this\b|^[^\n]{0,200}\bnot the owner\]/
 const DENIED = /^The user doesn't want to (?:proceed with this tool use|take this action)/
 const SAID_WHY = /the user said:\s*([\s\S]+)$/i
 
@@ -92,7 +95,7 @@ export async function readSession(file, { roots, seen } = {}) {
   const open = new Map()
   const counted = new Set()
   let turn
-  const begin = (you, own, row) => s.turns.push((turn = { you, own, id: row.uuid ?? '', t: row.timestamp ?? '', steps: [], isStopped: false, denied: [], tokens: 0, calls: 0, model: '' }))
+  const begin = (you, own, row) => s.turns.push((turn = { you, own, id: row.uuid ?? '', t: row.timestamp ?? '', ended: row.timestamp ?? '', steps: [], isStopped: false, denied: [], tokens: 0, calls: 0, model: '' }))
   const lines = createInterface({ input: createReadStream(file.path, 'utf8'), crlfDelay: Infinity })
   for await (const line of lines) {
     if (line.length > LONGEST || !(line.includes('"type":"user"') || line.includes('"type":"assistant"') || line.includes('"type": "user"') || line.includes('"type": "assistant"'))) continue
@@ -121,6 +124,7 @@ export async function readSession(file, { roots, seen } = {}) {
     s.branch ||= j.gitBranch ?? ''
     if (PROGRAM.test(j.entrypoint ?? '')) s.isProgram = true
     const content = j.message.content
+    const at = j.timestamp ?? ''
     if (j.type === 'assistant') {
       const m = j.message
       if (m.model && m.model !== '<synthetic>') s.model = m.model
@@ -136,7 +140,8 @@ export async function readSession(file, { roots, seen } = {}) {
       for (const b of Array.isArray(content) ? content : []) {
         if (b?.type === 'text' && typeof b.text === 'string' && b.text.trim()) turn.steps.push({ k: 'say', text: safe(b.text.trim(), 1500) })
         if (b?.type !== 'tool_use') continue
-        const step = { k: 'do', tool: b.name, line: safe(callLine(b.name, b.input), 1200), path: slash(pathOf(b.input)), isError: false, out: '' }
+        const step = { k: 'do', tool: b.name, line: safe(callLine(b.name, b.input), 1200), path: slash(pathOf(b.input)), isError: false, out: '', t: at, ended: at }
+        if (turn) turn.ended = at
         if (b.name === 'Skill') s.skills.add(String(b.input?.skill ?? b.input?.command ?? '').replace(/^\//, ''))
         turn.steps.push(step)
         open.set(b.id, step)
@@ -147,7 +152,8 @@ export async function readSession(file, { roots, seen } = {}) {
     for (const r of results) {
       const step = open.get(r.tool_use_id)
       const out = textOf(r.content)
-      if (step) Object.assign(step, { isError: r.is_error === true, out: r.is_error === true ? ends(out.trim(), 700) : safe(out.trim(), 700) })
+      if (turn) turn.ended = at
+      if (step) Object.assign(step, { ended: at, isError: r.is_error === true, out: r.is_error === true ? ends(out.trim(), 700) : safe(out.trim(), 700) })
       if (turn && DENIED.test(out)) turn.denied.push({ line: step?.line ?? '', why: safe(SAID_WHY.exec(out)?.[1]?.trim() ?? '', 600) })
     }
     if (results.length > 0) continue
@@ -156,6 +162,10 @@ export async function readSession(file, { roots, seen } = {}) {
     const name = /<command-name>\/?([^<]+)<\/command-name>/.exec(text)?.[1]
     if (name) s.skills.add(name.trim())
     if (!text || j.isMeta || j.isCompactSummary || (j.origin?.kind !== undefined && !PERSON.has(j.origin.kind)) || NOT_TYPED.test(text)) continue
+    if (BY_A_MOD.test(text)) {
+      begin('', '', j) // what follows is not the work of the prompt before it
+      continue
+    }
     if (j.origin?.kind === 'human') isByHand = true
     begin(safe(text, 6000), safe(ownWords(text), 4000), j)
   }
@@ -180,7 +190,7 @@ export function byHand(sessions, also) {
   const chats = programs.filter(s => later(s).some(t => sent.get(shape(t)) < 3))
   const kept = new Set(also === 'scripted' ? programs : also === 'apps' ? chats : [])
   const ids = new Set(mine.filter(s => !s.isProgram || kept.has(s)).map(s => s.id))
-  return { sessions: sessions.filter(s => !s.isProgram || kept.has(s) || (s.isAgent && ids.has(s.id))), left: programs.length - kept.size, chats: chats.filter(s => !kept.has(s)).length }
+  return { sessions: sessions.filter(s => !s.isProgram || kept.has(s) || (s.isAgent && ids.has(s.id))), left: programs.length - kept.size, chats: chats.filter(s => !kept.has(s)) }
 }
 
 export function isInside(cwd, root) {
