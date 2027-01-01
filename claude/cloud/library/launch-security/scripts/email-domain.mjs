@@ -29,11 +29,12 @@ export const SELECTORS = {
 }
 
 /** A reader with a cache: `txt(name)` and `mx(name)` give [] when there is no record and throw Unreachable when unsure. */
-export function reader({ server, timeout = 4000 } = {}) {
+export function reader({ server, domain = '', timeout = 4000 } = {}) {
   const resolver = new Resolver({ timeout, tries: 2 })
   if (server) resolver.setServers([server])
   const cache = new Map()
   let useHttps = false
+  let usual
 
   // Some sandboxes let web requests out through a proxy but have no DNS. curl follows the proxy settings.
   async function overHttps(name, type) {
@@ -50,14 +51,39 @@ export function reader({ server, timeout = 4000 } = {}) {
     return data.map(d => ({ priority: Number(d.split(' ')[0]), exchange: d.split(' ')[1].replace(/\.$/, '') }))
   }
 
+  // The domain's own DNS server knows only its own names. For any other, "nothing here" is checked with the usual DNS.
+  async function askServer(name, type) {
+    const isOwn = name === domain || name.endsWith(`.${domain}`)
+    let code
+    try {
+      return await plain(name, type)
+    } catch (err) {
+      code = err.code
+      if (isOwn && NONE.has(code)) return []
+      if (isOwn) throw new Unreachable(`${name}: ${code}`)
+    }
+    usual ??= reader({ timeout })
+    try {
+      return await (type === 'MX' ? usual.mx(name) : usual.txt(name))
+    } catch (err) {
+      if (code === 'ENOTFOUND') return []
+      throw err
+    }
+  }
+
+  const plain = async (name, type) => (type === 'MX' ? resolver.resolveMx(name) : (await resolver.resolveTxt(name)).map(parts => parts.join('')))
+
   async function ask(name, type) {
+    if (server) return askServer(name, type)
     if (!useHttps) {
       try {
-        return type === 'MX' ? await resolver.resolveMx(name) : (await resolver.resolveTxt(name)).map(parts => parts.join(''))
+        return await plain(name, type)
       } catch (err) {
         // A sandbox with no DNS can answer "not found" for everything, so that answer counts only from a working resolver.
-        if (NONE.has(err.code) && (await works())) return []
-        if (server || NONE.has(err.code) === false && (await works())) throw new Unreachable(`${name}: ${err.code}`)
+        if (await works()) {
+          if (NONE.has(err.code)) return []
+          throw new Unreachable(`${name}: ${err.code}`)
+        }
         useHttps = true
       }
     }
@@ -65,7 +91,7 @@ export function reader({ server, timeout = 4000 } = {}) {
   }
 
   let working
-  const works = () => (working ??= server ? Promise.resolve(true) : resolver.resolveNs('.').then(r => r.length > 0, () => resolver.resolveNs('com').then(r => r.length > 0, () => false)))
+  const works = () => (working ??= resolver.resolveNs('.').then(r => r.length > 0, () => resolver.resolveNs('com').then(r => r.length > 0, () => false)))
 
   const get = type => name => {
     const key = `${type} ${name.toLowerCase()}`
@@ -132,7 +158,7 @@ export function keyBits(record) {
 }
 
 // Good enough to compare a reporting address with the domain; a wrong guess only adds a line to check by hand.
-const TWO_PART = /\.(co|com|net|org|gov|edu|ac)\.[a-z]{2}$/i
+const TWO_PART = /\.(co|com|net|org|gov|edu|ac|or|ne|go|me|in|nom|gob)\.[a-z]{2}$/i
 export const orgDomain = d => d.split('.').slice(TWO_PART.test(`.${d}`) && d.split('.').length > 2 ? -3 : -2).join('.')
 
 const fix = (topic, message) => ({ level: 'fix', topic, message })
@@ -211,8 +237,9 @@ export async function check(domain, dns, { selectors = [] } = {}) {
   if (dmarcs.length > 1) findings.push(fix('DMARC', `${dmarcs.length} DMARC records at ${host}. Receivers throw them all away. Keep one.`))
   else if (dmarcs.length === 0) {
     findings.push(fix('DMARC', 'No DMARC record, so receivers have no instructions for mail that fakes this domain, and you get no reports.'))
-    if (sends) add(`_dmarc.${org}`, `v=DMARC1; p=none; np=reject; rua=mailto:<reports address at ${org}>`, 'stage 1: watch for a month')
+    if (sends) add(`_dmarc.${domain}`, `v=DMARC1; p=none; np=reject; rua=mailto:<reports address at ${domain}>`, 'stage 1: watch for a month')
     else add(`_dmarc.${domain}`, parked, 'nothing sends mail from this domain')
+    if (domain !== org) findings.push(note('DMARC', `If ${org} is yours, check it too: a record there covers every subdomain.`))
   } else {
     const t = parseTags(dmarcs[0])
     const valid = v => ['none', 'quarantine', 'reject'].includes(v)
@@ -220,11 +247,16 @@ export async function check(domain, dns, { selectors = [] } = {}) {
     const sp = (t.sp ?? p).toLowerCase()
     const inherited = at !== domain
     const policy = inherited ? sp : p
-    if (inherited) findings.push(note('DMARC', `${domain} has no record of its own; the one at ${at} covers it${t.sp ? ' (`sp`)' : ''}.`))
     if (!valid(p) || !valid(sp)) findings.push(fix('DMARC', `\`p=${t.p}${t.sp ? `; sp=${t.sp}` : ''}\` has a value receivers don't know. Use none, quarantine or reject.`))
     const keep = Object.entries(t).filter(([k]) => !['v', 'p', 'sp', 'np', 'pct', 'rf', 'ri', 't'].includes(k)).map(([k, v]) => `; ${k}=${v}`).join('')
-    const rua = t.rua ? '' : `; rua=mailto:<reports address at ${org}>`
-    if (!sends && p !== 'reject') {
+    const rua = t.rua ? '' : `; rua=mailto:<reports address at ${at}>`
+    // The parent's record also covers mail this check hasn't looked at, so it is never changed from here.
+    if (inherited) {
+      const says = `${domain} has no record of its own; the one at ${at} covers it with \`${policy}\`${t.sp ? ' (its `sp`)' : ''}.`
+      if (policy === 'reject') findings.push(ok('DMARC', says))
+      else findings.push(fix('DMARC', `${says} Check ${at} itself for its next stage, or give ${domain} its own record.`))
+      if (policy !== 'reject' && !sends) add(`_dmarc.${domain}`, parked, 'nothing sends mail from this name')
+    } else if (!sends && p !== 'reject') {
       findings.push(fix('DMARC', `The policy is \`${p}\`, but this domain sends no mail, so it can go straight to reject.`))
       add(host, parked + keep, 'nothing sends mail from this domain')
     } else if (policy === 'none') {
@@ -239,7 +271,7 @@ export async function check(domain, dns, { selectors = [] } = {}) {
     if (/^y/i.test(t.t ?? '')) findings.push(note('DMARC', '`t=y` is test mode: receivers apply the policy one step weaker than written.'))
     const old = ['pct', 'rf', 'ri'].filter(k => k in t)
     if (old.length > 0) findings.push(note('DMARC', `\`${old.join('`, `')}\` left the standard in May 2026 (RFC 9989).${Number(t.pct) < 100 ? ` Receivers on the new standard ignore \`pct=${t.pct}\` and apply the policy to all mail; the others still apply it to ${t.pct}%.` : ' Drop it at the next change.'}`))
-    if (!t.rua && sends) findings.push(fix('DMARC', 'No `rua` address, so no reports arrive and you can\'t see who is refused. Add one.'))
+    if (!t.rua && sends && !inherited) findings.push(fix('DMARC', 'No `rua` address, so no reports arrive and you can\'t see who is refused. Add one.'))
     for (const uri of (t.rua ?? '').split(',')) {
       const to = /^\s*mailto:[^@]+@([^!\s]+)/i.exec(uri)?.[1]?.toLowerCase()
       if (!to || orgDomain(to) === orgDomain(at)) continue
@@ -281,7 +313,7 @@ async function main(argv) {
     return 2
   }
   try {
-    const r = await check(ascii, reader(opts), opts)
+    const r = await check(ascii, reader({ ...opts, domain: ascii }), opts)
     console.log(opts.json ? JSON.stringify(r, null, 2) : report(r))
     return r.findings.some(f => f.level === 'fix') ? 1 : 0
   } catch (err) {

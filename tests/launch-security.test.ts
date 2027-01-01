@@ -4,7 +4,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { isLocal, judge, parseDocker, parseLsof, parseProc, parseSs } from '../skills/launch-security/scripts/open-ports.mjs'
+import { isLocal, judge, parseDocker, parseLsof, parseNetstat, parseProc, parseSs } from '../skills/launch-security/scripts/open-ports.mjs'
 
 const DIR = path.join(import.meta.dir, '..', 'skills', 'launch-security')
 const SCRIPT = path.join(DIR, 'scripts', 'email-domain.mjs')
@@ -33,6 +33,13 @@ const ZONE = {
   'heavy.test._report._dmarc.agreed.test': { TXT: ['v=DMARC1'] },
   'broken.test': { MX: [[1, 'mx.host.test']], TXT: ['v=spf1 include:gone.test +all'] },
   'down.test': { fails: true },
+  'app.weak.test': { TXT: ['hi'] },
+  '_dmarc.weak.test': { TXT: ['v=DMARC1; p=reject; sp=none; rua=mailto:d@weak.test'] },
+  'www.new2.test': { TXT: ['hi'] },
+  '_dmarc.new2.test': { TXT: ['v=DMARC1; p=none; rua=mailto:d@new2.test'] },
+  'charity.or.test': { MX: [[1, 'mx.host.test']], TXT: ['v=spf1 include:_spf.elsewhere.test ~all'] },
+  '_spf.elsewhere.test': { fails: true },
+  'mail.long.test': { MX: [[1, 'mx.host.test']], TXT: ['v=spf1 include:_spf.host.test ~all'] },
   'mixed.test': { MX: [[1, 'mx.host.test']], TXT: ['v=spf1 -all'] },
   'google._domainkey.mixed.test': { TXT: [SAME] },
   'resend._domainkey.mixed.test': { TXT: [SAME] },
@@ -98,6 +105,19 @@ describe('email-domain', () => {
   test('a subdomain is covered by its parent', () => {
     expect(run('app.good.test').text).toContain('the one at good.test covers it')
   })
+  test("a parent's record is never changed from a check of one subdomain", () => {
+    for (const d of ['www.new2.test', 'app.weak.test']) {
+      const r = run(d)
+      expect(r.json.records.filter((x: any) => x.host.startsWith('_dmarc'))).toMatchObject([{ host: `_dmarc.${d}`, value: 'v=DMARC1; p=reject; sp=reject' }])
+      expect(r.fixes.some((f: string) => f.includes('covers it with `none`'))).toBe(true)
+    }
+  })
+  test('the DMARC record goes at the name that was asked about', () => {
+    expect(run('mail.long.test').json.records[0].host).toBe('_dmarc.mail.long.test')
+  })
+  test('an include that no server answers for is not called missing', () => {
+    expect(run('charity.or.test').code).toBe(2)
+  })
   test('DNS that fails is never reported as a missing record', () => {
     const r = run('down.test')
     expect(r.code).toBe(2)
@@ -116,6 +136,9 @@ describe('open-ports', () => {
   test('reads ss, lsof, /proc and docker', () => {
     expect(parseSs('LISTEN 0 511 0.0.0.0:6379 0.0.0.0:* users:(("redis-server",pid=9,fd=6))\nLISTEN 0 4096 [::1]:631 [::]:*')).toEqual([{ address: '0.0.0.0', port: 6379, program: 'redis-server' }, { address: '[::1]', port: 631, program: '' }])
     expect(parseLsof('p12\ncnode\nf18\nn*:3000\nn127.0.0.1:9229\np9\ncsshd\nn*:22')).toEqual([{ address: '*', port: 3000, program: 'node' }, { address: '127.0.0.1', port: 9229, program: 'node' }, { address: '*', port: 22, program: 'sshd' }])
+    // What macOS prints without sudo: SSH and Screen Sharing belong to root, and lsof leaves them out.
+    const mac = 'Active Internet connections (including servers)\nProto Recv-Q Send-Q  Local Address          Foreign Address        (state)\ntcp4       0      0  *.22                   *.*                    LISTEN\ntcp6       0      0  *.5900                 *.*                    LISTEN\ntcp4       0      0  127.0.0.1.3000         *.*                    LISTEN\ntcp6       0      0  ::1.3000               *.*                    LISTEN\ntcp4       0      0  10.0.0.4.52111         1.2.3.4.443            ESTABLISHED'
+    expect(parseNetstat(mac).map(l => `${l.address} ${l.port}`)).toEqual(['* 22', '* 5900', '127.0.0.1 3000', '::1 3000'])
     const proc = '  sl  local_address rem_address   st\n   0: 0100007F:1538 00000000:0000 0A 0\n   1: 00000000:0016 00000000:0000 0A 0\n   2: 0100007F:1538 0100007F:9999 01 0'
     expect(parseProc(proc).map(l => `${l.address}:${l.port}`)).toEqual(['127.0.0.1:5432', '0.0.0.0:22'])
     const proc6 = '   0: 00000000000000000000000001000000:0050 00000000000000000000000000000000:0000 0A 0\n   1: 00000000000000000000000000000000:0050 00000000000000000000000000000000:0000 0A 0\n   2: 0000000000000000FFFF00000100007F:0051 00000000000000000000000000000000:0000 0A 0'
@@ -123,7 +146,7 @@ describe('open-ports', () => {
     expect(parseDocker('db|0.0.0.0:15432->5432/tcp, [::]:15432->5432/tcp\nweb|127.0.0.1:8080->80/tcp\nx|').map(c => `${c.name} ${c.address} ${c.port} ${c.inner}`)).toEqual(['db 0.0.0.0 15432 5432', 'db [::] 15432 5432', 'web 127.0.0.1 8080 80'])
   })
   test('local addresses are left out', () => {
-    for (const a of ['127.0.0.1', '127.0.0.53%lo', '[::1]', '::1', 'localhost', '[::ffff:127.0.0.1]']) expect(isLocal(a)).toBe(true)
+    for (const a of ['127.0.0.1', '127.0.0.53%lo', 'fe80::1%lo0', '[::1]', '::1', 'localhost', '[::ffff:127.0.0.1]']) expect(isLocal(a)).toBe(true)
     for (const a of ['0.0.0.0', '*', '[::]', '::', '10.0.0.4', '192.168.1.5']) expect(isLocal(a)).toBe(false)
   })
   test('a server: databases closed, SSH limited, the web left alone', () => {

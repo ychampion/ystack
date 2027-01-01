@@ -24,7 +24,7 @@ const CLOSE = {
 const ACCESS = { 22: 'SSH', 139: 'file sharing', 445: 'file sharing', 548: 'file sharing', 3283: 'Remote Management', 3389: 'Remote Desktop', 5900: 'Screen Sharing (VNC)', 5985: 'Windows remote management', 23: 'Telnet: never safe' }
 const RUNTIME = /^(node|bun|deno|python[\d.]*|ruby|php|java|uvicorn|gunicorn|next-server|vite|air|go|dotnet|beam\.smp)(\.exe)?\b/i
 
-export const isLocal = a => /^(127\.|\[?::1\]?$|localhost$|\[?::ffff:127\.)/i.test(a.replace(/%.*$/, ''))
+export const isLocal = a => /%lo0?$/.test(a) || /^(127\.|\[?::1\]?$|localhost$|\[?::ffff:127\.)/i.test(a.replace(/%.*$/, ''))
 
 /** `ss -H -tlnp`, or the same without a process name when it belongs to someone else. */
 export function parseSs(text) {
@@ -41,6 +41,14 @@ export function parseLsof(text) {
     if (l.startsWith('c')) program = l.slice(1)
     const m = /^n(.*):(\d+)$/.exec(l)
     return m ? [{ address: m[1], port: Number(m[2]), program }] : []
+  })
+}
+
+/** macOS `netstat -an -p tcp`: every listener, also those of the system that lsof shows only to root. */
+export function parseNetstat(text) {
+  return text.split('\n').flatMap(l => {
+    const m = /^tcp\S*\s+\d+\s+\d+\s+(\S+)\.(\d+)\s+\S+\s+LISTEN/.exec(l.trim())
+    return m ? [{ address: m[1], port: Number(m[2]), program: '' }] : []
   })
 }
 
@@ -108,8 +116,10 @@ async function listen() {
     const names = new Map(parseLsof((await out('lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fcn')) ?? '').map(l => [l.port, l.program]))
     return files.flatMap(t => parseProc(t ?? '')).map(l => ({ ...l, program: names.get(l.port) ?? '' }))
   }
-  // lsof exits 1 when nothing listens, which is not a failure.
-  return exec('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fcn'], { timeout: 20_000 }).then(r => parseLsof(r.stdout), e => (e.code === 1 ? [] : undefined))
+  const all = await out('netstat', '-an', '-p', 'tcp')
+  if (all === undefined) return undefined
+  const names = new Map(parseLsof((await out('lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fcn')) ?? '').map(l => [l.port, l.program]))
+  return parseNetstat(all).map(l => ({ ...l, program: names.get(l.port) ?? '' }))
 }
 
 /** The firewall in one line, or that it could not be read. */
@@ -141,7 +151,7 @@ export function report(rows, wall) {
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const found = await listen()
   if (found === undefined) {
-    console.error('The open ports could not be listed. Needed: ss on Linux, lsof on macOS, PowerShell on Windows.')
+    console.error('The open ports could not be listed. Needed: ss on Linux, netstat on macOS, PowerShell on Windows.')
     process.exitCode = 2
   } else {
     const rows = judge(found, parseDocker((await out('docker', 'ps', '--format', '{{.Names}}|{{.Ports}}')) ?? ''))
