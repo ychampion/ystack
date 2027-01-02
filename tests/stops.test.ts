@@ -87,6 +87,14 @@ for (const [set, options] of SETS)
       expect(told).toContain(WORK)
       expect(told.startsWith('Find out why the cart total is wrong and fix it.')).toBe(true)
     })
+
+    test('one part that keeps failing does not end the brief of a helper, unless the brief says so itself', async () => {
+      const added = async (brief: string) => (await (await start(options)).spawn(brief)).told.slice(brief.length)
+      const told = await added('Fix the cart total, then write the docs.')
+      expect(told).toContain('set that part aside instead of looping and finish the rest')
+      expect(told).not.toMatch(/\bstop and (?:report|tell|ask)\b/i)
+      expect(await added('Migrate the table. Stop and report when a row does not fit.')).not.toContain('set that part aside')
+    })
   })
 
 async function goesOnInQueue(s: Session, name: string) {

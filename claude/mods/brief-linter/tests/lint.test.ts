@@ -21,6 +21,14 @@ test('only the missing parts are added', async () => {
   expect(footer(missing('x', 'locator', false))).toContain('where the brief above differs, it wins')
 })
 
+test('a part that keeps failing is set aside; it does not end the brief', async () => {
+  const cap = (brief: string) => missing(brief, 'builder', false).find(r => r.id === 'loop-cap')?.text
+  expect(cap('Fix the cart, then write the docs.')).toContain('set that part aside instead of looping and finish the rest')
+  expect(cap('Fix the cart, then write the docs.')).not.toContain('stop')
+  // A brief that says itself when to stop is left as it is.
+  expect(cap('Migrate the table. Stop and report when a row does not fit.')).toBeUndefined()
+})
+
 test("what the agent's own file says is not repeated in the brief", async () => {
   const text = '---\nname: opus-medium\ndescription: builds and verification\n---\n\nVerify with a real check. Put long output (logs, listings) in a file. End with "Assumptions I made".'
   expect(missing('Build X.', 'builder', false, agentBody(text)).map(r => r.id)).toEqual(['loop-cap'])

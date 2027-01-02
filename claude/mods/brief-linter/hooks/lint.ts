@@ -27,7 +27,7 @@ const ASSUMPTIONS: Requirement = {
 }
 const LOOP_CAP: Requirement = {
   id: 'loop-cap',
-  text: 'If the same failure repeats after two fix attempts, stop and report what you tried instead of looping.',
+  text: 'If the same failure repeats after two fix attempts, set that part aside instead of looping and finish the rest. Report both: what is done, and what you tried on the part that is not.',
 }
 const INBOX: Requirement = {
   id: 'inbox',
