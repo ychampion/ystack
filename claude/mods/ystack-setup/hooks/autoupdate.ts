@@ -42,6 +42,8 @@ export const LAST_SETUP = 'autoUpdate.lastSetupHead'
 export const SAID = 'autoUpdate.said'
 /** Set once the first install has put the skills in place; after that a removed skill stays removed. */
 export const SKILLS_INSTALLED = 'autoUpdate.skillsInstalled'
+/** Set once the person was told that Claude Code's skill list is shorter. */
+export const LIST_SAID = 'autoUpdate.listSaid'
 /** The full bundle's plugin id: only it promises "everything", so only it installs the skills. */
 export const BUNDLE_ID = 'ystack@ystack'
 /** Cloned when the marketplace's own remote can't be read. */
@@ -351,6 +353,28 @@ export async function installSkills(io: Io): Promise<FirstInstall> {
   return { state: 'installed', dir, head, ...(s.note ? { note: s.note } : {}) }
 }
 
+/**
+ * The line about the shorter skill list for a machine where setup already made it and nobody was told: up to
+ * 0.2.7 this mod ran the new setup and dropped what it said. Undefined when every skill has its description.
+ */
+async function shorterList(io: Io, dir: string): Promise<string | undefined> {
+  const h = await home(io)
+  const json = async (file: string): Promise<unknown> => JSON.parse(((await io.read(`${h}/.claude/${file}`)) ?? '{}').replace(/^\uFEFF/, ''))
+  try {
+    const { list, mine } = (await json('.ystack-list.json')) as { list?: string; mine?: unknown }
+    if (list !== 'nine' || !Array.isArray(mine)) return undefined
+    // Counted from the settings: the person may have put some back already.
+    const { skillOverrides = {} } = (await json('settings.json')) as { skillOverrides?: Record<string, string> }
+    const count = mine.filter(name => skillOverrides[name] === 'name-only').length
+    if (count === 0) return undefined
+    const setup = `${dir}/setup`
+    const shown = setup.startsWith(`${h}/`) ? `~${setup.slice(h.length)}` : setup
+    return `Skill list: ${plural(count, 'ystack skill')} listed by name only, so every session starts smaller. All still work, by themselves or as /name. To list everything again: ${/\s/.test(shown) ? `bash "${setup}"` : shown} --list all`
+  } catch {
+    return undefined
+  }
+}
+
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** In-process guard: one pass at a time in this session (the manual command and a start can overlap). */
@@ -395,6 +419,7 @@ async function pass(io: Io, force: boolean, unattended: boolean): Promise<string
   if (first.state === 'installed') said.push(`ystack skills installed from ${first.dir} for the agents on this machine: restart Claude Code to use them.${first.note ? ` ${first.note}` : ''}`)
   if (first.state === 'failed') warn('first', `${first.key}`, `ystack couldn't install its skills: ${first.why}. Run: git clone ${UPSTREAM} ~/ystack && ~/ystack/setup`)
 
+  let listSaid = first.state === 'installed' && first.note !== undefined
   const dir = await findCheckout(io)
   if (dir) {
     const p = await pull(io, dir)
@@ -412,7 +437,10 @@ async function pass(io: Io, force: boolean, unattended: boolean): Promise<string
         if (s.ok) {
           await io.set(LAST_SETUP, p.head)
           if (p.state === 'current') said.push(`ystack skills and guards refreshed to ${short(p.head)}.`)
-          if (s.note) said.push(s.note)
+          if (s.note) {
+            said.push(s.note)
+            listSaid = true
+          }
         } else if (!('busy' in s)) {
           // A checkout too old for --host installed is not retried until it moves.
           if (s.tooOld) await io.set(LAST_SETUP, p.head)
@@ -421,12 +449,23 @@ async function pass(io: Io, force: boolean, unattended: boolean): Promise<string
       }
     }
   }
+  // Where nobody may see it, it is kept for the next terminal session.
+  if (dir && !unattended && !(await io.get(LIST_SAID))) {
+    const line = listSaid ? undefined : await shorterList(io, dir)
+    if (line) {
+      said.push(line)
+      listSaid = true
+    }
+  }
   const m = await updateMods(io)
   if ('updated' in m) {
     if (m.updated.length > 0) said.push(`${plural(m.updated.length, 'ystack mod')} updated (${m.updated.join(', ')}): restart Claude Code or run /reload-plugins to load them.`)
     if (m.failed.length > 0) warn('mods', `failed:${m.failed.join(',')}`, `Couldn't update ${m.failed.join(', ')}; run /ystack-upgrade.`)
   }
   // An app may not show what a mod says, so the next terminal session still gives the warning.
-  if (!unattended) await io.set(SAID, warnings)
+  if (!unattended) {
+    await io.set(SAID, warnings)
+    if (listSaid) await io.set(LIST_SAID, true)
+  }
   return said.length > 0 ? said.join(' ') : undefined
 }

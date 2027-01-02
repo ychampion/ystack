@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, SAID, SKILLS_INSTALLED, UNATTENDED_COOLDOWN_MS, UPSTREAM, autoUpdate, bashPath, findCheckout, type Io, mayUpdateUnattended, nativePath, type RunResult } from '../hooks/autoupdate.ts'
+import { COOLDOWN_MS, LAST_RUN, LAST_SETUP, LIST_SAID, SAID, SKILLS_INSTALLED, UNATTENDED_COOLDOWN_MS, UPSTREAM, autoUpdate, bashPath, findCheckout, type Io, mayUpdateUnattended, nativePath, type RunResult } from '../hooks/autoupdate.ts'
 
 const HOME = '/home/u'
 const YS = `${HOME}/ystack`
@@ -421,4 +421,47 @@ test('a shorter skill list is said once, with the way back', async () => {
 test('the first install says it too', async () => {
   const line = 'Skill list: 9 ystack skills with their description and 46 by name only. To list everything again: ~/ystack/setup --list all'
   expect(await autoUpdate(fake({ noCheckout: true, installed: BUNDLE, setup: OK(`ystack setup:\n  ${line}\n`) }).io)).toContain(`restart Claude Code to use them. ${line}`)
+})
+
+const listFiles = (list: string, mine: string[], short = mine, home = HOME) => ({
+  [`${home}/.claude/.ystack-list.json`]: JSON.stringify({ list, mine }),
+  [`${home}/.claude/settings.json`]: JSON.stringify({ skillOverrides: Object.fromEntries(short.map(n => [n, 'name-only'])) }),
+})
+
+test('a list that an older version of this mod made shorter without a word is named once', async () => {
+  const settled = { store: { [LAST_SETUP]: A } }
+  const f = fake({ ...settled, files: listFiles('nine', ['tdd', 'pr', 'yc'], ['tdd', 'pr']) })
+  expect(await autoUpdate(f.io)).toBe('Skill list: 2 ystack skills listed by name only, so every session starts smaller. All still work, by themselves or as /name. To list everything again: ~/ystack/setup --list all')
+  f.later()
+  expect(await autoUpdate(f.io)).toBeUndefined()
+  // Nothing to say: every skill described, the person put them back, or a file can't be read.
+  for (const files of [listFiles('all', []), listFiles('nine', ['tdd'], []), { [`${HOME}/.claude/.ystack-list.json`]: '{' }, {}]) {
+    const g = fake({ ...settled, files })
+    expect(await autoUpdate(g.io)).toBeUndefined()
+    expect(g.store.get(LIST_SAID)).toBeUndefined()
+  }
+})
+
+test('the shorter list is named once: after setup said it, not again, and not where nobody may see it', async () => {
+  const files = listFiles('nine', ['tdd'])
+  const f = fake({ files, store: { [LAST_SETUP]: 'c'.repeat(40) }, setup: OK('  Skill list: 9 ystack skills with their description and 1 by name only.\n') })
+  expect((await autoUpdate(f.io))?.match(/Skill list/g)).toHaveLength(1)
+  f.later()
+  expect(await autoUpdate(f.io)).toBeUndefined()
+  const g = fake({ files, store: { [LAST_SETUP]: A } })
+  await autoUpdate(g.io, { unattended: true })
+  expect(g.store.get(LIST_SAID)).toBeUndefined()
+  g.later()
+  expect(await autoUpdate(g.io)).toContain('by name only')
+})
+
+test('a session closed before the toast leaves the line for the next one', async () => {
+  const f = fake({ files: listFiles('nine', ['tdd']), store: { [LAST_SETUP]: A } })
+  const run = f.io.run
+  f.io.run = async (argv, init) => {
+    if (argv[0] === 'claude' && argv.includes('marketplace')) expect(f.store.get(LIST_SAID)).toBeUndefined()
+    return run(argv, init)
+  }
+  expect(await autoUpdate(f.io)).toContain('by name only')
+  expect(f.store.get(LIST_SAID)).toBe(true)
 })
