@@ -87,12 +87,19 @@ const READS = /^(?:(?:if|while|until|do|then|else|time|sudo|!|\w+=\S*)\s+)*(?:gr
 /** Whether a command runs a check itself. Reading the log of earlier runs, or a file under tests/, does not. */
 export const runsCheck = (cmd: string): boolean => bare(cmd).split(/[;&|\n(){}]+/).some(part => CHECK_CMD.test(part) && !READS.test(part.trim()))
 
+/** Whether a command does something, and isn't only a look at files, processes or the history. */
+export const isWork = (cmd: string): boolean =>
+  mayChange(cmd) || bare(cmd).split(/[;&|\n(){}]+/).some(part => {
+    const p = part.trim()
+    return p !== '' && (/^(?:git|gh)\b/.test(p) ? !/^(?:git(?:\s+-C\s+\S+)?\s+(?:status|log|diff|show|branch|remote|rev-parse|ls-files|blame|describe|fetch)|gh\s+\w+\s+(?:view|list|status|diff|checks))\b/.test(p) : !READS.test(p) && !/^(?:export|set|true|test|\[|which|type|pwd|mkdir|curl|wget|ping|nc)\b/.test(p))
+  })
+
 /** One command that runs something many times over: a measurement, so the same result again is no proof of a loop. */
 const BATCH = /(?:^|\s)-{1,2}(?:count|repeat|repeat-each|rerun-each|runs|iterations|stress)[= ]\d{2,}|\bseq\s+(?:1\s+)?\d{2,}|\{1\.\.\d{2,}\}/
 
 const CHANGES = [
   // a program that changes files, packages, the checkout or what is running
-  /(?:^|[;&|\n(]|\b(?:sudo|do|then|xargs)\b)\s*(?:\w+=\S*\s+)*(?:mv|cp|rm|ln|chmod|patch|kill|pkill|killall|systemctl|sed\s+(?:-\w+\s+)*-i|perl\s+-\w*i|git\s+(?:-C\s+\S+\s+)?(?:apply|am|checkout|switch|restore|reset|stash|merge|rebase|pull|cherry-pick|revert)|docker\s+(?:compose\s+)?(?:up|down|run|start|stop|restart|build|rm)|(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|go|gem|brew|apt|apt-get)\s+(?:pip\s+)?(?:i|ci|install|add|remove|uninstall|update|upgrade|sync|get))\b/,
+  /(?:^|[;&|\n(]|\b(?:sudo|do|then|xargs)\b)\s*(?:\w+=\S*\s+)*(?:mv|cp|rm|ln|chmod|patch|kill|pkill|killall|systemctl|service|pg_ctl|kubectl\s+(?:apply|delete|rollout|scale)|sed\s+(?:-\w+\s+)*-i|perl\s+-\w*i|git\s+(?:-C\s+\S+\s+)?(?:apply|am|checkout|switch|restore|reset|stash|merge|rebase|pull|cherry-pick|revert)|docker\s+(?:compose\s+)?(?:up|down|run|start|stop|restart|build|rm)|(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|go|gem|brew|apt|apt-get)\s+(?:pip\s+)?(?:i|ci|install|add|remove|uninstall|update|upgrade|sync|get))\b/,
   // a redirect or tee into a file that isn't a log
   /(?:^|[^-=<>\d&])(?:1?>{1,2}|\|\s*tee\s+(?:-a\s+)?)\s*(?!&|\/dev\/|\/tmp\/|\S*\.(?:log|out|txt)\b)[\w$.~/{"'-]/,
 ]
@@ -287,6 +294,10 @@ export function observeFile(s0: LoopState, path: string, after: string, before?:
   return { state: { ...s0, files: { ...s0.files, [path]: cap(hist, 20) }, touched }, signals, isProgress: false, isChange: last !== after && signals.length === 0 }
 }
 
+/** The commands that make up what repeats, so that one step can be set aside. Empty for an edit. */
+export const parkedCommands = (s: LoopState, sig: Signal): string[] =>
+  sig.kind === 'command' ? [sig.key!.slice('command '.length)] : sig.kind === 'error' ? (s.errSigs[sig.key!.slice('error '.length)]?.cmds ?? []) : []
+
 export type Action = 'note' | 'second-opinion' | 'stop' | 'none'
 
 /**
@@ -335,7 +346,7 @@ export function bandWhat(sig: Signal): string {
 }
 
 export const NOTE_TAIL =
-  'Stop retrying the same thing; write down what you now believe the cause is, then try something different. If it keeps repeating, this run is stopped and the owner is asked.'
+  'Stop retrying the same thing; write down what you now believe the cause is, then try something different. If it keeps repeating, this step is set aside and you go on with the rest.'
 
 /** For what may well be on purpose: no order to stop, and no stop to threaten with. */
 const SOFT_TAIL: Partial<Record<SignalKind, string>> = {

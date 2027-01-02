@@ -224,7 +224,7 @@ export function denyMessage(judgements: Judgement[]): string {
     'package-bouncer stopped this install:',
     ...lines,
     names.length > 0
-      ? `Tell the owner this in plain words. If they still want it, they can type /allow-package ${names.join(' ')} and you can run the install again.`
+      ? `Nothing in that command ran. Go on with what doesn't need it and tell the owner this in plain words. If they still want it, they can type /allow-package ${names.join(' ')} and you can run the install again.`
       : 'Tell the owner this in plain words, then run the install again with the names written out.',
   ].join('\n')
 }

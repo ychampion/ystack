@@ -11,9 +11,11 @@
 //         refused there instead, naming the older one to install, when that one passes every check;
 //   allow: everything else, with a note when a vulnerability has no fix yet or a list can't be reached
 //         (fail open, like the original).
-// Packages from URLs, git, local paths or other registries are not checked. Requirement files are not read.
+// Packages from URLs, git, local paths or other registries are not checked, nor is a name npm or PyPI doesn't know
+// when the project's settings (.npmrc, pip.conf and the like) name a registry of its own. Requirement files are not read.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { ALLOW, HOST, commandsIn, shellCall, isMain, log, runHook } from './lib.mjs'
@@ -826,6 +828,78 @@ export async function lookup(spec, fetchFn = globalThis.fetch) {
   return { kind: 'found', facts, check, ...(vulns !== undefined ? { vulns } : {}) }
 }
 
+// ---- registries of the project's own ----
+
+const PUBLIC = /^https?:\/\/(?:[^/@]*@)?(?:registry\.npmjs\.org|registry\.npmjs\.com|registry\.yarnpkg\.com|pypi\.org|pypi\.python\.org|files\.pythonhosted\.org)(?:[:/]|$)/i
+/** Whether a setting's value names an address other than the public registry; `${VAR}` counts, since it is somebody's. */
+const isElsewhere = value => (value.match(/(?:https?:\/\/|\$\{)[^\s"'#,}\]]+/g) ?? []).some(u => !PUBLIC.test(u))
+
+/** Where each package manager reads its registries: files in the project folder and the home folder, and variables. */
+const OWN_FILES = {
+  npm: { project: ['.npmrc', 'bunfig.toml', '.yarnrc.yml', '.yarnrc'], home: ['.npmrc', '.bunfig.toml', '.yarnrc.yml', '.yarnrc'], env: ['npm_config_registry', 'NPM_CONFIG_REGISTRY', 'YARN_NPM_REGISTRY_SERVER'] },
+  pypi: { project: ['uv.toml', 'pyproject.toml', 'pip.conf'], home: ['.config/pip/pip.conf', '.pip/pip.conf', 'pip/pip.ini', '.config/uv/uv.toml'], env: ['PIP_INDEX_URL', 'PIP_EXTRA_INDEX_URL', 'UV_INDEX', 'UV_INDEX_URL', 'UV_DEFAULT_INDEX', 'UV_EXTRA_INDEX_URL'] },
+}
+
+const indent = line => line.length - line.trimStart().length
+
+/** Whether these settings take this package from somewhere else than the public registry. Read line by line. */
+export function hasOwnRegistry(ecosystem, name, settings) {
+  const scope = name.startsWith('@') ? name.slice(1, name.indexOf('/')).toLowerCase() : undefined
+  let table = '' // the TOML table or the YAML scope the line stands in
+  let depth = 0
+  let list = false // the lines under a pip setting that goes on
+  for (const line of settings.split(/\r?\n/)) {
+    if (/^\s*(?:[#;].*)?$/.test(line)) continue
+    const head = /^\s*\[+([^\]]+)\]+\s*$/.exec(line)
+    if (head) {
+      table = head[1].trim().toLowerCase()
+      list = false
+      continue
+    }
+    if (list && indent(line) > 0 && !line.includes('=')) {
+      if (isElsewhere(line)) return true
+      continue
+    }
+    const [, key = '', value = ''] = /^\s*["']?([^"'\s=:]+(?::registry)?)["']?\s*(?:[=:]|\s(?=["']?https?:))\s*(.*)$/.exec(line) ?? []
+    const k = key.toLowerCase().replace(/^@/, '')
+    if (ecosystem === 'pypi') {
+      list = k === 'index-url' || k === 'extra-index-url'
+      if (list && isElsewhere(value)) return true
+      if (k === 'url' && /^(?:index|tool\.(?:uv\.index|poetry\.source|pdm\.source))$/.test(table) && isElsewhere(value)) return true
+      continue
+    }
+    // .yarnrc.yml: npmScopes, then a scope, then its settings.
+    if (value === '' && indent(line) > 0) {
+      table = `scope ${k}`
+      depth = indent(line)
+      continue
+    }
+    if (table.startsWith('scope ') && indent(line) <= depth) table = ''
+    const isMine = k === 'registry' || (scope !== undefined && (k === `${scope}:registry` || (k === scope && table === 'install.scopes') || (k === 'npmregistryserver' && table === `scope ${scope}`))) || (k === 'npmregistryserver' && indent(line) === 0)
+    if (isMine && isElsewhere(value)) return true
+  }
+  return false
+}
+
+/** The same for a package the public registry doesn't know: a private one isn't made up. */
+function isOwn(spec, cwd) {
+  const where = OWN_FILES[spec.ecosystem]
+  const files = where.home.map(f => path.join(os.homedir(), f))
+  for (let dir = path.resolve(cwd ?? '.'); ; dir = path.dirname(dir)) {
+    files.push(...where.project.map(f => path.join(dir, f)))
+    if (dir === path.dirname(dir)) break
+  }
+  const read = f => {
+    try {
+      return fs.readFileSync(f, 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  const key = spec.ecosystem === 'pypi' ? 'index-url' : 'registry'
+  return [...files.map(read), ...where.env.map(name => `${key} = ${process.env[name] ?? ''}`)].some(text => hasOwnRegistry(spec.ecosystem, spec.name, text))
+}
+
 // ---- the rules ----
 
 function ago(then, now) {
@@ -980,6 +1054,7 @@ export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now
   const verdicts = await Promise.all(
     specs.map(async s => {
       const found = s.source === 'registry' ? await lookup(s, fetchFn) : undefined
+      if (found?.kind === 'missing' && isOwn(s, cwd)) return judge({ ...s, source: 'other-registry' }, undefined, now)
       const v = judge(s, found, now)
       const older = await olderVersion(v, found, now)
       if (older?.unsafe) return { ...v, asks: v.asks.map(a => a.replace(/ The newest version older than that is .*$/, ` The one before it, ${older.unsafe}, has a known security problem, so don't go back to it.`)) }
@@ -1004,7 +1079,7 @@ export async function decide(input, { fetchFn = globalThis.fetch, now = Date.now
   if (denies.length > 0) {
     return {
       decision: 'deny',
-      reason: ['package-bouncer stopped this install:', ...[...denies, ...swaps, ...asks].map(d => `- ${d}`), 'Tell the user this in plain words. If they still want it, they can run the install themselves.'].join('\n'),
+      reason: ['package-bouncer stopped this install:', ...[...denies, ...swaps, ...asks].map(d => `- ${d}`), "Nothing in that command ran. Go on with what doesn't need it and tell the user this in plain words. If they still want it, they can run the install themselves."].join('\n'),
     }
   }
   if (asks.length > 0) {

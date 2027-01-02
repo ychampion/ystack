@@ -1,7 +1,7 @@
 import type { Finding } from './detect.mjs'
 export type Hit = { path: string; finding: Finding }
 export type Host = { read: (path: string) => Promise<string | undefined>; git: (dir: string, args: readonly string[]) => Promise<string | undefined>; isDir: (path: string) => Promise<boolean> }
-export type State = { said: string[]; waiting: Hit[]; allowed: string[]; kept: string[]; first: Record<string, string>; made: string[]; moved: string[]; commits: number; isDirty: boolean; before?: Record<string, string>; last?: Record<string, number>; isSentBack: boolean }
+export type State = { said: string[]; waiting: Hit[]; allowed: string[]; kept: string[]; first: Record<string, string>; made: string[]; drafts: Record<string, { from: string; at: number[] }>; moved: string[]; commits: number; isDirty: boolean; before?: Record<string, string>; last?: Record<string, number>; isSentBack: boolean }
 export function fresh(): State
 export function key(h: Hit): string
 export function isWatched(path: string): boolean
